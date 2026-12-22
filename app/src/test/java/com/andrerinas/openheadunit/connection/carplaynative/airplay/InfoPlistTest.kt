@@ -20,6 +20,82 @@ import org.junit.Test
  * `ts_vectors.rs` `info_config`.
  */
 class InfoPlistTest {
+    private fun moduleInfo(enabled: Boolean, muted: Boolean = false, wireless: Boolean = true, profile: Boolean = false): PlistValue.Dict {
+        val config = Config(
+            deviceName = "Unit", deviceId = "", btMac = "", sourceVersion = "320.17",
+            model = "Unit", manufacturer = "Maker", hevc = false, main = Display(1280, 720),
+            entertainmentSampleRate = 48000, disableAudioOutput = muted, oemLabel = "App",
+            rightHandDrive = false, appearanceSetting = 1, offerMainHighMedia = wireless,
+            offerOpus = true, wirelessMediaAudio = wireless, kswMainMedia = enabled,
+        )
+        return BinaryPlist.decode(InfoPlist.encode(config, profile)) as PlistValue.Dict
+    }
+
+    @Test fun mediaProfilePreservesAudioCapabilitiesAndMatchesReferenceLayout() {
+        val base = moduleInfo(true)
+        val next = moduleInfo(true, profile = true)
+        for (key in listOf("modes", "features", "bluetoothIDs", "hidDevices")) assertEquals(base[key], next[key])
+        val formats = next["audioFormats"]!!.asItems!!
+        assertEquals(base["audioFormats"]!!.asItems!!.toSet(), formats.toSet())
+        assertEquals(listOf("compatibility", "compatibility", "default", "alert", "media",
+            "telephony", "speechRecognition", "default", "media"), formats.map { (it as PlistValue.Dict)["audioType"]!!.asText })
+        assertEquals(listOf(100L, 101L, 100L, 100L, 100L, 100L, 100L, 101L, 102L),
+            formats.map { (it as PlistValue.Dict)["type"]!!.asLong })
+        val latency = next["audioLatencies"]!!.asItems!!.map { it as PlistValue.Dict }
+        assertEquals(9, latency.size)
+        assertEquals(listOf(100L, 101L), latency.filter { it["audioType"] == null }.map { it["type"]!!.asLong })
+        for (row in latency) {
+            assertEquals(0L, row["inputLatencyMicros"]!!.asLong)
+            assertEquals(0L, row["outputLatencyMicros"]!!.asLong)
+        }
+    }
+
+    @Test fun profileDoesNotChangeWiredMutedOrNonModule() {
+        assertEquals(moduleInfo(false), moduleInfo(false, profile = true))
+        assertEquals(moduleInfo(true, muted = true), moduleInfo(true, muted = true, profile = true))
+        assertEquals(moduleInfo(true, wireless = false), moduleInfo(true, wireless = false, profile = true))
+    }
+
+    @Test fun moduleKeepsHighAacAndAddsPcmAndCompatibility() {
+        val original = moduleInfo(false)
+        val actual = moduleInfo(true)
+        for (key in listOf("audioFormats", "audioLatencies")) {
+            val prior = original[key]!!.asItems!!
+            val current = actual[key]!!.asItems!!
+            assertEquals(prior, current.take(prior.size))
+            val extras = current.drop(prior.size).map { it as PlistValue.Dict }
+            val added = extras.single { it["audioType"]?.asText == "media" }
+            if (key == "audioFormats") {
+                assertEquals(listOf(100L, 101L), extras.filter { it["audioType"]?.asText == "compatibility" }.map { it["type"]!!.asLong })
+                assertNull(extras.last()["audioInputFormats"])
+            }
+            assertEquals(100L, added["type"]!!.asLong)
+            assertEquals("media", added["audioType"]!!.asText)
+            assertNull(added["audioInputFormats"])
+            assertNull(added["inputLatencyMicros"])
+            if (key == "audioFormats") assertEquals(0x8000L, added["audioOutputFormats"]!!.asLong)
+            else assertEquals(80_000L, added["outputLatencyMicros"]!!.asLong)
+        }
+        for (key in listOf("features", "bluetoothIDs", "displays", "hidDevices")) {
+            assertEquals(key, original[key], actual[key])
+        }
+    }
+
+    @Test fun moduleReportsFullModesWithPhoneAsPermanentAudioOwner() {
+        val modes = moduleInfo(true)["modes"] as PlistValue.Dict
+        assertEquals(3, modes["appStates"]!!.asItems!!.size)
+        val resources = modes["resources"]!!.asItems!!.map { it as PlistValue.Dict }
+        assertEquals(listOf(1L, 1L), resources.map { it["transferType"]!!.asLong })
+        assertEquals(listOf(100L, 100L), resources.map { it["transferPriority"]!!.asLong })
+        val owners = modes["initialPermanentEntity"]!!.asItems!!.map { it as PlistValue.Dict }
+        assertEquals(mapOf(1L to 2L, 2L to 1L), owners.associate { it["resourceID"]!!.asLong to it["permanentEntity"]!!.asLong })
+    }
+
+    @Test fun moduleMediaCannotOverrideDisabledAudioOrChangeWiredCarPlay() {
+        assertEquals(moduleInfo(false, muted = true), moduleInfo(true, muted = true))
+        assertEquals(moduleInfo(false, wireless = false), moduleInfo(true, wireless = false))
+    }
+
 
     private fun liviConfig(offerMainHighMedia: Boolean) = Config(
         deviceName = "Golf",
@@ -148,6 +224,30 @@ class InfoPlistTest {
         assertEquals(PlistValue.Integer(80_000L), mediaLatency["outputLatencyMicros"])
         val resources = ((info["modes"] as PlistValue.Dict)["resources"] as PlistValue.Items).items.map { it as PlistValue.Dict }
         assertEquals(listOf(PlistValue.Integer(2), PlistValue.Integer(2)), resources.map { it["transferType"] })
+    }
+
+    @Test
+    fun overWifiCallsAndSiriAreOfferedInOpusOrPcmWhereOpusWorksAndInAacEldOrPcmElsewhere() {
+        fun offers(opus: Boolean): Map<String, Pair<Long?, Long?>> {
+            val cfg = Config(
+                deviceName = "Unit", deviceId = "AA:BB:CC:DD:EE:FF", btMac = "11:22:33:44:55:66", sourceVersion = "320.17",
+                model = "Unit", manufacturer = "Maker", hevc = false, main = Display(1280, 720, viewArea = Insets()),
+                entertainmentSampleRate = 48000, disableAudioOutput = false, oemLabel = "App", rightHandDrive = false,
+                appearanceSetting = 1, offerMainHighMedia = true, offerOpus = opus, wirelessMediaAudio = true,
+            )
+            return (InfoPlist.build(cfg)["audioFormats"] as PlistValue.Items).items.map { it as PlistValue.Dict }
+                .filter { it["type"] == PlistValue.Integer(100) }
+                .associate { it["audioType"]!!.asText!! to (it["audioOutputFormats"]?.asLong to it["audioInputFormats"]?.asLong) }
+        }
+        val alert = 0x1_0000_0000L to null
+        assertEquals(
+            mapOf("telephony" to (0x7000_0054L to 0x7000_0054L), "speechRecognition" to (0x7000_0054L to 0x7000_0054L), "default" to (0x7000_0000L to 0x7000_0000L), "alert" to alert),
+            offers(opus = true),
+        )
+        assertEquals(
+            mapOf("telephony" to (0x0C00_0054L to 0x0C00_0054L), "speechRecognition" to (0x0C00_0054L to 0x0C00_0054L), "default" to (0x1_0C00_0000L to 0x0C00_0000L), "alert" to alert),
+            offers(opus = false),
+        )
     }
 
     @Test

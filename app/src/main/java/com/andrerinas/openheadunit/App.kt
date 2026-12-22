@@ -90,7 +90,7 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
             // would all stay unread until the process happened to die.
             ContextCompat.registerReceiver(
                 this, userUnlockedReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED),
-                ContextCompat.RECEIVER_NOT_EXPORTED
+                ContextCompat.RECEIVER_EXPORTED
             )
         }
 
@@ -100,10 +100,16 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
             AppLog.w("Conscrypt not available - TLS 1.2 may not work on this device")
         }
 
-        AppLog.d( "native library dir ${applicationInfo.nativeLibraryDir}")
-
-        File(applicationInfo.nativeLibraryDir).listFiles()?.forEach { file ->
-            AppLog.d( "   ${file.name}")
+        val nativeLibDir = applicationInfo.nativeLibraryDir
+        AppLog.d("native library dir $nativeLibDir")
+        if (!nativeLibDir.isNullOrEmpty()) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    File(nativeLibDir).listFiles()?.forEach { file ->
+                        AppLog.d("   ${file.name}")
+                    }
+                }
+            }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -147,18 +153,23 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
         val settings = Settings(this) // Create a Settings instance
         AppLog.init(settings, this) // Initialize AppLog with settings for conditional logging
 
-        // Sync auto-start settings to device-protected storage so that
-        // BootCompleteReceiver, UsbAttachedActivity, and AutoStartReceiver
-        // can read them during locked boot (before user unlock)
-        Settings.syncAutoStartOnBootToDeviceStorage(this, settings.autoStartOnBoot)
-        Settings.syncAutoStartOnUsbToDeviceStorage(this, settings.autoStartOnUsb)
-        Settings.syncUsbConnectOnPlugInToDeviceStorage(this, settings.usbConnectOnPlugIn)
-        Settings.syncAutoStartOnWifiToDeviceStorage(this, settings.autoStartOnWifi)
-        Settings.syncAutoStartWifiSsidToDeviceStorage(this, settings.autoStartWifiSsid)
-        Settings.syncAutoStartBtMacsToDeviceStorage(this, settings.autoStartBluetoothDeviceMacs)
-        // The blacklist joins them: an install that predates the mirror has its list only in
-        // credential storage, so without this it is invisible until the user edits it.
-        Settings.syncUsbBlacklistToDeviceStorage(this, settings.usbBlacklist)
+        // Sync auto-start settings to device-protected storage off the main thread so that
+        // BootCompleteReceiver, UsbAttachedActivity, and AutoStartReceiver can read them during
+        // locked boot without stalling cold-start UI rendering.
+        val appContext = applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                Settings.syncAutoStartOnBootToDeviceStorage(appContext, settings.autoStartOnBoot)
+                Settings.syncAutoStartOnUsbToDeviceStorage(appContext, settings.autoStartOnUsb)
+                Settings.syncUsbConnectOnPlugInToDeviceStorage(appContext, settings.usbConnectOnPlugIn)
+                Settings.syncAutoStartOnWifiToDeviceStorage(appContext, settings.autoStartOnWifi)
+                Settings.syncAutoStartWifiSsidToDeviceStorage(appContext, settings.autoStartWifiSsid)
+                Settings.syncAutoStartBtMacsToDeviceStorage(appContext, settings.autoStartBluetoothDeviceMacs)
+                // The blacklist joins them: an install that predates the mirror has its list only in
+                // credential storage, so without this it is invisible until the user edits it.
+                Settings.syncUsbBlacklistToDeviceStorage(appContext, settings.usbBlacklist)
+            }
+        }
 
         // Apply app theme (runs the live manager when dynamic, or when a saved place
         // can force the app theme even over a static base).
@@ -171,12 +182,23 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
         }
     }
 
+    /**
+     * Ensures credential-encrypted initialization has run once user 0 is unlocked, regardless of
+     * dynamic BroadcastReceiver delivery order between [App] and [BootCompleteReceiver].
+     */
+    internal fun ensureUnlockedInit() {
+        if (isUserUnlocked()) {
+            initUnlockedOnce()
+        }
+    }
+
     private var unlockedInitDone = false
 
     private val userUnlockedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             AppLog.i("App: user unlocked, credential storage is available, applying settings")
             initUnlockedOnce()
+            com.andrerinas.openheadunit.app.BootCompleteReceiver.onUserUnlocked(this@App)
             try {
                 unregisterReceiver(this)
             } catch (_: IllegalArgumentException) {

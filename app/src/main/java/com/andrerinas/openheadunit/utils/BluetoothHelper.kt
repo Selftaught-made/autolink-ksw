@@ -473,7 +473,9 @@ object BluetoothHelper {
         for (key in ADDRESS_PROPERTY_KEYS) {
             val normalized = normalizeMacAddress(SystemProperties.get(key, ""))
             if (normalized != null) {
-                AppLog.i("BluetoothHelper: Resolved hardware BT MAC $normalized from property $key")
+                // 0.26: not called the hardware address, and not logged whole: on a KSW AVIN `persist.zj.BTmac` is the last
+                // iPhone's address, and it was logged in full as this unit's through 0.25.
+                AppLog.i("BluetoothHelper: Bluetooth address from property $key (**:**:**:**:${normalized.takeLast(5)}), as the vendor wrote it")
                 return normalized
             }
         }
@@ -490,6 +492,7 @@ object BluetoothHelper {
         "persist.sys.bluetooth.mac",
         "ro.boot.btmacaddr",
         "vendor.bt.bdaddr",
+        "persist.sys.zj.bt",
         "persist.zj.BTmac",
         "persist.zlink.carplay.mac",
         "persist.suding.bt.mac",
@@ -676,5 +679,36 @@ object BluetoothHelper {
         } catch (e: Exception) {
             return "Secondary ($serviceName)"
         }
+    }
+
+    /**
+     * Collects normalized MAC addresses known to belong to phones (never this head unit):
+     * KSW `persist.zj.BTmac`, active/recent KSW module phone addresses, `carplay_ksw` remembered
+     * phones/iPhones, and Executive Launcher driver profiles. Best-effort and exception-safe.
+     */
+    fun collectKnownPhoneAddresses(context: Context): Set<String> {
+        val result = LinkedHashSet<String>()
+        fun add(raw: String?) {
+            MacAddressPolicy.parse(raw, allowBare = true)?.let { result.add(it) }
+        }
+        runCatching { add(com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay.lastPhoneAddress()) }
+        runCatching {
+            add(com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule.activeIphoneAddress)
+            add(com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule.activeAndroidAddress)
+            add(com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule.iphoneAddress)
+            add(com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule.androidAddress)
+        }
+        runCatching {
+            val prefs = context.getSharedPreferences("carplay_ksw", Context.MODE_PRIVATE)
+            prefs.getString("phones", null)?.split(',')?.forEach(::add)
+            prefs.getStringSet("iphones", null)?.forEach(::add)
+            prefs.getString("iphones_recent", null)?.split(',')?.forEach(::add)
+        }
+        runCatching {
+            App.provide(context).executiveLauncher.snapshot.value.tiles.forEach { tile ->
+                add(tile.profile.bluetoothAddress)
+            }
+        }
+        return result
     }
 }

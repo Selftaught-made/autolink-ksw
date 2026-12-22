@@ -15,6 +15,10 @@ add_library(hur_xyauto SHARED xyauto_projection_property.cpp)
 target_compile_features(hur_xyauto PRIVATE cxx_std_17)
 target_compile_options(hur_xyauto PRIVATE -Wall -Wextra -Werror)
 
+# Apple chip and Bluetooth module of KSW units
+add_library(hur_ksw SHARED ksw_devices.c)
+target_compile_options(hur_ksw PRIVATE -Wall -Wextra -Werror -std=c11)
+
 # =========================================================================
 # Target 1: usbhelper (Libusb Support)
 # =========================================================================

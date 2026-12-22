@@ -766,7 +766,7 @@ class UsbLauncherManager(val service: AapService) {
     internal fun handleCarPlayNative(device: UsbDevice): Boolean {
         if (!IphoneUsbPolicy.isIphone(device.vendorId, device.productId, null)) return false
         // The setting comes first: with it off, or unable to run here, no manager is made and nothing of native CarPlay runs.
-        if (!CarPlayNativeWiring.enabled(service)) return false
+        if (!CarPlayNativeWiring.enabled(service, wired = true)) return false
         val native = service.carPlayNativeManager ?: return false
         return native.onAttach(AndroidIphoneDevice(device))
     }
@@ -774,7 +774,7 @@ class UsbLauncherManager(val service: AapService) {
     /** An iPhone's permission answer goes to the native session while the setting is on. False leaves it to the old rules. */
     internal fun handleCarPlayNativePermission(device: UsbDevice, granted: Boolean): Boolean {
         if (!IphoneUsbPolicy.isIphone(device.vendorId, device.productId, null)) return false
-        if (!CarPlayNativeWiring.enabled(service)) return false
+        if (!CarPlayNativeWiring.enabled(service, wired = true)) return false
         val native = service.carPlayNativeManager ?: return false
         native.onPermissionResult(AndroidIphoneDevice(device), granted)
         return true
@@ -821,7 +821,7 @@ class UsbLauncherManager(val service: AapService) {
             if (service.carPlayBoxManager.isLive) return
         }
         // An iPhone too: some firmware sends its attach to its own app only, so the list is scanned as well.
-        if (CarPlayNativeWiring.enabled(service)) {
+        if (CarPlayNativeWiring.enabled(service, wired = true)) {
             UsbDeviceCompat.usbManager(service)?.deviceList?.values
                 ?.filter { it.vendorId == IphoneUsbPolicy.APPLE_VENDOR_ID }
                 ?.forEach { handleCarPlayNative(it) }

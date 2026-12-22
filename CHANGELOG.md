@@ -1,15 +1,5 @@
 # Changelog
-### 4.2.3 (unreleased)
-- Apple CarPlay: coordinate shared Wi-Fi Direct group startup/teardown with Native AA when Platform is set to Both (avoiding `BUSY` + `removeGroup()` contention), and never fall back to the open/passwordless station Wi-Fi during the Bluetooth iAP2 handshake (#1478)
-
-### 4.2.2
-- USB auto-start: show the loading screen immediately when plugging in a phone while Open Headunit is already open or in the background (handling `LAUNCH_SOURCE_USB` in `MainActivity.onNewIntent()`, replacing an automatic Bluetooth start pill if active) (#1477, fixes #808), thanks to @mark-alexander-hub
-- Exit: prevent `AapService.onTaskRemoved()` from restarting the foreground service during user-initiated shutdown (`finishAndRemoveTask()` with "Exit stops everything"), so no lingering notification stays in the shade (#1475, fixes #1458), thanks to @FasteryXD
-- Native Hotspot: keep the **Hotspot band** row visible on Android 8+ so selecting **5 GHz only** switches to the unit's system hotspot (since Android's local-only hotspot cannot choose a band), and accept `.pk8` / `.p8` key files in the CarPlay local identity picker, across all 26 locales (#1473), thanks to @mohammed-just
-- Apple CarPlay: add a built-in multi-select local file picker fallback (plus optional `ACTION_GET_CONTENT`) for importing certificate and key files on head units without `DocumentsUI` (e.g. Topway TS18), across all 26 locales (#1472, fixes #1471)
-- Audio: add an **Audio Routing** setting (Settings → Audio Streams, API 23+, across all 26 locales) with Android Automotive OS (`FEATURE_AUTOMOTIVE`) car audio usages (`USAGE_MEDIA`, `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`, `USAGE_ASSISTANT`, `USAGE_ASSISTANCE_SONIFICATION`) for Android Auto and CarPlay; Automatic keeps legacy Android streams on standard head units (#1460), thanks to @gschuurman
-- Apple CarPlay Box: accept bare `1314:1521` Carlinkit CPC200-CCPA dongles (`Magic Communication Tec.` / `Auto Box`) reporting interface subclass `F0` as well as `FF` (#1469), thanks to @iangabrielsanchez
-- Native AA (ZBT): keep watching the ZXW / Zlink Bluetooth module (`127.0.0.1:3152`) after a session ends so reconnecting the phone in the head unit's Bluetooth app automatically restarts Android Auto (#1465), thanks to @Pyro1992
+### 4.2.2 (unreleased)
 - Apple CarPlay: add a dedicated CarPlay DPI setting (`carplay-dpi`, independent from Android Auto DPI) for Native CarPlay and USB CarPlay boxes, with quick Small / Medium / Large / Auto presets and collapsible slider/input in both Settings → Graphic → DPI and the Setup Wizard across all 26 locales (#1464), thanks to @o-jcardenass for testing and edge-case fixes
 - Apple CarPlay: support Native CarPlay down to Android 4.2 (API 17, via libusb) and add Wireless CarPlay over the head unit's own hotspot as a second wireless transport alongside Wi-Fi Direct (#1446), thanks to @o-jcardenass
 - Dark mode: support the "System theme signal" (e.g. BAIC BJ30 / BJ30E `key_c52x_skin` or custom key) for Android Auto and Native CarPlay night mode as well (#1462), thanks to @V-Ad

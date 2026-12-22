@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Executive Option A: Obsidian, Blue LED & Warm Tan -->
+    <color name="exec_bg_top">#07090E</color>
+    <color name="exec_bg_mid">#0C0F16</color>
+    <color name="exec_bg_base">#06080C</color>
+    <color name="exec_card_start">#161921</color>
+    <color name="exec_card_end">#101218</color>
+    <color name="exec_card_border_idle">#272C37</color>
+    <color name="exec_card_border_active">#E3CAA0</color>
+    <color name="exec_avatar_fill">#273D57</color>
+    <!-- ARGB: 62% alpha warm light-tan ring matching cabin leather -->
+    <color name="exec_avatar_ring">#9EE3CAA0</color>
+    <!-- ARGB: 50% alpha coded light-blue ambient bottom accent -->
+    <color name="exec_ambient_strip">#8074D4FF</color>
+
+    <!-- Typography & Controls -->
+    <color name="exec_text_primary">#F5F7FB</color>
+    <color name="exec_text_accent">#78D5FF</color>
+    <color name="exec_text_sub">#CED8E6</color>
+    <color name="exec_text_device">#B3C0D0</color>
+    <color name="exec_text_muted">#99A4B4</color>
+    <color name="exec_text_footer">#99A4B4</color>
+    <color name="exec_btn_fill">#13171F</color>
+    <color name="exec_btn_border">#2A303D</color>
+    <color name="exec_btn_gold_fill">#1B1915</color>
+    <color name="exec_edit_fill">#CC13171F</color>
+    <color name="exec_edit_border">#2A303D</color>
+    <color name="exec_divider">#1D222C</color>
+
+    <!-- Protocol & Status Indicators -->
+    <color name="exec_badge_aa">#4D94DA</color>
+    <color name="exec_badge_cp">#299C6C</color>
+    <color name="exec_status_idle">#99A4B4</color>
+    <color name="exec_status_connected">#88E8B7</color>
+    <color name="exec_dot_connected">#47D188</color>
+    <color name="exec_dot_normal">#47D188</color>
+    <color name="exec_dot_busy">#E3CAA0</color>
+    <color name="exec_dot_error">#F4A491</color>
+
+    <!-- Native Settings Sub-View Tokens -->
+    <color name="exec_row_fill">#131822</color>
+    <color name="exec_row_border">#283140</color>
+    <color name="exec_row_checked_fill">#1A2B40</color>
+    <color name="exec_row_checked_border">#78D5FF</color>
+    <color name="exec_radio_tint">#78D5FF</color>
+
+    <!-- iDrive Rotary / Focus & Pressed Tokens -->
+    <color name="exec_focus_ring">#F0DEC0</color>
+    <color name="exec_focus_card_start">#1E2430</color>
+    <color name="exec_focus_card_end">#141820</color>
+    <color name="exec_focus_fill">#1E2836</color>
+    <color name="exec_focus_gold_fill">#28241C</color>
+    <color name="exec_focus_edit_fill">#FF223042</color>
+    <color name="exec_focus_row_checked_fill">#243A54</color>
+    <color name="exec_pressed_fill">#1A2433</color>
+</resources>

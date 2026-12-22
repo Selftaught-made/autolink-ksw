@@ -1,9 +1,11 @@
 package com.andrerinas.openheadunit.connection.carplaynative.airplay
 
 import com.andrerinas.openheadunit.aap.protocol.Channel
+import com.andrerinas.openheadunit.connection.carplaybox.CarPlayBoxAudioFormat
 import com.andrerinas.openheadunit.connection.carplaynative.airplay.AirPlayAudioRouting.Codec
 import com.andrerinas.openheadunit.connection.carplaynative.codec.PlistValue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -60,6 +62,33 @@ class AirPlayAudioRoutingTest {
     }
 
     @Test
+    fun everyFormatThatInfoOffersOverWifiIsKnown() = listOf(false, true).forEach { opus ->
+        val config = InfoPlist.Config(
+            deviceName = "Unit", deviceId = "AA:BB:CC:DD:EE:FF", btMac = "11:22:33:44:55:66", sourceVersion = "320.17",
+            model = "Unit", manufacturer = "Maker", hevc = false, main = InfoPlist.Display(1280, 720),
+            entertainmentSampleRate = 48000, disableAudioOutput = false, oemLabel = "App", rightHandDrive = false,
+            appearanceSetting = 1, offerMainHighMedia = true, offerOpus = opus, wirelessMediaAudio = true,
+        )
+        val unknown = AirPlayAudioRouting.formatFor(1)
+        val formats = (InfoPlist.build(config)["audioFormats"] as PlistValue.Items).items.map { it as PlistValue.Dict }
+        for (entry in formats) for (key in listOf("audioOutputFormats", "audioInputFormats")) {
+            val bits = entry[key]?.asLong ?: continue
+            for (bit in 0 until 63) if (bits and (1L shl bit) != 0L) {
+                val format = AirPlayAudioRouting.formatFor(1L shl bit)
+                val known = format.codec != unknown.codec || format.sampleRate != unknown.sampleRate || format.channels != unknown.channels
+                assertEquals("${entry["audioType"]} $key bit $bit", true, known)
+                // Android 10 cannot pack the AAC-ELD that an iPhone wants, so with Opus our microphone is never asked for it.
+                if (opus && entry["audioInputFormats"] != null) assertNotEquals("${entry["audioType"]} $key bit $bit", Codec.AAC_ELD, format.codec)
+            }
+        }
+        val call = AirPlayAudioRouting.formatFor(1L shl 27)
+        assertEquals(Triple(Codec.AAC_ELD, 24_000, 1), Triple(call.codec, call.sampleRate, call.channels))
+        assertEquals(Channel.ID_AU2, AirPlayAudioRouting.channelFor(100, call))
+        assertEquals(Channel.ID_AU1, AirPlayAudioRouting.channelFor(101, call))
+        assertEquals(Channel.ID_AUD, AirPlayAudioRouting.channelFor(100, AirPlayAudioRouting.formatFor(0x8000)))
+    }
+
+    @Test
     fun pcmBitsGiveRateAndChannels() {
         val cases = mapOf(
             0x4L to (8_000 to 1), 0x8L to (8_000 to 2), 0x10L to (16_000 to 1), 0x20L to (16_000 to 2),
@@ -70,8 +99,8 @@ class AirPlayAudioRoutingTest {
             val format = AirPlayAudioRouting.formatFor(bits)
             assertEquals(Codec.LPCM, format.codec)
             assertEquals("bits 0x${bits.toString(16)}", expected, format.sampleRate to format.channels)
-            assertEquals(expected.first, format.sinkFormat!!.sampleRate)
-            assertEquals(expected.second, format.sinkFormat!!.channels)
+            assertEquals(expected.first, format.sinkFormat.sampleRate)
+            assertEquals(expected.second, format.sinkFormat.channels)
         }
     }
 
@@ -81,15 +110,17 @@ class AirPlayAudioRoutingTest {
         val aac48 = AirPlayAudioRouting.formatFor(0x80_0000)
         assertEquals(Codec.AAC_LC to 44_100, aac44.codec to aac44.sampleRate)
         assertEquals(Codec.AAC_LC to 48_000, aac48.codec to aac48.sampleRate)
-        assertEquals(44_100, aac44.sinkFormat!!.sampleRate)
-        assertEquals(2, aac44.sinkFormat!!.channels)
-        assertEquals(true, aac44.sinkFormat!!.isAac)
-        assertEquals(48_000, aac48.sinkFormat!!.sampleRate)
-        assertEquals(true, aac48.sinkFormat!!.isAac)
-        for (bits in listOf(0x1000_0000L, 0x2000_0000L, 0x4000_0000L)) {
+        assertEquals(44_100, aac44.sinkFormat.sampleRate)
+        assertEquals(2, aac44.sinkFormat.channels)
+        assertEquals(true, aac44.sinkFormat.isAac)
+        assertEquals(48_000, aac48.sinkFormat.sampleRate)
+        assertEquals(true, aac48.sinkFormat.isAac)
+        for ((bits, microphone) in listOf(0x1000_0000L to 16_000, 0x2000_0000L to 24_000, 0x4000_0000L to 48_000)) {
             val opus = AirPlayAudioRouting.formatFor(bits)
             assertEquals(Codec.OPUS, opus.codec)
-            assertNull(opus.sinkFormat)
+            assertEquals(CarPlayBoxAudioFormat.Format(48_000, 1), opus.sinkFormat)
+            assertEquals(microphone, opus.microphoneRate)
+            assertEquals(Channel.ID_AU2, AirPlayAudioRouting.channelFor(100, opus))
         }
         val unknown = AirPlayAudioRouting.formatFor(0x1)
         assertEquals(Triple(Codec.LPCM, 44_100, 2), Triple(unknown.codec, unknown.sampleRate, unknown.channels))

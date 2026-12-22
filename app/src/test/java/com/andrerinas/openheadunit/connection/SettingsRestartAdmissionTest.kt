@@ -72,7 +72,8 @@ class SettingsRestartAdmissionTest {
             HeldServerSocket.settle(socket)
             Unit
         }.`when`(manager).connect(org.mockito.kotlin.eq(socket), org.mockito.kotlin.any(),
-            org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.any())
+            org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.any(),
+            org.mockito.kotlin.anyOrNull(), org.mockito.kotlin.anyOrNull())
         HeldServerSocket.hold("192.168.1.5:5277", socket)
         try {
             manager.connect(endpoint.first, endpoint.second)
@@ -97,12 +98,12 @@ class SettingsRestartAdmissionTest {
             `when`(socket.port).thenReturn(5277)
             val continuation = kotlin.coroutines.Continuation::class.java
             val method = if (socketPath) CommManager::class.java.getDeclaredMethod("connectSocket",
-                Socket::class.java, Pair::class.java, CommManager.ConnectionState.Disconnected::class.java, continuation)
+                Socket::class.java, Pair::class.java, CommManager.ConnectionState.Disconnected::class.java, Any::class.java, continuation)
             else CommManager::class.java.getDeclaredMethod("connectIp", String::class.java,
                 Int::class.javaPrimitiveType, CommManager.ConnectionState.Disconnected::class.java, continuation)
             method.isAccessible = true
             suspendCoroutineUninterceptedOrReturn<Unit> { completion ->
-                if (socketPath) method.invoke(manager, socket, "127.0.0.1" to 5277, saved, completion)
+                if (socketPath) method.invoke(manager, socket, "127.0.0.1" to 5277, saved, null, completion)
                 else method.invoke(manager, "127.0.0.1", 5277, saved, completion)
             }
             assertEquals("192.168.1.8:5277", manager.lastAttemptedEndpoint)

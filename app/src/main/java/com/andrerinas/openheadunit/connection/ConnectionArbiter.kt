@@ -27,6 +27,8 @@ object ConnectionArbiter {
         fun standDownWireless(by: Claim): Boolean
         /** Re-arms wireless and, or, asks the USB bus again. */
         fun giveBack(wireless: Boolean, usb: Boolean)
+        /** Releases an owner-scoped wireless arbitration pause when [standDownWireless] kept the group up. */
+        fun resumeWirelessAfterStandDown(owner: String) {}
         /** Runs [block] after [delayMs]. */
         fun schedule(delayMs: Long, block: () -> Unit)
     }
@@ -41,6 +43,7 @@ object ConnectionArbiter {
 
     /** True while a CarPlay box session holds the bus; it is outside the holder and tier rules. */
     private var boxSessionLive = false
+    private var boxSessionOwner: String? = null
 
     /** Bumped by every claim, so a scheduled give-back can tell it was overtaken. */
     private var generation = 0L
@@ -278,9 +281,16 @@ object ConnectionArbiter {
                 return false
             }
             boxSessionLive = true
+            boxSessionOwner = what
         }
         // The flag is set first, so no wireless bring-up slips in while the stack stops.
-        val stood = actions?.standDownWireless(Claim(Tier.USB, Owner.USB, what, now)) == true
+        // The flag is the caller's from here on, also when the stand-down fails: its end gives it back.
+        // A stand-down that throws may have stopped part of the stack: the wireless is then owed back as for one that
+        // stood down, so that the session's end brings it back rather than leaving it half down.
+        val stood = try { actions?.standDownWireless(Claim(Tier.USB, Owner.USB, what, now)) == true } catch (e: Exception) {
+            AppLog.w("ConnectionArbiter: CarPlay box $what could not stand the wireless stack down (${e.javaClass.simpleName}); it is given back at the end")
+            true
+        }
         if (stood) synchronized(this) { wirelessOwed = true }
         AppLog.i(
             if (stood) "ConnectionArbiter: CarPlay box $what began; wireless stack stood down"
@@ -292,14 +302,18 @@ object ConnectionArbiter {
     /** Ends the box session and gives back what it stood down, or what a refusal recorded. Idempotent. */
     fun endBoxSession() {
         val wireless: Boolean
+        val owner: String?
         synchronized(this) {
             if (!boxSessionLive) return
             boxSessionLive = false
+            owner = boxSessionOwner
+            boxSessionOwner = null
             wireless = wirelessOwed
             wirelessOwed = false
             if (!usbOwed) owedAfterSession = false
         }
         AppLog.i("ConnectionArbiter: CarPlay box session ended" + if (wireless) "; wireless comes back" else "")
+        if (owner != null) actions?.resumeWirelessAfterStandDown(owner)
         if (wireless) actions?.giveBack(wireless = true, usb = false)
     }
 
@@ -325,6 +339,7 @@ object ConnectionArbiter {
     internal fun reset() = synchronized(this) {
         holder = null
         boxSessionLive = false
+        boxSessionOwner = null
         generation = 0L
         quietPending = false
         clearDebts()

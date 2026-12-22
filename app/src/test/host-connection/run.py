@@ -56,6 +56,7 @@ class CommManager {
  private val transportLifecycleLock=Any()
  private var disconnectRequested=false
  private var connectionAttempt:Any?=null
+ private var activeSocketTag:Any?=null
  private var usbRecoveryOwner:Any=Any()
  fun recoveryOwner()=usbRecoveryOwner
  // Projection health storage is not part of the lifecycle under test.
@@ -79,6 +80,8 @@ class CommManager {
  private var onAaMediaMetadata:((Any,Any)->Unit)?=null
  private var onAaPlaybackStatus:((Any,Any)->Unit)?=null
  private var onAaPresentationClosed:((Any)->Unit)?=null
+ private var onAaPeerBluetoothAddress:((String, Long)->Unit)?=null
+ @Volatile var connectedSerial = 0L
  private var onAudioFocusStateChanged:((Boolean)->Unit)?=null
  private var onUpdateUiConfigReplyReceived:(()->Unit)?=null
  private var onSessionFailure:((String)->Unit)?={failures.add(it)}
@@ -145,6 +148,7 @@ class AapTransport(
  notification:Any,context:Context,externalSsl:Ssl,
  onAaMediaMetadata:((Any,Any)->Unit)?,onAaPlaybackStatus:((Any,Any)->Unit)?,
  private val onAaPresentationClosed:((Any)->Unit)?,
+ private val onAaPeerBluetoothAddress:((String)->Unit)?=null,
  private val nightOverlayState:Any?=null
 ){
  private val lifecycleLock=Any()
@@ -261,8 +265,9 @@ class AudioConfig{val enabled=true;val staticFocus=false;val focusMode=0}
 class DimState{ fun resetForNewSession(){} }
 class VideoDecoder{var framesRenderedThisSession=0L;fun beginSession(){framesRenderedThisSession=0L};var onDecoderError:((String)->Unit)?=null;var onKeyframeStarved:(()->Unit)?=null;var onFrameDropped:(()->Unit)?=null;var onKeyframeObserved:(()->Unit)?=null
  val stops=CopyOnWriteArrayList<String>();@Volatile var stopHook:((String)->Unit)?=null;fun stop(s:String){stopHook?.invoke(s);stops.add(s)}}
-class AppComponentDouble{@Volatile var auxVideoDecoder:VideoDecoder?=null}
-object App{val component=AppComponentDouble();fun provide(c:Context)=component}
+class ExecutiveLauncherDouble{fun onProjectionUserExit(emitTeardown:Boolean=false){}}
+class AppComponentDouble{@Volatile var auxVideoDecoder:VideoDecoder?=null;val executiveLauncher=ExecutiveLauncherDouble()}
+object App{val component=AppComponentDouble();fun provide(c:Any)=component}
 class AapVideo{fun release(){}}
 object ProjectionHealthRecorder{fun reset(){}}
 object SecondScreenHub{fun open(context:Context,settings:Settings,onKeyframeNeeded:()->Unit):Any?=null;fun close(){}}
@@ -713,6 +718,8 @@ class SettingsActionFixture(val commManager:CommManager) {
  private val intent:android.content.Intent?=null
  private val EXTRA_USB_ATTEMPT="usb";private val EXTRA_SETTINGS_REARM="settings";private val START_STICKY=1
  var userExitedAA=false
+ var sessionEndedByHand=false
+ private fun stopStaysReady(intent:android.content.Intent?)=false
  private fun parkRetainedHct(){}
  private val isDestroying=false
  private fun stopWirelessForCommand(settingsRearm:Boolean){commManager.cancelPendingSettingsRestart()}
@@ -929,6 +936,7 @@ class Intent{
  var action:String?=null
  constructor(a:String){action=a};constructor(c:Context,k:Class<*>){}
  fun setPackage(s:String)=this
+ fun putExtra(name:String,value:Boolean)=this
 }
 class Context{
  var usb=android.hardware.usb.UsbManager();val packageName="lifecycle";val broadcasts=mutableListOf<String?>();var stops=0
@@ -948,7 +956,7 @@ object App {
 }
 ''')
 (OUT/'Media.kt').write_text('package android.media\nclass AudioManager{fun interface OnAudioFocusChangeListener{fun onAudioFocusChange(i:Int)};companion object{const val STREAM_MUSIC=3;const val AUDIOFOCUS_GAIN=1}}\n')
-(OUT/'Service.kt').write_text('package com.andrerinas.openheadunit.aap\nclass AapService{companion object{const val ACTION_STOP_SERVICE="stop";var killProcessOnDestroy=false;var destroyIsUserStop=false}}\n')
+(OUT/'Service.kt').write_text('package com.andrerinas.openheadunit.aap\nclass AapService{companion object{const val ACTION_STOP_SERVICE="stop";const val EXTRA_INTERNAL_PROJECTION_STOP="internal";var killProcessOnDestroy=false;var destroyIsUserStop=false}}\n')
 (OUT/'Proto.kt').write_text(r'''package com.andrerinas.openheadunit.aap.protocol.proto
 object Control{
  enum class ByeByeReason{USER_SELECTION}
@@ -1026,22 +1034,22 @@ subprocess.run(["java","-cp",compiler,"org.jetbrains.kotlin.cli.jvm.K2JVMCompile
 subprocess.run(["java","-cp",str(OUT/"probe.jar")+os.pathsep+cp,"lifecycle.ProbeKt"],check=True,timeout=35)
 
 # Exercise real playback ownership as well when both independently mergeable changes are present.
-subprocess.run(["python3", str(Path(__file__).with_name("audio-integration.py"))], check=True)
+subprocess.run([sys.executable, str(Path(__file__).with_name("audio-integration.py"))], check=True)
 
 # Exercise actual Self launch jobs and the service cancel action on a queued Main dispatcher.
-subprocess.run(["python3", str(Path(__file__).with_name("self-launch.py"))], check=True)
+subprocess.run([sys.executable, str(Path(__file__).with_name("self-launch.py"))], check=True)
 
 # Full service disconnect callback: immediate policy and deferred resource ownership.
-subprocess.run(["python3", str(Path(__file__).with_name("wireless-cleanup.py"))], check=True)
+subprocess.run([sys.executable, str(Path(__file__).with_name("wireless-cleanup.py"))], check=True)
 
 # Service-owned HCT transport lifetime.
-subprocess.run(["python3", str(Path(__file__).with_name("hct-owner.py"))], check=True)
+subprocess.run([sys.executable, str(Path(__file__).with_name("hct-owner.py"))], check=True)
 
 # VPN startService delivery can outlive a synchronous stop on the bound instance.
-subprocess.run(["python3", str(Path(__file__).with_name("vpn-start.py"))], check=True)
+subprocess.run([sys.executable, str(Path(__file__).with_name("vpn-start.py"))], check=True)
 
 # Platform-version configuration: session exclusion must not silently become an all-app VPN.
-subprocess.run(["python3", str(Path(__file__).with_name("vpn-config.py"))], check=True)
+subprocess.run([sys.executable, str(Path(__file__).with_name("vpn-config.py"))], check=True)
 
 # Exercise the service module-retry branch with production wake and completion methods.
-subprocess.run(["python3", str(Path(__file__).with_name("module-retry.py"))], check=True)
+subprocess.run([sys.executable, str(Path(__file__).with_name("module-retry.py"))], check=True)

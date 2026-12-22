@@ -86,6 +86,35 @@ class AudioDecoder {
         audioTrack?.write(buffer, offset, size, sourceTimeUs)
     }
 
+    /**
+     * Atomically validates [stillValid] alongside [accepts] while holding the decoder monitor so a superseded
+     * control-connection lease cannot select a replacement track created in the same [PlaybackSession] (RC8-01).
+     */
+    fun decode(
+        channel: Int,
+        buffer: ByteArray,
+        offset: Int,
+        size: Int,
+        session: PlaybackSession,
+        stillValid: () -> Boolean,
+        sourceTimeUs: Long,
+    ) {
+        val audioTrack = synchronized(this) {
+            if (accepts(session) && stillValid()) audioTracks[channel] else null
+        }
+        audioTrack?.write(buffer, offset, size, sourceTimeUs)
+    }
+
+    /**
+     * Atomically detaches [channels] from [audioTracks] under the decoder monitor without invoking [AudioTrackWrapper.stopPlayback]
+     * while holding any lock, so callers can retire detached tracks cleanly without stalling admission or nesting monitors (RC8-04).
+     */
+    internal fun detachTracks(channels: Collection<Int>, session: PlaybackSession = activeSession): List<AudioTrackWrapper> =
+        synchronized(this) {
+            if (!accepts(session)) return emptyList()
+            channels.mapNotNull { ch -> audioTracks.remove(ch) }
+        }
+
     fun configure(channel: Int, buffer: ByteArray, offset: Int, size: Int, session: PlaybackSession = activeSession) {
         val track = synchronized(this) { if (accepts(session)) audioTracks[channel] else null }
         track?.configureAac(buffer, offset, size)
@@ -147,8 +176,6 @@ class AudioDecoder {
      * so a shared static-focus output does not inherit the first sink's network reserve.
      * [session] also fences replacement connections: an old setup must not rebuild
      * or register a sink in a newer connection's mixer.
-     * [carUsage] labels the output with a car audio usage instead of [stream] (see
-     * [AudioRoutingPolicy]); null, the default, plays on [stream] as before.
      */
     @Synchronized fun start(
         channel: Int,
@@ -165,8 +192,54 @@ class AudioDecoder {
         preferAAudio: Boolean = false,
         isAdts: Boolean = false,
         session: PlaybackSession = activeSession,
+        matchingMode: AudioTimeCorrectionMode = AudioTimeCorrectionMode.OHU
+    ) = startInternal(
+        channel, stream, sampleRate, numberOfBits, numberOfChannels, isAac, gain,
+        audioLatencyMultiplier, audioQueueCapacity, staticAudioFocus, attachHwDspEqualizer,
+        preferAAudio, isAdts, session, matchingMode, negotiatedReserveMs = null,
+    )
+
+    /** Starts a channel with an explicit negotiated network PCM reserve (e.g., wireless CarPlay type 102 AAC-LC media). */
+    @Synchronized fun startWithReserve(
+        channel: Int,
+        stream: Int,
+        sampleRate: Int,
+        numberOfBits: Int,
+        numberOfChannels: Int,
+        isAac: Boolean = false,
+        gain: Float = 1.0f,
+        audioLatencyMultiplier: Int = AudioJitterBufferPolicy.DEFAULT_MULTIPLIER,
+        audioQueueCapacity: Int = 0,
+        staticAudioFocus: Boolean = false,
+        attachHwDspEqualizer: Boolean = false,
+        preferAAudio: Boolean = false,
+        isAdts: Boolean = false,
+        session: PlaybackSession = activeSession,
         matchingMode: AudioTimeCorrectionMode = AudioTimeCorrectionMode.OHU,
-        carUsage: AudioRoutingPolicy.CarUsage? = null
+        negotiatedReserveMs: Long,
+    ) = startInternal(
+        channel, stream, sampleRate, numberOfBits, numberOfChannels, isAac, gain,
+        audioLatencyMultiplier, audioQueueCapacity, staticAudioFocus, attachHwDspEqualizer,
+        preferAAudio, isAdts, session, matchingMode, negotiatedReserveMs = negotiatedReserveMs,
+    )
+
+    private fun startInternal(
+        channel: Int,
+        stream: Int,
+        sampleRate: Int,
+        numberOfBits: Int,
+        numberOfChannels: Int,
+        isAac: Boolean,
+        gain: Float,
+        audioLatencyMultiplier: Int,
+        audioQueueCapacity: Int,
+        staticAudioFocus: Boolean,
+        attachHwDspEqualizer: Boolean,
+        preferAAudio: Boolean,
+        isAdts: Boolean,
+        session: PlaybackSession,
+        matchingMode: AudioTimeCorrectionMode,
+        negotiatedReserveMs: Long?,
     ) {
         if (!accepts(session)) return
         // This decoder is reused across connections. Retiring owners must keep their session's
@@ -187,7 +260,7 @@ class AudioDecoder {
             if (staticAudioFocus && mixer == null) {
                 mixer = AudioMixer(stream, attachHwDspEqualizer, preferAAudio = preferAAudio,
                     keepOutputActive = true, duckMediaForSpeech = true, canRender = callbacks.canRender,
-                    matchingMode = matchingMode, carUsage = carUsage)
+                    matchingMode = matchingMode)
                     .also { it.start() }
                 createdSharedMixer = true
                 AppLog.i("AudioDecoder: Created shared AudioMixer on channel $channel")
@@ -196,8 +269,7 @@ class AudioDecoder {
             sinkMixer = if (staticAudioFocus) checkNotNull(mixer) else {
                 AudioMixer(stream, attachHwDspEqualizer, audioLatencyMultiplier, preferAAudio,
                     canRender = callbacks.canRender,
-                    onRecoveryActivity = { callbacks.activity(channel, owner) }, matchingMode = matchingMode,
-                    carUsage = carUsage).also { it.start() }
+                    onRecoveryActivity = { callbacks.activity(channel, owner) }, matchingMode = matchingMode).also { it.start() }
             }
             val track = AudioTrackWrapper(
                 sampleRateInHz = sampleRate,
@@ -215,7 +287,8 @@ class AudioDecoder {
                 onPcmActivity = { callbacks.activity(channel, owner) },
                 playbackOwner = owner,
                 onOwnerRetired = retireOwner,
-                isAdts = isAdts
+                isAdts = isAdts,
+                negotiatedReserveMs = negotiatedReserveMs,
             ).also { candidate = it }
             if (!track.isOutputOwnerAlive() || !owner.publishIfActive {
                 callbacks.registered(channel, owner)

@@ -20,5 +20,4 @@ class Settings {
     var playbackFocusMode=PlaybackFocusPolicy.Mode.ALWAYS
     var playbackFocusSelfDefeating=false
     var mapsAudioOnly=false
-    var usesCarAudioUsages=false
 }

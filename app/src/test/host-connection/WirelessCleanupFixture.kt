@@ -104,7 +104,7 @@ class Service {
     val wifiLauncherManager=WifiManager(this)
     val settings=Settings()
     val videoDecoder=VideoDecoder()
-    var sessionEndedByHand=false; var pendingStandDown: Any?=null; var pendingStandDownLabel: String?=null; var wirelessQuiescedForWiredSession=false
+    var sessionEndedByHand=false; var kswEndedByHand=false; var pendingStandDown: Any?=null; var pendingStandDownLabel: String?=null; var wirelessQuiescedForWiredSession=false
     var exitTeardownDone: CompletableDeferred<Unit>?=null
     var lastUncleanSessionEndAt=0L
     var exitTeardownState: CommManager.ConnectionState.Disconnected?=null
@@ -136,6 +136,7 @@ class Service {
     fun scheduleReconnectIfNeeded(state: CommManager.ConnectionState.Disconnected) { reconnects++ }
     suspend fun restartForAudioSettings(state: CommManager.ConnectionState.Disconnected) {}
     fun rearmWirelessAfterWiredSession(quiesced: Boolean, standDownPending: Boolean=false)=false
+    fun notifyExecutiveOnDisconnected(state: CommManager.ConnectionState.Disconnected, endedByHand: Boolean, endedByPower: Boolean) {}
     fun notifyEnd(state: CommManager.ConnectionState.Disconnected) { onDisconnected(state) }
     // CALLBACK
 }

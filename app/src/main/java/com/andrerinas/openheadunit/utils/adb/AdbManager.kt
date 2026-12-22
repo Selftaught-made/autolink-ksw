@@ -15,7 +15,7 @@ object AdbManager {
 
     private const val ADB_TRAFFIC_STATS_TAG = 0xADB0
 
-    private fun setupCrypto(filesDir: File): AdbCrypto {
+    internal fun setupCrypto(filesDir: File): AdbCrypto {
         val publicKey = File(filesDir, "adb_public.key")
         val privateKey = File(filesDir, "adb_private.key")
 

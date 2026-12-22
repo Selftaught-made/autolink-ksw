@@ -103,6 +103,7 @@ import com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityFile
 import com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityImport
 import com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeAvailability
 import com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeWiring
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay
 import com.andrerinas.openheadunit.connection.carplaynative.CarPlaySignerPolicy
 import com.andrerinas.openheadunit.connection.carplaynative.MfiChipLocationPolicy
 import com.andrerinas.openheadunit.connection.carplaynative.MfiChipProbe
@@ -153,7 +154,7 @@ class SettingsFragment : Fragment() {
         // General
         "autoOptimize", "projectionPlatform", "connectionMode", "appLanguage", "listenForUsbDevices", "autoRequestUsbPermission", "usbWirelessDongle",
         // Apple CarPlay
-        "carPlayBoxEnabled", "carPlayNativeEnabled", "carPlayNativeStatus", "carPlayIdentityImport", "carPlayBluetoothAddress",
+        "carPlayBoxEnabled", "carPlayKswChip", "carPlayNativeEnabled", "carPlayNativeStatus", "carPlayIdentityImport", "carPlayBluetoothAddress",
         "carPlayWirelessLink", "carPlayNetworkSsid", "carPlayNetworkPassword",
         // Wireless (shown in Basic only when WiFi is among the selected connection modes).
         // The hotspot entries come along with the transport choice: they only render once Hotspot
@@ -409,16 +410,6 @@ class SettingsFragment : Fragment() {
 
     private val identityImportLauncher = registerForActivityResult(OpenAnyFiles()) { uris ->
         if (uris.isNotEmpty()) importCarPlayIdentity(uris)
-    }
-
-    private val identityGetContentLauncher = registerForActivityResult(OpenAnyFiles(forceGetContent = true)) { uris ->
-        if (uris.isNotEmpty()) importCarPlayIdentity(uris)
-    }
-
-    private val identityStoragePermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        openLocalCarPlayIdentityPicker()
     }
 
     private var mfiVerdict: MfiChipLocationPolicy.Verdict? = null
@@ -820,7 +811,10 @@ class SettingsFragment : Fragment() {
         pendingAllowExternalConfiguration?.let { if (it != settings.allowExternalConfiguration) settings.allowExternalConfiguration = it }
         pendingKeepDummyVpnDuringSession?.let { if (it != settings.keepDummyVpnDuringSession) settings.keepDummyVpnDuringSession = it }
         pendingCarPlayBoxEnabled?.let { if (it != settings.carPlayBoxEnabled) settings.carPlayBoxEnabled = it }
-        if (pending.saveCarPlayNativeTo(settings)) restartCarPlayWireless()
+        val carPlayBefore = settings.carPlayNativeEnabled
+        val carPlayLinkChanged = pending.saveCarPlayNativeTo(settings)
+        // On a KSW unit the switch itself counts too: nothing else starts CarPlay there before the next restart.
+        if (carPlayLinkChanged || (settings.carPlayNativeEnabled != carPlayBefore && KswCarPlay.wanted(requireContext()))) restartCarPlayWireless()
 
         val wirelessConfigBefore = wirelessRearmConfig()
         pendingWifiConnectionMode?.let { if (it != settings.wifiConnectionMode) settings.wifiConnectionMode = it }
@@ -1224,6 +1218,41 @@ class SettingsFragment : Fragment() {
         ))
 
         items.add(SettingItem.SubHeader("carPlayNative", R.string.carplay_native_header))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) items.add(SettingItem.ToggleSettingEntry(
+            stableId = "executiveLauncherEnabled",
+            nameResId = R.string.executive_launcher_setting_title,
+            descriptionResId = R.string.executive_launcher_setting_desc,
+            descriptionOverride = when {
+                !settings.executiveLauncherEnabled -> null
+                settings.autoStartOnBoot && settings.autoStartOnBootInBackground ->
+                    getString(R.string.executive_launcher_setting_active_bg_boot_warning)
+                else ->
+                    getString(R.string.executive_launcher_setting_active_desc)
+            },
+            isChecked = settings.executiveLauncherEnabled,
+            searchKeywords = "executive launcher driver profile multi driver home selector",
+            onCheckedChanged = { isChecked ->
+                settings.executiveLauncherEnabled = isChecked
+                App.provide(requireContext()).executiveLauncher.onFeatureEnabledChanged(isChecked)
+                updateSettingsList()
+            }
+        ))
+        if (settings.carPlayKswChip || KswCarPlay.available(requireContext())) {
+            items.add(SettingItem.ToggleSettingEntry(
+                stableId = "carPlayKswChip",
+                nameResId = R.string.carplay_ksw_chip,
+                descriptionResId = R.string.carplay_ksw_chip_description,
+                helpResId = R.string.carplay_ksw_chip_help,
+                isChecked = settings.carPlayKswChip,
+                searchKeywords = "carplay apple iphone ksw mfi chip root adb",
+                // Saved at once: whether native CarPlay can be switched on below depends on it.
+                onCheckedChanged = { isChecked ->
+                    settings.carPlayKswChip = isChecked
+                    restartCarPlayWireless()
+                    updateSettingsList()
+                }
+            ))
+        }
         val nativeUnavailable = carPlayNativeUnavailable()
         items.add(SettingItem.ToggleSettingEntry(
             stableId = "carPlayNativeEnabled",
@@ -1446,7 +1475,7 @@ class SettingsFragment : Fragment() {
                 // belongs here. It used to render only on mode 1 and mode 2 strategy 4, which left
                 // the setting governing this route unreachable from the screen that selects it.
                 if ("autoEnableHotspot" !in hiddenRows) addHotspotToggle(items)
-                addHotspotBandSetting(items, picksSource = Build.VERSION.SDK_INT >= LocalHotspotPolicy.MIN_SDK)
+                if ("hotspotBand" !in hiddenRows) addHotspotBandSetting(items)
                 if ("fiveGhzChannel" !in hiddenRows && pendingHotspotBandPreference() != HotspotBandPreference.FORCE_2_4GHZ) {
                     addFiveGhzChannelSetting(items)
                 }
@@ -2245,7 +2274,6 @@ class SettingsFragment : Fragment() {
             nameResId = R.string.audio_stream_settings,
             value = getString(R.string.audio_stream_settings_description),
             searchKeywords = kw(
-                R.string.audio_routing,
                 R.string.separate_audio_streams,
                 R.string.audio_channel_media,
                 R.string.audio_channel_guidance,
@@ -3672,6 +3700,7 @@ class SettingsFragment : Fragment() {
                             }
                         }
                     }
+                    AapService.instance?.updateKswCallBack()
                 }
                 dialog.dismiss()
                 updateSettingsList()
@@ -3876,6 +3905,7 @@ class SettingsFragment : Fragment() {
                             }
                         }
                     }
+                    AapService.instance?.updateKswCallBack()
                 }
                 dialog.dismiss()
                 updateSettingsList()
@@ -4097,8 +4127,8 @@ class SettingsFragment : Fragment() {
             mfiVerdict = verdict
             carPlayIdentityValid = valid
             carPlayNativeChecked = true
-            // No code confirms a chip or reaches a Link yet, so only the file can make a signer.
-            val signer = CarPlaySignerPolicy.choose(chipConfirmed = false, linkReachable = false, identityFileValid = valid)
+            // No code reaches a Link yet. A KSW unit's chip is known to be there; it answers once CarPlay starts.
+            val signer = CarPlaySignerPolicy.choose(chipConfirmed = KswCarPlay.wanted(appContext), linkReachable = false, identityFileValid = valid)
             AppLog.i("CarPlayNative: signer ${signer.label}")
             updateSettingsList()
         }
@@ -4108,17 +4138,21 @@ class SettingsFragment : Fragment() {
     /** A saved link change takes effect at once: the listener closes and starts on the new link. */
     private fun restartCarPlayWireless() {
         val svc = AapService.instance ?: return
-        val manager = svc.carPlayWirelessManagerIfMade ?: return
-        manager.close()
+        svc.updateKswCallBack()
+        val made = svc.carPlayWirelessManagerIfMade
+        // A KSW unit needs no identity file, so there this can be the first time that CarPlay is possible at all.
+        if (made == null && !KswCarPlay.wanted(requireContext())) return
+        made?.close()
         if (settings.showsCarPlay() && settings.showsWifi() && CarPlayNativeWiring.enabled(requireContext())) {
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { manager.start() }
+            // The service's own scope: it ends with the service, and the manager then refuses to start anyway.
+            svc.serviceScope.launch(kotlinx.coroutines.Dispatchers.IO) { svc.carPlayWirelessManager?.start() }
         }
     }
 
     private fun carPlayNativeUnavailable(): CarPlayNativeAvailability.Unavailable? = CarPlayNativeAvailability.check(
         sdk = Build.VERSION.SDK_INT,
         tunAvailable = true,
-        signerChoice = CarPlaySignerPolicy.choose(chipConfirmed = false, linkReachable = false, identityFileValid = carPlayIdentityValid),
+        signerChoice = CarPlaySignerPolicy.choose(chipConfirmed = KswCarPlay.wanted(requireContext()), linkReachable = false, identityFileValid = carPlayIdentityValid),
     )
 
     private fun carPlayNativeUnavailableRes(reason: CarPlayNativeAvailability.Unavailable): Int = when (reason) {
@@ -4140,7 +4174,7 @@ class SettingsFragment : Fragment() {
             checkCarPlayNative()
         }
         val verdict = mfiVerdict ?: return getString(R.string.carplay_native_checking)
-        val choice = CarPlaySignerPolicy.choose(chipConfirmed = false, linkReachable = false, identityFileValid = carPlayIdentityValid)
+        val choice = CarPlaySignerPolicy.choose(chipConfirmed = KswCarPlay.wanted(requireContext()), linkReachable = false, identityFileValid = carPlayIdentityValid)
         val signer = when (choice) {
             CarPlaySignerPolicy.Choice.CHIP -> getString(R.string.carplay_native_signer_chip)
             CarPlaySignerPolicy.Choice.LINK -> getString(R.string.carplay_native_signer_link)
@@ -4163,46 +4197,11 @@ class SettingsFragment : Fragment() {
     }
 
     private fun launchCarPlayIdentityPicker() {
-        val ctx = requireContext()
-        val strategy = com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.chooseStrategy(
-            Build.VERSION.SDK_INT,
-            com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.canResolveOpenDocument(ctx),
-        )
-        if (strategy == com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.PickerStrategy.OPEN_DOCUMENT) {
-            try {
-                identityImportLauncher.launch("*/*")
-                return
-            } catch (_: ActivityNotFoundException) {
-                // Fall through to the built-in local folder picker.
-            }
+        try {
+            identityImportLauncher.launch("*/*")
+        } catch (e: ActivityNotFoundException) {
+            ToastUtils.showToast(requireContext(), getString(R.string.carplay_native_import_no_picker), Toast.LENGTH_LONG, force = true)
         }
-        launchCarPlayIdentityLocalFallback()
-    }
-
-    private fun launchCarPlayIdentityLocalFallback() {
-        val ctx = requireContext()
-        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.S_V2 &&
-            ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-        ) {
-            identityStoragePermissionLauncher.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE)
-        } else {
-            openLocalCarPlayIdentityPicker()
-        }
-    }
-
-    private fun openLocalCarPlayIdentityPicker() {
-        if (!isAdded) return
-        com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalPickerDialog.show(
-            context = requireContext(),
-            onFilesSelected = { uris -> importCarPlayIdentity(uris) },
-            onTryGetContent = {
-                try {
-                    identityGetContentLauncher.launch("*/*")
-                } catch (_: ActivityNotFoundException) {
-                    ToastUtils.showToast(requireContext(), getString(R.string.carplay_native_import_no_picker), Toast.LENGTH_LONG, force = true)
-                }
-            },
-        )
     }
 
     private fun importCarPlayIdentity(uris: List<Uri>) {
@@ -5542,53 +5541,25 @@ class SettingsFragment : Fragment() {
      * wireless mode 2 strategy 4. Deliberately not offered where nothing calls
      * HotspotManager.setHotspotEnabled(), since a control that changes nothing is worse than none.
      */
-    private fun addHotspotBandSetting(items: MutableList<SettingItem>, picksSource: Boolean = false) {
-        val shown = if (picksSource) {
-            LocalHotspotPolicy.shownBand(Build.VERSION.SDK_INT, pendingHotspotSource(), pendingHotspotBandPreference())
-        } else {
-            pendingHotspotBandPreference()
-        }
+    private fun addHotspotBandSetting(items: MutableList<SettingItem>) {
         items.add(SettingItem.SegmentedButtonSettingEntry(
             stableId = "hotspotBand",
             nameResId = R.string.hotspot_band,
-            helpResId = if (picksSource) R.string.hotspot_band_source_hint else R.string.hotspot_band_hint,
+            helpResId = R.string.hotspot_band_hint,
             options = listOf(
                 getString(R.string.hotspot_band_auto),
                 getString(R.string.hotspot_band_5ghz),
                 getString(R.string.hotspot_band_24ghz)
             ),
-            selectedIndex = shown.ordinal,
+            selectedIndex = (pendingHotspotBand ?: 0).coerceIn(0, 2),
             onOptionSelected = { index ->
                 pendingHotspotBand = index
-                val sourceChanged = picksSource && applyHotspotSourceForBand()
                 checkChanges()
                 updateSettingsList()
-                // The band alone needs no credentials preflight: it changes what we ask the radio
-                // for, not what this unit can tell a phone. A changed source does change that.
-                if (sourceChanged) onHotspotSourceChangedByBand()
+                // No credentials preflight here, unlike the transport button above: the band
+                // changes what we ask the radio for, not what this unit can tell a phone.
             }
         ))
-    }
-
-    /** Moves "Use the system hotspot" to the source that can run on the picked band. True when it moved. */
-    private fun applyHotspotSourceForBand(): Boolean {
-        val before = pendingUseSystemHotspot ?: settings.useSystemHotspot
-        val after = LocalHotspotPolicy.useSystemAfterBandChoice(
-            Build.VERSION.SDK_INT, pendingHotspotBandPreference(), before
-        )
-        pendingUseSystemHotspot = after
-        // The local hotspot started by itself. Keep that when the choice moves to the system one.
-        if (after && !before) pendingAutoEnableHotspot = true
-        return before != after
-    }
-
-    /** One dialog at a time: the start permission first, else what the new source still needs. */
-    private fun onHotspotSourceChangedByBand() {
-        if (pendingUseSystemHotspot == true && !AppPermissions.isWriteSettingsGranted(requireContext())) {
-            showPermissionDialog()
-        } else {
-            runCredentialsPreflight()
-        }
     }
 
     private fun addHotspotToggle(items: MutableList<SettingItem>) {
@@ -6186,15 +6157,9 @@ class SettingsFragment : Fragment() {
 }
 
 /** One picker for every API level: `OpenDocument` needs API 19 and `minSdk` is 16. It returns one or more files. */
-internal class OpenAnyFiles(
-    private val forceGetContent: Boolean = false,
-) : androidx.activity.result.contract.ActivityResultContract<String, List<Uri>>() {
+internal class OpenAnyFiles : androidx.activity.result.contract.ActivityResultContract<String, List<Uri>>() {
     override fun createIntent(context: Context, input: String): Intent {
-        val action = if (!forceGetContent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-            Intent.ACTION_OPEN_DOCUMENT
-        } else {
-            Intent.ACTION_GET_CONTENT
-        }
+        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_GET_CONTENT
         return Intent(action).addCategory(Intent.CATEGORY_OPENABLE).setType(input).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }

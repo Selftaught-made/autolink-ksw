@@ -20,6 +20,12 @@ class AirPlayCommandTracker {
         pending[cseq] = type
     }
 
+    /** Removes a pending command whose transmission was cancelled or failed before hitting the wire. */
+    @Synchronized
+    fun cancel(cseq: Int) {
+        pending.remove(cseq)
+    }
+
     /** Null for a CSeq we did not send, or one that was answered already. */
     @Synchronized
     fun answered(cseq: Int): Answered? {
@@ -28,6 +34,10 @@ class AirPlayCommandTracker {
         counts[type] = count
         return Answered(type, count)
     }
+
+    /** Removes and returns the command type when the phone replied with a non-2xx error status. */
+    @Synchronized
+    fun rejected(cseq: Int): String? = pending.remove(cseq)
 
     companion object {
         const val MAX_PENDING = 64

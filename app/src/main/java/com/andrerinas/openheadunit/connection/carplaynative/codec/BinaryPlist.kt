@@ -11,8 +11,10 @@ object BinaryPlist {
     private val MAGIC = "bplist00".toByteArray(Charsets.US_ASCII)
     private const val TRAILER = 32
     private const val MIN_CALLS = 65_536L
+    internal const val MAX_DECODED_BYTES = 4L * 1024 * 1024
+    internal const val MAX_CONTAINER_ENTRIES = 65_536L
 
-    fun decode(buf: ByteArray): PlistValue {
+    fun decode(buf: ByteArray, maxDecodedBytes: Long = MAX_DECODED_BYTES): PlistValue {
         if (buf.size < MAGIC.size + TRAILER || !buf.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
             throw PlistException("bplist: bad magic or too short")
         }
@@ -24,21 +26,46 @@ object BinaryPlist {
         val top = readBe(buf, t + 16, 8)
         val table = readBe(buf, t + 24, 8)
         if (numObjects < 0 || numObjects > buf.size / offsetSize) throw PlistException("bplist: offset table out of range")
-        val reader = Reader(buf, refSize, LongArray(numObjects.toInt()), maxOf(MIN_CALLS, numObjects * 4))
+        val reader = Reader(
+            buf = buf,
+            refSize = refSize,
+            offsets = LongArray(numObjects.toInt()),
+            callsLeft = maxOf(MIN_CALLS, numObjects * 4),
+            bytesLeft = maxDecodedBytes,
+            entriesLeft = MAX_CONTAINER_ENTRIES,
+        )
         for (i in reader.offsets.indices) reader.offsets[i] = reader.sized(table + i.toLong() * offsetSize, offsetSize)
         return reader.obj(top, 0)
     }
 
-    // Shared references can make the walk exponential, so [callsLeft] caps the objects one decode reads.
-    private class Reader(val buf: ByteArray, val refSize: Int, val offsets: LongArray, var callsLeft: Long) {
+    // Shared references can make the walk exponential, so [callsLeft], [bytesLeft] and [entriesLeft] cap one decode.
+    private class Reader(
+        val buf: ByteArray,
+        val refSize: Int,
+        val offsets: LongArray,
+        var callsLeft: Long,
+        var bytesLeft: Long,
+        var entriesLeft: Long,
+    ) {
         // Compare without addition: a 64-bit position plus a size can wrap.
         fun sized(at: Long, size: Int): Long {
             if (at < 0 || at > buf.size || size > buf.size - at) throw PlistException("bplist: out of bounds")
             return readBe(buf, at.toInt(), size)
         }
 
+        fun chargeBytes(len: Long) {
+            if (len < 0 || len > bytesLeft) throw PlistException("bplist: decoded size limit exceeded")
+            bytesLeft -= len
+        }
+
+        fun chargeEntries(count: Long) {
+            if (count < 0 || count > entriesLeft) throw PlistException("bplist: container entry limit exceeded")
+            entriesLeft -= count
+        }
+
         fun slice(at: Long, len: Long): ByteArray {
             if (at < 0 || len < 0 || at > buf.size || len > buf.size - at) throw PlistException("bplist: out of bounds")
+            chargeBytes(len)
             return buf.copyOfRange(at.toInt(), (at + len).toInt())
         }
 
@@ -99,12 +126,14 @@ object BinaryPlist {
                 }
                 0xa -> {
                     val n = count()
+                    chargeEntries(n)
                     val items = ArrayList<PlistValue>(minOf(n, 1024L).toInt())
                     for (i in 0 until n) items.add(obj(sized(p + i * refSize, refSize), depth + 1))
                     PlistValue.Items(items)
                 }
                 0xd -> {
                     val n = count()
+                    chargeEntries(n)
                     val entries = ArrayList<Pair<String, PlistValue>>(minOf(n, 1024L).toInt())
                     for (i in 0 until n) {
                         val key = when (val k = obj(sized(p + i * refSize, refSize), depth + 1)) {

@@ -5,7 +5,6 @@ import android.media.AudioManager
 import com.andrerinas.openheadunit.aap.protocol.AudioConfigs
 import com.andrerinas.openheadunit.aap.protocol.Channel
 import com.andrerinas.openheadunit.decoder.audio.AudioDecoder
-import com.andrerinas.openheadunit.decoder.audio.AudioRoutingPolicy
 import com.andrerinas.openheadunit.utils.Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -25,11 +24,9 @@ class AudioDecoderBoxSinkTest {
 
     private class FakeFocus : BoxAudioFocus {
         val requests = mutableListOf<Pair<Int, Int>>()
-        val usages = mutableListOf<AudioRoutingPolicy.CarUsage?>()
         var abandons = 0
-        override fun request(stream: Int, focusGain: Int, carUsage: AudioRoutingPolicy.CarUsage?) {
+        override fun request(stream: Int, focusGain: Int) {
             requests += stream to focusGain
-            usages += carUsage
         }
         override fun abandon() {
             abandons++
@@ -50,6 +47,9 @@ class AudioDecoderBoxSinkTest {
         val decoder = mock(AudioDecoder::class.java)
         val session = AudioDecoder().captureSession()
         `when`(decoder.openSession(org.mockito.ArgumentMatchers.any() ?: AudioDecoder.PlaybackCallbacks())).thenReturn(session)
+        // The sink asks for the focus once the decoder has the player: here it always has.
+        `when`(decoder.getTrack(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any() ?: session))
+            .thenReturn(mock(com.andrerinas.openheadunit.decoder.audio.AudioTrackWrapper::class.java))
         val focus = FakeFocus()
         val sink = AudioDecoderBoxSink(decoder, settings, focus)
 
@@ -65,41 +65,7 @@ class AudioDecoderBoxSinkTest {
             ),
             focus.requests,
         )
-        // Android streams, the default off an automotive device: no usage replaces the streams.
-        assertEquals(listOf(null, null), focus.usages)
         assertEquals(1, focus.abandons)
-    }
-
-    @Test
-    fun carAudioUsagesRequestFocusWithEachChannelsUsage() {
-        val context = RuntimeEnvironment.getApplication()
-        val settings = Settings(context).apply {
-            enableAudioSink = true
-            separateAudioStreams = true
-            audioRouting = AudioRoutingPolicy.Mode.CAR_USAGES
-        }
-        val decoder = mock(AudioDecoder::class.java)
-        val session = AudioDecoder().captureSession()
-        `when`(decoder.openSession(org.mockito.ArgumentMatchers.any() ?: AudioDecoder.PlaybackCallbacks())).thenReturn(session)
-        val focus = FakeFocus()
-        val sink = AudioDecoderBoxSink(decoder, settings, focus)
-
-        sink.open()
-        sink.configure(Channel.ID_AUD, CarPlayBoxAudioFormat.Format(48_000, 2))
-        sink.configure(Channel.ID_AU1, CarPlayBoxAudioFormat.Format(16_000, 1))
-        sink.close()
-
-        assertEquals(
-            listOf(
-                AudioManager.STREAM_MUSIC to AudioManager.AUDIOFOCUS_GAIN,
-                AudioManager.STREAM_MUSIC to AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
-            ),
-            focus.requests,
-        )
-        assertEquals(
-            listOf(AudioRoutingPolicy.carOutput(Channel.ID_AUD), AudioRoutingPolicy.carOutput(Channel.ID_AU1)),
-            focus.usages,
-        )
     }
 
     @Test

@@ -171,6 +171,8 @@ class Iap2Link(config: Config = Config()) {
     private val inFlight = ArrayList<InFlight>()
     private val queue = ArrayDeque<Outgoing>()
     private var queuedBytes = 0
+    internal val outputSettled: Boolean
+        get() = state == State.Normal && queuedBytes == 0 && inFlight.isEmpty()
 
     private var rxPsn = 0
     private var rxSynced = false

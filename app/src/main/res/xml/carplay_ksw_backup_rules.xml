@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Everything is backed up as before, except the Bluetooth addresses of the phones the KSW integration remembers. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="carplay_ksw.xml" />
+    <exclude domain="file" path="adb_private.key" />
+    <exclude domain="file" path="adb_public.key" />
+</full-backup-content>

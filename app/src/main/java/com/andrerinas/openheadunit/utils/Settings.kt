@@ -37,7 +37,6 @@ import com.andrerinas.openheadunit.secondscreen.ms912x.Ms912xMode
 import com.andrerinas.openheadunit.secondscreen.ms912x.Ms912xModes
 import com.andrerinas.openheadunit.secondscreen.ms912x.Ms912xWireFormat
 import com.andrerinas.openheadunit.decoder.video.DeviceMemoryProfile
-import com.andrerinas.openheadunit.decoder.audio.AudioRoutingPolicy
 import com.andrerinas.openheadunit.decoder.audio.PlaybackFocusPolicy
 import com.andrerinas.openheadunit.aap.VehicleTypePolicy
 import com.andrerinas.openheadunit.aap.protocol.proto.Control
@@ -988,6 +987,20 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("carplay-native-enabled", false)
         set(value) { prefs.edit().putBoolean("carplay-native-enabled", value).apply() }
 
+    /** KSW units: use the built-in Apple chip and Bluetooth module for CarPlay. It includes a root step, so it is never exported. */
+    var carPlayKswChip: Boolean
+        get() = prefs.getBoolean("carplay-ksw-chip", false)
+        set(value) { prefs.edit().putBoolean("carplay-ksw-chip", value).apply() }
+
+    /**
+     * Feature gate for the Executive multi-driver launcher UI and connection policy.
+     * Off by default so legacy Home screen and RC10.1 auto-connect behavior remain unchanged until enabled.
+     */
+    var executiveLauncherEnabled: Boolean
+        // A verified boot count is required by the Executive lifetime/hold policy (API 24).
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && prefs.getBoolean("executive-launcher-enabled", false)
+        set(value) { prefs.edit().putBoolean("executive-launcher-enabled", value && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N).apply() }
+
     /** Which network wireless CarPlay puts the iPhone on. WiFi Direct unless the user picks a named network. */
     var carPlayWirelessLink: CarPlayWirelessLink
         get() = CarPlayWirelessLink.byIdOrDefault(prefs.getInt("carplay-wireless-link", -1))
@@ -1835,27 +1848,6 @@ class Settings(private val context: Context) {
         get() = prefs.getInt("system-audio-stream", AudioManager.STREAM_NOTIFICATION)
         set(value) { prefs.edit().putInt("system-audio-stream", value).apply() }
 
-    // Whether audio plays on the streams above or as car audio usages; see AudioRoutingPolicy. AUTO
-    // is the stored zero value and means streams on anything but an Android Automotive OS car, so an
-    // unset preference keeps the behaviour every existing install has.
-    var audioRouting: AudioRoutingPolicy.Mode
-        get() = AudioRoutingPolicy.Mode.fromInt(
-            prefs.getInt("audio-routing", AudioRoutingPolicy.Mode.AUTO.value)
-        )
-        set(value) { prefs.edit().putInt("audio-routing", value.value).apply() }
-
-    /** True on an Android Automotive OS car: a device that declares FEATURE_AUTOMOTIVE. */
-    val isAutomotiveDevice: Boolean
-        get() = try {
-            context.packageManager.hasSystemFeature(AudioRoutingPolicy.FEATURE_AUTOMOTIVE)
-        } catch (e: Exception) {
-            false
-        }
-
-    /** Whether the saved [audioRouting] means car audio usages on this device. */
-    val usesCarAudioUsages: Boolean
-        get() = AudioRoutingPolicy.usesCarUsages(audioRouting, isAutomotiveDevice, Build.VERSION.SDK_INT)
-
     var micInputSource: Int
         get() = prefs.getInt("mic-input-source", 0) // Default: DEFAULT
         set(value) { prefs.edit().putInt("mic-input-source", value).apply() }
@@ -2568,6 +2560,7 @@ class Settings(private val context: Context) {
         }
 
         private const val KEY_BOOT_LOOP_STRIKES = "boot-loop-strikes"
+        private const val KEY_BOOT_LOOP_COUNTED_BOOT = "boot-loop-counted-boot"
         private const val KEY_WIRELESS_PAUSED_BY_BOOT_LOOP = "wireless-paused-by-boot-loop"
 
         /**
@@ -2597,6 +2590,30 @@ class Settings(private val context: Context) {
                 bootPrefs(context).edit().putInt(KEY_BOOT_LOOP_STRIKES, strikes).apply()
             } catch (e: Exception) {
                 AppLog.d("Settings: Could not store the boot-loop strike count: ${e.message}")
+            }
+        }
+
+        /** The number of this start of the system, or null where Android does not count them. */
+        fun currentBootNumber(context: Context): Int? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
+            return android.provider.Settings.Global.getInt(
+                context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1
+            ).takeIf { it >= 0 }
+        }
+
+        /** The start that the strikes last counted, or null. */
+        fun getBootLoopCountedBoot(context: Context): Int? = try {
+            bootPrefs(context).getInt(KEY_BOOT_LOOP_COUNTED_BOOT, -1).takeIf { it >= 0 }
+        } catch (e: Exception) {
+            AppLog.d("Settings: Could not read the counted boot: ${e.message}")
+            null
+        }
+
+        fun setBootLoopCountedBoot(context: Context, boot: Int?) {
+            try {
+                bootPrefs(context).edit().putInt(KEY_BOOT_LOOP_COUNTED_BOOT, boot ?: -1).apply()
+            } catch (e: Exception) {
+                AppLog.d("Settings: Could not store the counted boot: ${e.message}")
             }
         }
 

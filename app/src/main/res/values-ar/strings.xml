@@ -901,6 +901,7 @@
     <string name="carplay_native_tunnel_checking">جارٍ فحص نفق VPN...</string>
     <string name="carplay_native_status">موقّع Apple</string>
     <string name="carplay_native_checking">جارٍ فحص هذه الوحدة...</string>
+    <string name="carplay_ksw_chip_help">لوحدات KSW فقط. CarPlay لاسلكي بدون هوية مستوردة. بعد كل إعادة تشغيل يحصل Open Headunit على صلاحية root لبضع ثوانٍ عبر ADB الخاص بالوحدة، ويفتح شريحة Apple ويغلق منفذ ADB على شبكة WiFi Direct.</string>
     <string name="carplay_native_signer_chip">الموقّع: شريحة MFi</string>
     <string name="carplay_native_signer_file">الموقّع: ملف مستورد</string>
     <string name="carplay_native_signer_link">الموقّع: LIVI Link</string>
@@ -914,11 +915,6 @@
     <string name="carplay_native_import_corrupt">الملف تالف أو مقطوع</string>
     <string name="carplay_native_import_wrong_format">يتطلب الملفان شهادة PKCS#7 ومفتاح PKCS#8 غير مشفّر من نوع P-256 أو RSA بصيغة DER أو PEM</string>
     <string name="carplay_native_import_no_picker">لا يحتوي هذا الجهاز على أداة اختيار الملفات</string>
-    <string name="carplay_native_import_local_title">اختر الشهادة والمفتاح</string>
-    <string name="carplay_native_import_local_confirm">استيراد</string>
-    <string name="carplay_native_import_local_none_selected">اختر ملفاً واحداً على الأقل</string>
-    <string name="carplay_native_import_other_picker">تطبيق ملفات آخر</string>
-    <string name="carplay_native_import_local_empty">لم يتم العثور على ملفات شهادة أو مفتاح (.pem, .crt, .cer, .key, .der, .p7b, .pk8) في التنزيلات أو المستندات أو مجلد التطبيق.\n\nانسخ ملفاتك إلى:\n%1$s\n\nثم أعد المحاولة.</string>
 
     <!-- Brightness, quick settings, key back, backup, wireless helper QR -->
     <string name="current_brightness_reading">السطوع الحالي: %d / 255</string>
@@ -1373,7 +1369,6 @@
     <string name="hotspot_band_5ghz">5 غيغاهرتز فقط</string>
     <string name="hotspot_band_24ghz">2.4 غيغاهرتز فقط</string>
     <string name="hotspot_band_hint">في الوضع التلقائي يطلب التطبيق نطاق 5 غيغاهرتز ثم يعود إلى 2.4 غيغاهرتز إذا لزم الأمر. يعمل نطاق 2.4 غيغاهرتز بثبات حتى دقة 720p، لذا اختر 5 غيغاهرتز فقط لدقة أعلى.</string>
-    <string name="hotspot_band_source_hint">يستخدم خيار 5 غيغاهرتز فقط نقطة اتصال هذه الوحدة، لأن Android لا يسمح لأي تطبيق باختيار نطاق نقطة الاتصال التي يشغّلها بنفسه. اضبط نقطة الاتصال على 5 غيغاهرتز في إعدادات الوحدة، وأدخل اسمها وكلمة مرورها أدناه.</string>
     <string name="wifi_direct_band">نطاق WiFi Direct</string>
     <string name="wifi_direct_band_auto">تلقائي</string>
     <string name="wifi_direct_band_5ghz">5 غيغاهرتز فقط</string>
@@ -1391,7 +1386,7 @@
     <string name="connection_issue_banner_local_hotspot">تعذّر على هذه الوحدة تشغيل نقطة اتصالها الخاصة، لذا لم تكن هناك شبكة ليتصل بها هاتفك. انقر لتفعيل «استخدام نقطة اتصال النظام».</string>
     <string name="use_system_hotspot">استخدام نقطة اتصال النظام</string>
     <string name="use_system_hotspot_summary">متوقف: يشغّل التطبيق نقطة اتصاله الخاصة ولا يحتاج إلى أي إعداد.</string>
-    <string name="use_system_hotspot_help">متوقف: في Android 8 والإصدارات الأحدث، يشغّل التطبيق نقطة اتصال محلية خاصة به ولا يلزم أي إعداد. لذلك لا تعمل صفوف الاسم وكلمة المرور والواجهة والقناة، وتكون مخفية. تبقى قيمك محفوظة. مفعَّل: يستخدم التطبيق نقطة اتصال هذه الوحدة كما كان من قبل، ويمكنك ضبط الاسم وكلمة المرور والواجهة يدويًا.</string>
+    <string name="use_system_hotspot_help">متوقف: في Android 8 والإصدارات الأحدث، يشغّل التطبيق نقطة اتصال محلية خاصة به ولا يلزم أي إعداد. لذلك لا تعمل صفوف الاسم وكلمة المرور والواجهة والنطاق والقناة، وتكون مخفية. تبقى قيمك محفوظة. مفعَّل: يستخدم التطبيق نقطة اتصال هذه الوحدة كما كان من قبل، ويمكنك ضبط الاسم وكلمة المرور والواجهة يدويًا.</string>
     <string name="connection_issue_banner_wifi_direct_refused">تعذر على هذه الوحدة إنشاء شبكة WiFi Direct لهاتفك. جرّب فصلها عن شبكة WiFi أخرى، أو انقر لاستخدام نقطة اتصالها بدلاً من ذلك.</string>
     <string name="connection_issue_banner_wifi_direct_cycled">يستمر تطبيق آخر في إيقاف تشغيل WiFi Direct، وعادة ما يكون تطبيق عرض مثبّتًا مسبقًا مثل ZLink أو CarLife. عطّله، أو انقر لاستخدام نقطة الاتصال بدلاً من ذلك.</string>
     <string name="connection_issue_banner_hotspot_config">لن تشارك هذه الوحدة اسم نقطة اتصالها وكلمة مرورها مع التطبيق. انقر لإدخالهما يدويًا.</string>
@@ -1472,13 +1467,6 @@
     <string name="audio_stream_settings">تدفقات الصوت</string>
     <string name="audio_stream_settings_description">اختر تدفق النظام الذي تُشغَّل عليه كل قناة من قنوات Android Auto.</string>
     <string name="audio_stream_settings_info">يرسل Android Auto الصوت عبر ثلاث قنوات: الوسائط، والإرشادات، وأصوات النظام. تصل كل قناة إلى وحدة الرأس عبر تدفق نظام، والتدفق الذي تختاره يحدد مفتاح مستوى الصوت الذي تتبعه، وفي كثير من الوحدات ما إذا كان مكبر الصوت سيعمل لها أصلًا. استخدم زر السماعة لسماع نغمة اختبار على التدفق قبل الحفظ.</string>
-    <string name="audio_routing">توجيه الصوت</string>
-    <string name="audio_routing_summary">كيف يُصنَّف صوت Android Auto وCarPlay للنظام.</string>
-    <string name="audio_routing_auto">تلقائي</string>
-    <string name="audio_routing_streams">تدفقات Android</string>
-    <string name="audio_routing_car">استخدامات صوت السيارة (Android Automotive)</string>
-    <string name="audio_routing_help">تلقائي: استخدامات صوت السيارة في سيارة Android Automotive، وتدفقات Android في أي وحدة رئيسية أخرى.\n\nتدفقات Android: تُشغَّل كل قناة على التدفق المختار أدناه كما في السابق. اختر هذا إذا اختفى الصوت مع استخدامات صوت السيارة.\n\nاستخدامات صوت السيارة: يصنّف الصوت كما تفعل تطبيقات السيارة المدمجة، فتستخدم الإرشادات مستوى صوت التنقل وتخفض الموسيقى بدل إيقافها مؤقتًا. اختر هذا إذا كانت وحدتك الرئيسية توجّه الصوت بهذه الطريقة ولكن لم يتم اكتشافها.</string>
-    <string name="audio_routing_car_hint">استخدامات صوت السيارة مفعّلة، لذا لا تنطبق خيارات التدفق أدناه.</string>
     <string name="audio_channel_media">الوسائط</string>
     <string name="audio_channel_media_description">تشغيل التطبيقات: الموسيقى والبودكاست والراديو والكتب الصوتية. القناة الوحيدة المرسلة بالاستريو (48 كيلوهرتز).</string>
     <string name="audio_channel_media_summary">تشغيل التطبيقات: موسيقى وبودكاست وراديو وكتب صوتية. استريو، 48 كيلوهرتز.</string>

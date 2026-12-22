@@ -1,6 +1,8 @@
 package com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.zjsocket
 
 import android.os.SystemClock
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjSocketOwner
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.hct.HctLocalSocket
 import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.ExternalBtPolicy
@@ -32,16 +34,42 @@ object ZjSocketProbe {
     fun measure(): ZjSocketPolicy.Probe {
         var detail: String? = null
         val result = ZjSocketPolicy.probe(ExternalBtPolicy.ZJ_SOCKET_PATHS, ::exists) { path ->
-            val attempt = ZjSocketConnector.connect(path)
-            detail = attempt.detail
-            attempt.socket?.let { HctLocalSocket.close(it) }
-            attempt.outcome
+            // While the module listens, it alone opens the socket: a second client is never dialled beside it. Open now, or
+            // opened by it before, is an answer; never opened yet is not known, and is asked again later.
+            KswModule.shared()?.let { module ->
+                detail = if (module.socketLive) "open by CarPlay's module" else "held by CarPlay's module"
+                return@probe if (module.socketLive || module.socketOpened) ZjSocketPolicy.Outcome.CONNECTS else ZjSocketPolicy.Outcome.TIMED_OUT
+            }
+            // Dialled only as the socket's one owner; held by anyone else, also a module that still lets go, it is not.
+            ownedDial(held = {
+                detail = "held by another user of the socket"
+                if (KswModule.socketOpenedByAny) ZjSocketPolicy.Outcome.CONNECTS else ZjSocketPolicy.Outcome.TIMED_OUT
+            }) {
+                val attempt = ZjSocketConnector.connect(path)
+                detail = attempt.detail
+                attempt.socket?.let { HctLocalSocket.close(it) }
+                attempt.outcome
+            }
         }
         verdict = ZjSocketPolicy.Verdict(ZjSocketPolicy.connects(result.outcome), SystemClock.elapsedRealtime())
         connectedPath = result.path.takeIf { ZjSocketPolicy.connects(result.outcome) }
         val shown = result.path ?: ExternalBtPolicy.ZJ_SOCKET_PATHS.first()
         AppLog.i("NativeAA: [ZJ] probe $shown: ${result.outcome}" + (detail?.let { " ($it)" } ?: ""))
         return result
+    }
+
+    /**
+     * [dial] as the socket's one owner, under a token of this attempt only: two measures at once are two owners, so the
+     * second gets [held], and the first one's give never frees the socket under the second. Given back on every exit.
+     */
+    internal fun <T> ownedDial(held: () -> T, dial: () -> T): T {
+        val attempt = Any()
+        if (!ZjSocketOwner.take(attempt)) return held()
+        try {
+            return dial()
+        } finally {
+            ZjSocketOwner.give(attempt)
+        }
     }
 
     /** A fresh arming keeps a positive answer and asks a negative one again. */

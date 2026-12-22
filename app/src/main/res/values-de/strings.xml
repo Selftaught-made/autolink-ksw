@@ -949,6 +949,7 @@
     <string name="carplay_native_tunnel_checking">VPN-Tunnel wird geprüft...</string>
     <string name="carplay_native_status">Apple-Signatur</string>
     <string name="carplay_native_checking">Gerät wird geprüft...</string>
+    <string name="carplay_ksw_chip_help">Nur für KSW-Geräte. Kabelloses CarPlay ohne importierte Identität. Nach jedem Neustart holt sich Open Headunit über das eigene ADB des Geräts für einige Sekunden Root, öffnet den Apple-Chip und sperrt den ADB-Port im WiFi-Direct-Netz.</string>
     <string name="carplay_native_signer_chip">Signatur: MFi-Chip</string>
     <string name="carplay_native_signer_file">Signatur: importierte Datei</string>
     <string name="carplay_native_signer_link">Signatur: LIVI Link</string>
@@ -986,11 +987,6 @@
     <string name="carplay_native_import_corrupt">Die Datei ist beschädigt oder abgeschnitten</string>
     <string name="carplay_native_import_wrong_format">Die Dateien brauchen ein PKCS#7-Zertifikat und einen unverschlüsselten PKCS#8-Schlüssel (P-256 oder RSA) im DER- oder PEM-Format</string>
     <string name="carplay_native_import_no_picker">Dieses Gerät hat keine Dateiauswahl</string>
-    <string name="carplay_native_import_local_title">Zertifikat und Schlüssel auswählen</string>
-    <string name="carplay_native_import_local_confirm">Importieren</string>
-    <string name="carplay_native_import_local_none_selected">Wähle mindestens eine Datei aus</string>
-    <string name="carplay_native_import_other_picker">Andere Datei-App</string>
-    <string name="carplay_native_import_local_empty">Keine Zertifikats- oder Schlüsseldateien (.pem, .crt, .cer, .key, .der, .p7b, .pk8) in Download, Dokumente oder dem App-Ordner gefunden.\n\nKopiere deine Dateien in:\n%1$s\n\nund versuche es erneut.</string>
 
     <!-- Brightness, quick settings, key back, backup section -->
     <string name="current_brightness_reading">Aktuelle Helligkeit: %d / 255</string>
@@ -1407,7 +1403,6 @@
     <string name="hotspot_band_5ghz">Nur 5 GHz</string>
     <string name="hotspot_band_24ghz">Nur 2,4 GHz</string>
     <string name="hotspot_band_hint">Bei \"Automatisch\" wird 5 GHz angefordert, bei Bedarf wird auf 2,4 GHz ausgewichen. 2,4 GHz ist bis 720p zuverlässig, wähle daher nur darüber 5 GHz.</string>
-    <string name="hotspot_band_source_hint">\"Nur 5 GHz\" nutzt den Hotspot dieses Geräts, weil Android keiner App erlaubt, das Band eines selbst gestarteten Hotspots zu wählen. Stelle diesen Hotspot in den Geräteeinstellungen auf 5 GHz und trage unten Name und Passwort ein.</string>
     <string name="wifi_direct_band">WiFi Direct Frequenzband</string>
     <string name="wifi_direct_band_auto">Automatisch</string>
     <string name="wifi_direct_band_5ghz">Nur 5 GHz</string>
@@ -1425,7 +1420,7 @@
     <string name="connection_issue_banner_local_hotspot">Dieses Gerät konnte keinen eigenen Hotspot starten, sodass dein Smartphone kein Netzwerk zum Verbinden hatte. Tippe hier, um „System-Hotspot verwenden“ einzuschalten.</string>
     <string name="use_system_hotspot">System-Hotspot verwenden</string>
     <string name="use_system_hotspot_summary">Aus: Die App startet einen eigenen Hotspot und braucht keine Einrichtung.</string>
-    <string name="use_system_hotspot_help">Aus: Ab Android 8 startet die App einen eigenen lokalen Hotspot, und es ist keine Einrichtung nötig. Die Zeilen für Name, Passwort, Schnittstelle und Kanal haben dann keine Wirkung und sind ausgeblendet. Deine Werte bleiben gespeichert. An: Die App nutzt wie bisher den Hotspot dieses Geräts, und du kannst Name, Passwort und Schnittstelle manuell festlegen.</string>
+    <string name="use_system_hotspot_help">Aus: Ab Android 8 startet die App einen eigenen lokalen Hotspot, und es ist keine Einrichtung nötig. Die Zeilen für Name, Passwort, Schnittstelle, Band und Kanal haben dann keine Wirkung und sind ausgeblendet. Deine Werte bleiben gespeichert. An: Die App nutzt wie bisher den Hotspot dieses Geräts, und du kannst Name, Passwort und Schnittstelle manuell festlegen.</string>
     <string name="connection_issue_banner_wifi_direct_refused">Dieses Gerät konnte das WiFi-Direct-Netzwerk für dein Telefon nicht erstellen. Trenne es von anderem WLAN, oder tippe hier, um stattdessen seinen Hotspot zu nutzen.</string>
     <string name="connection_issue_banner_wifi_direct_cycled">Eine andere App schaltet WiFi Direct ständig aus, meist eine vorinstallierte Projektions-App wie ZLink oder CarLife. Deaktiviere sie, oder tippe hier, um stattdessen den Hotspot zu nutzen.</string>
     <string name="connection_issue_banner_hotspot_config">Dieses Gerät gibt Hotspot-Name und -Passwort nicht an die App weiter. Tippe hier, um sie manuell einzugeben.</string>
@@ -1498,13 +1493,6 @@
     <string name="audio_stream_settings">Audio-Streams</string>
     <string name="audio_stream_settings_description">Lege fest, über welchen Systemstream jeder Android-Auto-Kanal wiedergegeben wird.</string>
     <string name="audio_stream_settings_info">Android Auto sendet Audio über drei Kanäle: Medien, Ansagen und Systemtöne. Jeder Kanal erreicht die Headunit über einen Systemstream. Der gewählte Stream bestimmt, welcher Lautstärketaste der Kanal folgt und bei vielen Headunits, ob der Verstärker dafür überhaupt eingeschaltet wird. Mit der Lautsprechertaste kannst du vor dem Speichern einen Testton auf dem Stream abspielen.</string>
-    <string name="audio_routing">Audio-Routing</string>
-    <string name="audio_routing_summary">Wie Android-Auto- und CarPlay-Audio für das System gekennzeichnet wird.</string>
-    <string name="audio_routing_auto">Automatisch</string>
-    <string name="audio_routing_streams">Android-Streams</string>
-    <string name="audio_routing_car">Audionutzungen des Autos (Android Automotive)</string>
-    <string name="audio_routing_help">Automatisch: Audionutzungen des Autos in einem Android-Automotive-Auto, Android-Streams auf jedem anderen Autoradio.\n\nAndroid-Streams: Jeder Kanal spielt wie bisher auf dem unten gewählten Stream. Wähle dies, wenn mit den Audionutzungen des Autos Ton fehlt.\n\nAudionutzungen des Autos: Kennzeichnet Ton so wie die eingebauten Auto-Apps, damit Ansagen die Navigationslautstärke nutzen und die Musik leiser stellen, statt sie zu pausieren. Wähle dies, wenn dein Autoradio Audio so verteilt, aber nicht erkannt wird.</string>
-    <string name="audio_routing_car_hint">Die Audionutzungen des Autos sind aktiv, daher gelten die Stream-Auswahlen unten nicht.</string>
     <string name="audio_channel_media">Medien</string>
     <string name="audio_channel_media_description">App-Wiedergabe: Musik, Podcasts, Radio und Hörbücher. Der einzige Kanal, der in Stereo gesendet wird (48 kHz).</string>
     <string name="audio_channel_media_summary">App-Wiedergabe: Musik, Podcasts, Radio, Hörbücher. Stereo, 48 kHz.</string>

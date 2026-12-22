@@ -51,8 +51,16 @@ object InfoPlist {
         val offerMainHighMedia: Boolean,
         /** Stage 2 plays PCM only, so production passes false. */
         val offerOpus: Boolean,
+        /** Wireless: AAC-ELD for calls. Off where this unit's AAC-ELD failed its test; PCM is offered then. */
+        val offerEld: Boolean = true,
+        /** Wireless: AAC-ELD for the phone's alerts and other sounds. Off where this unit's AAC-ELD decoder does not open; PCM then. */
+        val eldOutput: Boolean = true,
         /** Wireless CarPlay advertises type 102 `media` in AAC-LC (44.1 & 48 kHz) with a matching latency entry. */
         val wirelessMediaAudio: Boolean = false,
+        /** KSW wireless only. Keep 102 AAC first and add output-only stereo PCM on main audio. */
+        val kswMainMedia: Boolean = false,
+        /** KSW wireless module session: runs BT bootstrap handoff even when audio output is disabled. */
+        val kswModule: Boolean = kswMainMedia,
     )
 
     const val MAIN_UUID = "b7e6c5a0-1111-4000-8000-000000000001"
@@ -91,9 +99,10 @@ object InfoPlist {
     const val AUDIO_FEATURES = AUDIO or AUDIO_REDUNDANT or AUDIO_FORMAT_1 or AUDIO_FORMAT_3 or
         AUDIO_UNENCRYPTED or AUDIO_AES_MFI or BUFFERED_AUDIO
 
-    fun encode(config: Config): ByteArray = BinaryPlist.encode(build(config))
+    fun encode(config: Config, referenceAudio: Boolean = false): ByteArray = BinaryPlist.encode(build(config, referenceAudio))
 
-    fun build(config: Config): PlistValue.Dict {
+    fun build(config: Config, referenceAudio: Boolean = false): PlistValue.Dict {
+        val reference = referenceAudio && config.kswMainMedia && config.wirelessMediaAudio && !config.disableAudioOutput
         val displays = mutableListOf(display(config.main, STREAM_TYPE_MAIN_SCREEN, MAIN_UUID, config.appearanceSetting))
         config.cluster?.let { displays += display(it, STREAM_TYPE_ALT_SCREEN, ALT_UUID, config.appearanceSetting) }
         val baseFeatures = if (config.wirelessMediaAudio) WIRELESS_FEATURES else FEATURES
@@ -112,19 +121,23 @@ object InfoPlist {
             "rightHandDrive" to PlistValue.Bool(config.rightHandDrive),
             "keepAliveLowPower" to PlistValue.Bool(!config.wirelessMediaAudio),
             "keepAliveSendStatsAsBody" to PlistValue.Bool(false),
-            "modes" to modes(config.wirelessMediaAudio),
+            "modes" to modes(config.wirelessMediaAudio, config.kswMainMedia && !config.disableAudioOutput),
         )
         if (config.wirelessMediaAudio) {
             info += "protocolVersion" to text("1.0")
             info += "limitedUI" to PlistValue.Bool(false)
         }
         if (!config.disableAudioOutput) {
-            info += "audioLatencies" to audioLatencies(config.wirelessMediaAudio)
+            info += "audioLatencies" to audioLatencies(config.wirelessMediaAudio && !reference, config.kswMainMedia)
             info += "audioFormats" to audioFormats(
                 config.entertainmentSampleRate,
                 config.offerMainHighMedia,
                 config.offerOpus,
                 config.wirelessMediaAudio,
+                config.offerEld,
+                config.eldOutput,
+                config.kswMainMedia,
+                reference,
             )
         }
         info += "extendedFeatures" to PlistValue.Items(listOf(text("vocoderInfo"), text("enhancedRequestCarUI")))
@@ -172,7 +185,17 @@ object InfoPlist {
         "unborrowConstraint" to int(CONSTRAINT_ANYTIME),
     )
 
-    private fun modes(wirelessMediaAudio: Boolean): PlistValue.Dict {
+    private fun modes(wirelessMediaAudio: Boolean, module: Boolean): PlistValue.Dict {
+        if (wirelessMediaAudio && module) {
+            // Initial preference only. Let the phone arbitrate calls and temporary borrows.
+            val base = fullModes()
+            val owners = PlistValue.Items(listOf(
+                dict("resourceID" to int(RESOURCE_SCREEN), "permanentEntity" to int(2),
+                    "takeConstraint" to int(CONSTRAINT_ANYTIME), "borrowConstraint" to int(CONSTRAINT_ANYTIME)),
+                dict("resourceID" to int(RESOURCE_AUDIO), "permanentEntity" to int(1)),
+            ))
+            return PlistValue.Dict(base.entries + ("initialPermanentEntity" to owners))
+        }
         if (wirelessMediaAudio) {
             return dict(
                 "resources" to PlistValue.Items(
@@ -183,6 +206,10 @@ object InfoPlist {
                 ),
             )
         }
+        return fullModes()
+    }
+
+    private fun fullModes(): PlistValue.Dict {
         return dict(
             "resources" to PlistValue.Items(listOf(resource(RESOURCE_SCREEN), resource(RESOURCE_AUDIO))),
             "appStates" to PlistValue.Items(
@@ -195,7 +222,7 @@ object InfoPlist {
         )
     }
 
-    private fun audioLatencies(wirelessMediaAudio: Boolean): PlistValue {
+    private fun audioLatencies(wirelessMediaAudio: Boolean, kswMainMedia: Boolean): PlistValue {
         if (wirelessMediaAudio) {
             fun wirelessEntry(kind: Long, audioType: String, inputUs: Long?, outputUs: Long): PlistValue {
                 val fields = mutableListOf<Pair<String, PlistValue>>(
@@ -212,7 +239,12 @@ object InfoPlist {
                     wirelessEntry(100, "telephony", 60_000L, 35_000L),
                     wirelessEntry(100, "speechRecognition", 60_000L, 35_000L),
                     wirelessEntry(100, "default", 60_000L, 35_000L),
-                ),
+                ) + if (kswMainMedia) listOf(
+                    wirelessEntry(100, "media", null, 80_000L),
+                    wirelessEntry(100, "alert", null, 35_000L),
+                    wirelessEntry(101, "default", null, 35_000L),
+                    wirelessEntry(102, "default", null, 80_000L),
+                ) else emptyList(),
             )
         }
         fun entry(kind: Long, audioType: String?): PlistValue {
@@ -236,6 +268,10 @@ object InfoPlist {
         offerMainHighMedia: Boolean,
         offerOpus: Boolean,
         wirelessMediaAudio: Boolean,
+        offerEld: Boolean = true,
+        eldOutput: Boolean = true,
+        kswMainMedia: Boolean = false,
+        reference: Boolean = false,
     ): PlistValue {
         fun entry(kind: Long, audioType: String, output: Long, input: Long?): PlistValue {
             val fields = mutableListOf<Pair<String, PlistValue>>(
@@ -245,16 +281,25 @@ object InfoPlist {
             return PlistValue.Dict(fields)
         }
         if (wirelessMediaAudio) {
-            return PlistValue.Items(
-                listOf(
-                    entry(102, "media", 0xC0_0000L, null),
-                    entry(100, "telephony", 0x0C00_0054L, 0x0C00_0054L),
-                    entry(100, "speechRecognition", 0x0C00_0054L, 0x0C00_0054L),
-                    entry(100, "default", 0x1_0C00_0000L, 0x0C00_0000L),
-                    entry(100, "alert", 0x1_0000_0000L, null),
-                    entry(101, "default", 0x1_0000_0000L, null),
-                ),
-            )
+            // With our microphone: Opus or PCM where Opus works, else AAC-ELD or PCM.
+            val voice = if (offerOpus) 0x7000_0000L else if (offerEld) 0x0C00_0000L else 0L
+            // What we play: AAC-ELD 48 kHz only where its decoder opens here, else PCM 48 kHz, which always plays.
+            val sounds = if (eldOutput) 0x1_0000_0000L else 0xC000L
+            val aac = entry(102, "media", 0xC0_0000L, null)
+            val calls = entry(100, "telephony", voice or 0x54L, voice or 0x54L)
+            val speech = entry(100, "speechRecognition", voice or 0x54L, voice or 0x54L)
+            val main = entry(100, "default", if (offerOpus) voice else voice or sounds, if (voice == 0L) 0x54L else voice)
+            val alert = entry(100, "alert", sounds, null)
+            val alternate = entry(101, "default", sounds, null)
+            val pcm = entry(100, "media", if (entertainmentRate == 48000) 0x8000L else 0x800L, null)
+            val compatibleMain = entry(100, "compatibility", if (offerOpus) voice else voice or sounds, if (voice == 0L) 0x54L else voice)
+            val compatibleAlt = entry(101, "compatibility", sounds, null)
+            val rows = when {
+                reference -> listOf(compatibleMain, compatibleAlt, main, alert, pcm, calls, speech, alternate, aac)
+                kswMainMedia -> listOf(aac, calls, speech, main, alert, alternate, pcm, compatibleMain, compatibleAlt)
+                else -> listOf(aac, calls, speech, main, alert, alternate)
+            }
+            return PlistValue.Items(rows)
         }
         val is48 = entertainmentRate == 48000
         val pcmVoice = 0x3fcL

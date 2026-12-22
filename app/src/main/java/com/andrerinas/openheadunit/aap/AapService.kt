@@ -99,6 +99,17 @@ import com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeActivit
 import com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeManager
 import com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeScreenPolicy
 import com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeWiring
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.HeldScreen
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswButtonPolicy
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallRetirementToken
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswDeferred
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswSession
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswHandover
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswStatus
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswStop
 import com.andrerinas.openheadunit.connection.ConnectionArbiter
 import com.andrerinas.openheadunit.connection.ConnectionPriorityPolicy
 import com.andrerinas.openheadunit.connection.ConnectionStage
@@ -190,8 +201,55 @@ class AapService : Service() {
 
     // Set in onCreate, so nothing outlives the service. sessionPhoneAddress is the Native AA peer.
     private var callControl: CallControl? = null
-    private var sessionPhoneAddress: String? = null
+    @Volatile private var sessionPhoneAddress: String? = null
+    @Volatile private var sessionPeerProvenance: com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance =
+        com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.UNKNOWN
+    @Volatile private var sessionPeerQuarantined: Boolean = false
+    @Volatile private var sessionPeerEvidence: com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeAaHandshakeManager.AcceptedPeerEvidence? = null
+    private val nextAcceptedSocketId = java.util.concurrent.atomic.AtomicLong(0L)
+    private val pendingExecutiveSockets = java.util.concurrent.ConcurrentHashMap<String, java.net.Socket>()
+    internal class ExecutiveCarPlayStart(
+        val attemptId: Long,
+        val job: Job,
+        val callRetirement: KswCallRetirementToken = KswCallRetirementToken(attemptId),
+        var generation: Int? = null,
+        var cancelled: Boolean = false,
+    )
+    private val executiveCarPlayStartLock = Any()
+    private var executiveCarPlayStart: ExecutiveCarPlayStart? = null
+    private val executiveAaCallLock = Any()
+    private var executiveAaCallRetirement: KswCallRetirementToken? = null
+    internal var onBeforeExecutiveCarPlayCallbackEnqueueForTest: (() -> Unit)? = null
+    internal var onAfterExecutiveCarPlayCallbackEnqueueForTest: (() -> Unit)? = null
+    internal var executiveCarPlayConnectOverride: ((com.andrerinas.openheadunit.executive.DriverProfile, (Int) -> Unit) -> Boolean)? = null
+    internal var carPlayWirelessWantedCheck: () -> Boolean = ::carPlayWirelessWanted
+    internal fun isExecutiveCarPlayCallRetiredForTest(): Boolean = synchronized(executiveCarPlayStartLock) {
+        executiveCarPlayStart?.callRetirement?.isRetired == true
+    }
+    private val kswCarPlayAdmittedGate: (String?) -> Boolean = { observedIphoneMac ->
+        val exec = App.provide(this@AapService).executiveLauncher
+        !exec.isEnabled || (
+            carPlayWirelessWantedCheck() &&
+                exec.allowsEarlyArrival(
+                    com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY,
+                    observedIphoneMac,
+                )
+            )
+    }
+    @Volatile private var executiveAaReservation: Pair<Long, Long>? = null // (connectedSerial, reservationId)
+    @Volatile private var executiveAaSession: Pair<Long, Long>? = null // (connectedSerial, sessionToken)
+    @Volatile private var executiveCpReservation: Pair<String, Long>? = null // (sessionKeyTag, reservationId)
+    @Volatile private var executiveCpSession: Pair<String, Long>? = null // (sessionKeyTag, sessionToken)
     private val handoffPeer = AtomicReference<PeerRecord?>(null)
+
+    internal class AcceptedSocketCapture(
+        val acceptId: Long,
+        val remoteHost: String?,
+        val evidence: com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeAaHandshakeManager.AcceptedPeerEvidence?,
+        val reservationId: Long?,
+        val transportToken: String,
+        val capturedAtMs: Long,
+    )
     private var holdSerial = HandsFreeHoldPolicy.NO_SESSION
     private var holdStartedAt = HandsFreeHoldPolicy.NO_SESSION // When the last session reached SSL; never reset.
 
@@ -257,7 +315,44 @@ class AapService : Service() {
     fun raiseCarPlayBox() = raiseCarPlayScreen(CarPlayBoxActivity.intent(this), "CarPlay box")
 
     /** Brings the native CarPlay screen up the same way. */
-    fun raiseCarPlayNative() = raiseCarPlayScreen(CarPlayNativeActivity.intent(this), "CarPlay native")
+    /**
+     * [automatic]: no user asked for it (a phone connected, a session began). Such a raise waits while the reverse camera
+     * is shown, and comes once reverse ended, if CarPlay is still live then. A raise the user asked for comes at once.
+     */
+    fun raiseCarPlayNative(automatic: Boolean = true, asking: Any? = carPlaySession()) {
+        // An automatic raise posted by a session that ended before it ran is dropped; a manual one is not checked.
+        if (automatic && !carPlayRaise.stillAsks(asking)) {
+            AppLog.i("AapService: not raising the CarPlay native screen: the session that asked for it ended")
+            return
+        }
+        if (carPlayHold.holds(SettingsActivity.isConfiguring)) {
+            AppLog.i("AapService: not raising the CarPlay native screen until the settings close")
+            return
+        }
+        if (!carPlayRaise.request(automatic, asking)) AppLog.i("AapService: not raising the CarPlay native screen while the reverse camera is shown")
+    }
+
+    /** The live CarPlay session, as a value that changes with every session (each end counts). */
+    private fun carPlaySession(): Any? =
+        carPlayWirelessManagerIfMade?.takeIf { it.isLive }?.let { "wireless" to it.ends.value }
+            ?: carPlayNativeManagerIfMade?.takeIf { it.isLive }?.let { "wired" to it.ends.value }
+
+    private val carPlayRaise = com.andrerinas.openheadunit.app.CarPlayScreenRaise(
+        reverseHeld = { ProjectionRaiseGate.reverseHeld() },
+        // The hold then tells when reverse ended; with no Android Auto session its own replay brings nothing back.
+        markOwed = { com.andrerinas.openheadunit.device.ReverseCameraHold.process.markOwed(opensProjection = true) },
+        session = ::carPlaySession,
+        raise = { raiseCarPlayScreen(CarPlayNativeActivity.intent(this), "CarPlay native") },
+    )
+
+    /** CarPlay came up while the settings were open, and waits for them to close. */
+    private val carPlayHold = HeldScreen()
+
+
+    /** The settings screen was closed, not only covered. */
+    fun onSettingsClosed() {
+        if (carPlayHold.release(live = carPlayWirelessManagerIfMade?.isLive == true || carPlayNativeManagerIfMade?.isLive == true)) raiseCarPlayNative()
+    }
 
     private fun raiseCarPlayScreen(base: Intent, what: String) {
         val intent = base.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -307,11 +402,21 @@ class AapService : Service() {
     val carPlayNativeManagerIfMade: CarPlayNativeManager? get() = if (carPlayNativeLazy.isInitialized()) carPlayNativeLazy.value else null
 
     private val carPlayWirelessLazy = lazy {
-        CarPlayNativeWiring.wirelessManager(
+        // Not made for a service that is ending: nothing would stop it.
+        if (isDestroying) null else CarPlayNativeWiring.wirelessManager(
             this,
             aaSessionLive = { commManager.isConnected || commManager.connectionState.value is CommManager.ConnectionState.Connecting },
-            onRaiseScreen = { serviceScope.launch(Dispatchers.Main) { raiseCarPlayNative() } },
-        )?.also { watchCarModeSource(it.phase) }
+            // The session is read on the thread that asks, while that session holds the slot; the raise runs later.
+            onRaiseScreen = { val asking = carPlaySession(); serviceScope.launch(Dispatchers.Main) { raiseCarPlayNative(asking = asking) } },
+            androidAutoHostsGroup = {
+                val native = wifiLauncherManager.active as? WifiLauncherNative
+                // Claimed already while it starts, before it asks the framework for anything.
+                wifiLauncherManager.groupClaimed && native?.hasWifiDirect() == true && !native.refusedModuleAtStart
+            },
+        )?.also { mgr ->
+            watchCarModeSource(mgr.phase)
+            wireCarPlayExecutive(mgr)
+        }
     }
 
     /** The wireless CarPlay manager, or null below the CarPlay API floor. Stopped in [onDestroy]. */
@@ -370,13 +475,30 @@ class AapService : Service() {
 
     /** Reverse ended: brings back the screen the hold withheld, if it is still wanted. */
     private fun replayAfterReverse(owed: ReverseCameraHold.Owed, cause: String) {
+        // Only for the session that asked, and only if no reverse hold applies now (the settings hold as for any raise).
+        if (carPlayRaise.reverseEnded(heldBySettings = { carPlayHold.holds(SettingsActivity.isConfiguring) })) {
+            return AppLog.i("AapService: reverse ended ($cause), the CarPlay native screen was owed")
+        }
         AppLog.i("AapService: reverse ended ($cause), bringing back $owed")
         val sessionLive = commManager.isConnected
         when (ReverseCameraHold.replayFor(owed, sessionLive, AapProjectionActivity.isForeground)) {
             ReverseCameraHold.Owed.PROJECTION ->
                 armProjectionRaiseDeadline(launchAapProjectionActivity(SelfModeCallRaisePolicy.Trigger.AFTER_REVERSE))
-            ReverseCameraHold.Owed.HOME ->
-                launchMainActivityOnBoot(SelfModeCallRaisePolicy.Trigger.AFTER_REVERSE, BOOT_LAUNCH_SOURCE)
+            ReverseCameraHold.Owed.HOME -> {
+                if (launchMainActivityOnBoot(SelfModeCallRaisePolicy.Trigger.AFTER_REVERSE, BOOT_LAUNCH_SOURCE)) {
+                    // Null-guarded because Mockito CALLS_REAL_METHODS unit tests do not run Kotlin field initializers.
+                    val gate: com.andrerinas.openheadunit.app.BootRaiseGate? = bootRaiseGate
+                    if (gate != null) {
+                        val bootNum = runCatching { Settings.currentBootNumber(this) }.getOrNull()
+                        if (MainActivity.isForeground) {
+                            gate.confirmBootScreenResumed(bootNum)
+                        } else {
+                            gate.recordBootRaiseRequested(bootNum)
+                        }
+                        gate.noteBootDeliveryAt(SystemClock.elapsedRealtime())
+                    }
+                }
+            }
             ReverseCameraHold.Owed.BLUETOOTH_HOME -> launchMainActivityOnBoot(
                 SelfModeCallRaisePolicy.Trigger.AFTER_REVERSE, MainActivity.LAUNCH_SOURCE_BLUETOOTH
             )
@@ -436,6 +558,23 @@ class AapService : Service() {
                     updateNotification()
                 }
             }
+
+            if (key == "enable-audio-sink" || key == "fps-limit" || key == "carplay-dpi" ||
+                key == "right-hand-drive" || key == "hide-exit-button"
+            ) {
+                serviceScope.launch(Dispatchers.IO) {
+                    carPlayWirelessManagerIfMade?.onAudioOrDisplaySettingsChanged()
+                    if (key == "enable-audio-sink" && !settings.enableAudioSink) {
+                        carPlayNativeManagerIfMade?.onAudioSinkDisabled()
+                    }
+                }
+            }
+
+            if (key == "enable-audio-sink" || key == "keep-calls-on-phone") {
+                serviceScope.launch(Dispatchers.IO) {
+                    fillBluetoothAddressIfUnset()
+                }
+            }
         }
 
     private fun syncLogBackendState() {
@@ -469,7 +608,8 @@ class AapService : Service() {
      * Set to `true` before calling [stopSelf] or entering [onDestroy] to suppress any
      * flow observers that would otherwise update the already-dismissed notification.
      */
-    private var isDestroying = false
+    @Volatile internal var isDestroying = false
+        private set
     internal val isStopping: Boolean get() = isDestroying
     private var hasEverConnected = false
 
@@ -941,8 +1081,15 @@ class AapService : Service() {
      * Prevents double-triggering when both BootCompleteReceiver and this dynamic
      * receiver fire for the same wake event.
      */
-    private var lastWakeHandledTimestamp = 0L
+    private val bootRaiseGate = com.andrerinas.openheadunit.app.BootRaiseGate()
+    @Volatile private var lastSleepOrWakeTransitionAtMs: Long = Long.MIN_VALUE
     private var lastWakeRearmTimestamp = 0L
+
+    internal fun hasRecentWakeEvidence(nowMs: Long = SystemClock.elapsedRealtime()): Boolean {
+        if (screenOffTimestamp > 0L) return true
+        val last = lastSleepOrWakeTransitionAtMs
+        return last != Long.MIN_VALUE && (nowMs - last) in 0L..60_000L
+    }
 
     /**
      * Runtime-registered receiver for system wake/boot/power/screen events.
@@ -971,6 +1118,7 @@ class AapService : Service() {
             when (action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenOffTimestamp = SystemClock.elapsedRealtime()
+                    lastSleepOrWakeTransitionAtMs = screenOffTimestamp
                     AppLog.i("WakeDetect: SCREEN_OFF")
                     commManager.pauseForSleep()
                     maybeInferredAccPowerLoss { goAsync() }
@@ -985,6 +1133,7 @@ class AapService : Service() {
                     AccPowerState.noteOn()
                     replaySleepHold("SCREEN_ON")
                     if (offDuration > HIBERNATE_WAKE_THRESHOLD_MS) {
+                        lastSleepOrWakeTransitionAtMs = now
                         AccPowerState.noteWake()
                         rearmNativeHotspotAfterWake("SCREEN_ON after ${offSec}s sleep")
                     }
@@ -1001,11 +1150,14 @@ class AapService : Service() {
                     // head units that never truly power off (quick boot / always-on).
                     if (settings.autoStartOnScreenOn) {
                         AppLog.i("WakeDetect: start-on-screen-on enabled, triggering auto-start")
+                        if (offDuration > HIBERNATE_WAKE_THRESHOLD_MS) {
+                            App.provide(this@AapService).executiveLauncher.onVerifiedWakeOrBoot(isWakeEvent = true)
+                        }
                         onScreenOnAutoStart()
                     } else if (offDuration > HIBERNATE_WAKE_THRESHOLD_MS) {
                         // Hibernate wake detection — only for longer sleeps
                         AppLog.i("WakeDetect: hibernate wake detected (off for ${offSec}s > ${HIBERNATE_WAKE_THRESHOLD_MS / 1000}s threshold)")
-                        onHibernateWake("SCREEN_ON after ${offSec}s sleep")
+                        onHibernateWake("SCREEN_ON after ${offSec}s sleep", verifiedVehicleWake = true)
                     }
                 }
                 Intent.ACTION_USER_PRESENT -> {
@@ -1057,7 +1209,19 @@ class AapService : Service() {
                         val extrasStr = extras.keySet().joinToString { "$it=${extras.get(it)}" }
                         AppLog.i("WakeDetect: extras: $extrasStr")
                     }
-                    // Any OEM boot/ACC intent received dynamically = definite wake
+                    val now = SystemClock.elapsedRealtime()
+                    if (!com.andrerinas.openheadunit.app.BootWakeCorroborationPolicy.shouldAccept(
+                            action = action,
+                            serviceRunning = true,
+                            accPowerIsOff = AccPowerState.isOff,
+                            recentSleepOrWake = hasRecentWakeEvidence(now),
+                            uptimeMs = now,
+                        )
+                    ) {
+                        AppLog.w("WakeDetect: ignoring uncorroborated OEM wake broadcast $action while awake")
+                        return
+                    }
+                    // Corroborated OEM boot/ACC intent received dynamically = genuine wake
                     onHibernateWake(action)
                 }
             }
@@ -1068,16 +1232,16 @@ class AapService : Service() {
      * Called when we've confidently detected a hibernate wake (screen was off for
      * a long time, or an OEM boot/ACC intent was received by the dynamic receiver).
      */
-    private fun onHibernateWake(trigger: String) {
+    private fun onHibernateWake(trigger: String, verifiedVehicleWake: Boolean = AccPowerState.isOff) {
         AccPowerState.noteWake()
         replaySleepHold(trigger)
-        // Debounce: don't re-trigger within 10 seconds (covers BootCompleteReceiver + this)
+        // Debounce: don't re-trigger within 10 seconds (covers BootCompleteReceiver + this in either order)
         val now = SystemClock.elapsedRealtime()
-        if (now - lastWakeHandledTimestamp < 10_000) {
-            AppLog.i("WakeDetect: wake already handled ${(now - lastWakeHandledTimestamp) / 1000}s ago, skipping ($trigger)")
+        val wakeEpoch = bootRaiseGate.beginWakeDelivery(now)
+        if (wakeEpoch == null) {
+            AppLog.i("WakeDetect: wake already handled recently, skipping ($trigger)")
             return
         }
-        lastWakeHandledTimestamp = now
 
         if (commManager.isConnected ||
             commManager.connectionState.value is CommManager.ConnectionState.Connecting ||
@@ -1086,12 +1250,17 @@ class AapService : Service() {
             return
         }
         rearmNativeHotspotAfterWake(trigger)
+        if (verifiedVehicleWake) App.provide(this).executiveLauncher.onVerifiedWakeOrBoot(isWakeEvent = true)
 
         val settings = App.provide(this).settings
 
-        if (BootScreenPolicy.opensScreen(settings.autoStartOnBoot, settings.autoStartOnBootInBackground, sessionActive = false)) {
+        if (bootRaiseGate.shouldRaiseForWake(wakeEpoch) &&
+            BootScreenPolicy.opensScreen(settings.autoStartOnBoot, settings.autoStartOnBootInBackground, sessionActive = false)
+        ) {
             AppLog.i("WakeDetect: launching UI (trigger=$trigger)")
-            launchMainActivityOnBoot(SelfModeCallRaisePolicy.Trigger.WAKE, BOOT_LAUNCH_SOURCE)
+            if (launchMainActivityOnBoot(SelfModeCallRaisePolicy.Trigger.WAKE, BOOT_LAUNCH_SOURCE)) {
+                bootRaiseGate.recordWakeRaiseSucceeded(wakeEpoch)
+            }
         } else if (settings.autoStartOnBoot) {
             AppLog.i("WakeDetect: waiting in the background, the screen opens when a phone connects (trigger=$trigger)")
         }
@@ -1224,11 +1393,10 @@ class AapService : Service() {
     private fun onScreenOnAutoStart() {
         // Debounce: don't re-trigger within 5 seconds
         val now = SystemClock.elapsedRealtime()
-        if (now - lastWakeHandledTimestamp < 5_000) {
+        if (bootRaiseGate.beginWakeDelivery(now, debounceMs = 5_000L) == null) {
             AppLog.i("WakeDetect: screen-on auto-start already handled recently, skipping")
             return
         }
-        lastWakeHandledTimestamp = now
 
         // Acquire wake lock to resist power saving cleanup on Quick Boot devices
         acquireBootWakeLock()
@@ -1294,11 +1462,23 @@ class AapService : Service() {
             AppLog.w("AapService: could not read this device's Bluetooth address: ${e.message}")
             null
         }
-        val seeded = BluetoothAddressSeedPolicy.seed(settings.bluetoothAddress, detected)
-        if (seeded.isNotEmpty() && seeded != settings.bluetoothAddress) {
-            settings.bluetoothAddress = seeded
-            AppLog.i("AapService: filled in this device's Bluetooth address ($seeded) so the " +
-                "Bluetooth service can be announced; phone calls need it")
+        val knownPhones = BluetoothHelper.collectKnownPhoneAddresses(this)
+        val current = settings.bluetoothAddress
+        val resolved = BluetoothAddressSeedPolicy.resolveForUnit(
+            stored = current,
+            detected = detected,
+            knownPhoneAddresses = knownPhones,
+            keepCallsOnPhone = settings.keepCallsOnPhone,
+            enableAudioSink = settings.enableAudioSink,
+        )
+        if (resolved != current) {
+            settings.bluetoothAddress = resolved
+            if (resolved.isEmpty() && current.isNotEmpty()) {
+                AppLog.w("AapService: cleared stored Bluetooth address because it matched a known phone MAC or legacy default")
+            } else if (resolved.isNotEmpty()) {
+                AppLog.i("AapService: filled in this device's Bluetooth address (**:**:**:**:${resolved.takeLast(5)}) so the " +
+                    "Bluetooth service can be announced; phone calls need it")
+            }
         }
     }
 
@@ -1422,6 +1602,20 @@ class AapService : Service() {
         StationStandDown.restore(this)
         setupCarMode()
         setupNightMode()
+        // Arm ReverseCameraHold, KSW call-status polling, and device hacks early in onCreate so
+        // wits_pms reverse/call probing overlaps receiver/media/USB setup instead of holding boot raise.
+        KswStatus.ensureCallStatusPolling()
+        ReverseCameraHold.process.onRaiseOwed = { owed, cause ->
+            serviceScope.launch(Dispatchers.Main) { replayAfterReverse(owed, cause) }
+        }
+        ReverseCameraHold.process.projectionInFront = { AapProjectionActivity.isForeground }
+        deviceHackManager = DeviceHackManager(commManager.deviceVideoControl) { id, started ->
+            AppLog.i("DeviceHack: $id ${if (started) "started" else "stopped"}")
+        }
+        refreshDeviceHacks()
+        serviceScope.launch {
+            commManager.connectionState.collect { refreshDeviceHacks() }
+        }
         commManager.onSessionFailure = { reason ->
             emitSessionState(SessionStateIntent.STATE_FAILED, reason)
             projectingSinceMs = 0L
@@ -1472,20 +1666,14 @@ class AapService : Service() {
         commManager.onAaMediaMetadata = { meta, session -> onAaMediaMetadataFromPhone(meta, session) }
         commManager.onAaPlaybackStatus = { status, session -> onAaPlaybackStatusFromPhone(status, session) }
         commManager.onAaPresentationClosed = ::onAaPresentationClosed
+        commManager.onAaPeerBluetoothAddress = { mac, owningSerial ->
+            serviceScope.launch(Dispatchers.Main.immediate) { noteVerifiedSessionBluetoothPeer(mac, owningSerial) }
+        }
+        KswModule.setCarPlayAdmitted(kswCarPlayAdmittedGate)
+        App.provide(this).executiveLauncher.attachBridge(executiveTransportBridge)
         settingsPrefs = getSharedPreferences("settings", MODE_PRIVATE).also { prefs ->
             prefs.registerOnSharedPreferenceChangeListener(settingsPreferenceListener)
             prefs.registerOnSharedPreferenceChangeListener(deviceHackPreferenceListener)
-        }
-        ReverseCameraHold.process.onRaiseOwed = { owed, cause ->
-            serviceScope.launch(Dispatchers.Main) { replayAfterReverse(owed, cause) }
-        }
-        ReverseCameraHold.process.projectionInFront = { AapProjectionActivity.isForeground }
-        deviceHackManager = DeviceHackManager(commManager.deviceVideoControl) { id, started ->
-            AppLog.i("DeviceHack: $id ${if (started) "started" else "stopped"}")
-        }
-        refreshDeviceHacks()
-        serviceScope.launch {
-            commManager.connectionState.collect { refreshDeviceHacks() }
         }
 
         AppLog.init(settings, this)
@@ -1502,21 +1690,996 @@ class AapService : Service() {
         val appSettings = App.provide(this).settings
         if (applyBootLoopGuard()) {
             AppLog.w("AapService: Wireless bring-up paused by the boot-loop guard. USB and the rest of the app are unaffected.")
-        } else if (appSettings.showsAndroidAuto()) {
-            initWifiModeWithOptionalWait()
         } else {
-            AppLog.i("AapService: Android Auto disabled by projection platform; skipping AA wireless bring-up")
+            if (appSettings.showsAndroidAuto()) {
+                initWifiModeWithOptionalWait()
+            } else {
+                AppLog.i("AapService: Android Auto disabled by projection platform; skipping AA wireless bring-up")
+            }
+            App.provide(this).executiveLauncher.onServiceReady()
         }
         scheduleBootLoopStrikeClear()
         registerNetworkMonitor()
         FloatingButtonManager.update(this)
         if (appSettings.showsCarPlay() && appSettings.showsWifi() && CarPlayNativeWiring.enabled(this)) {
-            val manualOnly = appSettings.showsAndroidAuto() &&
+            // The Bluetooth module of a KSW unit has no phone selection that would end this hold.
+            val manualOnly = !KswCarPlay.wanted(this) && appSettings.showsAndroidAuto() &&
                 appSettings.wifiConnectionMode == WifiLauncherMode.NATIVE &&
                 appSettings.nativeDriverSelectionMode == com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeDriverSelectionPolicy.Mode.ALWAYS
             serviceScope.launch(Dispatchers.IO) {
-                if (manualOnly) carPlayWirelessManager?.setPromptHold(true)
-                carPlayWirelessManager?.start()
+                val manager = carPlayWirelessManager ?: return@launch
+                // This service can be gone before this runs; a manager made after onDestroy has nobody to stop it.
+                if (isDestroying) return@launch
+                if (manualOnly) manager.setPromptHold(true)
+                manager.start()
+            }
+        }
+        updateKswCallBack()
+    }
+
+    /** KSW units: the call-back runs as long as CarPlay over this unit's own parts is on. Also after a change in the settings. */
+    fun updateKswCallBack() {
+        val wanted = KswCarPlay.wanted(this) && carPlayWirelessWanted()
+        // Switched off: the chip is let go of at once, not kept for a start that does not come.
+        if (!KswCarPlay.wanted(this)) KswCarPlay.release()
+        if (wanted == (kswCallBack != null)) return
+        kswCallBack?.stop()
+        kswCallBack = if (wanted) KswCallBack(this, kswHost).also { it.start() } else null
+        // A tap on the app's icon that came before this.
+        if (kswCallBack != null && com.andrerinas.openheadunit.connection.carplaynative.ksw.OpenedByUser.take(SystemClock.elapsedRealtime())) onOpenedByUser()
+    }
+
+    /** KSW units: has the unit's Bluetooth call a phone that came back. */
+    internal var kswCallBack: KswCallBack? = null
+    /** Which projection ran last, as its own stop is the one that counts; null before the first. */
+    @Volatile private var kswLastWasCarPlay: Boolean? = null
+
+    /** The user asked for a session after the last one ended; no earlier stop counts until the next session. */
+    @Volatile private var kswAskedFor = false
+
+    /** Android Auto waits for a phone that connected after a stop; the phone that was stopped is still not called. */
+    @Volatile private var kswForOtherPhone = false
+
+    /** The last session was ended here and the network left up for the phone. That is a stop too: nobody is called. */
+    @Volatile private var kswEndedByHand = false
+
+    /** An automation command took the wireless side down, which only a new start ends. */
+    @Volatile private var kswKeptDown = false
+
+    private val kswHost = object : KswCallBack.Host {
+        override fun busy() = kswSessionBusy()
+        override fun isBusyReadOnly(): Boolean =
+            commManager.isConnected ||
+                commManager.connectionState.value is CommManager.ConnectionState.Connecting ||
+                carPlayWirelessManagerIfMade?.let { it.isLive || it.servesModuleIphone } == true
+        override fun live() = kswSessionLive()
+        override fun sessionPhone() = sessionPhoneAddress
+        override fun stopped() = kswSessionStopped()
+        override fun stoppedByUser() = kswStoppedByUser()
+        override fun arriving() = KswModule.androidConnected ||
+            wifiLauncherManager.sharedServices.wifiDirectManager?.phoneInGroup == true ||
+            (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager?.isHandoffSettling() == true
+        override fun mayStartAndroidAuto(): Boolean {
+            if (kswDeaf() || KswModule.iphoneConnected || kswSessionBusy()) return false
+            val app = App.provide(this@AapService)
+            val exec = app.executiveLauncher
+            if (exec.isEnabled) {
+                val snap = exec.snapshot.value
+                val carPlayActive = snap.activeAttempt?.protocol == com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY ||
+                    snap.activeReservation?.protocol == com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY ||
+                    snap.committedSession?.protocol == com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY
+                if (carPlayActive) return false
+            }
+            return app.settings.let { it.showsAndroidAuto() && it.wifiConnectionMode == WifiLauncherMode.NATIVE }
+        }
+        // Deferred work is bound to the call-back helper that asked: one that was replaced or closed (the setting was
+        // turned off and on, the service ends) before it runs makes it do nothing.
+        override fun onOtherPhone(): Boolean {
+            if (isDestroying) return false
+            // R1-04: Executive Launcher owns multi-driver selection and manual hold; never let legacy
+            // OtherPhonePolicy auto-start Android Auto when stoppedByUser() was set by Executive mode/hold.
+            if (App.provide(this@AapService).executiveLauncher.isEnabled) return false
+            val from = kswCallBack
+            serviceScope.launch { if (stillAsked(from)) startAndroidAutoForOtherPhone() }
+            return true
+        }
+        override fun androidAutoUp(): Boolean {
+            if (wifiLauncherManager.activeIsStarted) kswKeptDown = false
+            // Taken down on purpose counts as up: it is not missing.
+            return wifiLauncherManager.activeIsStarted || kswKeptDown || externalPowerReturnOwed
+        }
+        override fun onAndroidAutoDown(): Boolean {
+            if (isDestroying) return false
+            val from = kswCallBack
+            serviceScope.launch { if (stillAsked(from) && !kswSessionStopped() && mayStartAndroidAuto()) startAndroidAutoOnModule(userAsked = false) }
+            return true
+        }
+
+        private fun stillAsked(from: KswCallBack?): Boolean = KswDeferred.stillAsked(isDestroying, from, kswCallBack).also {
+            if (!it) AppLog.i("CarPlayKsw: a request of a call-back helper that was replaced or closed is not run")
+        }
+    }
+
+    /** KSW units: the user opened the app, which asks for the last phone as the WiFi button does, also after a stop. */
+    fun onOpenedByUser() {
+        val calls = kswCallBack ?: return com.andrerinas.openheadunit.connection.carplaynative.ksw.OpenedByUser.note(SystemClock.elapsedRealtime())
+        if (carPlayWirelessManagerIfMade?.isLive == true) return raiseCarPlayNative(automatic = false)
+        if (App.provide(this).executiveLauncher.isEnabled) return
+        if (wirelessPausedForSettings || kswSessionBusy()) return
+        AppLog.i("CarPlayKsw: the app was opened without a session, asking for the last phone (stopped before: ${kswSessionStopped()})")
+        kswAskFor(calls)
+        // Always, as Android Auto can be down without a stop.
+        startService(Intent(this, AapService::class.java).setAction(ACTION_NATIVE_AA_POKE))
+    }
+
+    /** The last phone is called again, whatever was stopped before. */
+    private fun kswAskFor(calls: KswCallBack) {
+        kswForOtherPhone = false
+        kswEndedByHand = false
+        kswAskedFor = true
+        calls.askAgain()
+    }
+
+    /** The status pill's X was pressed, and a CarPlay session came since. It is for Android Auto only, so it outlasts that. */
+    @Volatile private var kswCancelOver = false
+
+    /** KSW units: the user stopped one phone and then connected another, which is as clear as a press of the WiFi button. */
+    private fun startAndroidAutoForOtherPhone() {
+        if (App.provide(this).executiveLauncher.isEnabled) return
+        if (!kswStoppedByUser() || !kswHost.mayStartAndroidAuto()) return
+        kswForOtherPhone = true
+        // Not as the user's own request, so that a screen that is off or a cable that connects still comes first.
+        startAndroidAutoOnModule(userAsked = false)
+    }
+
+    private fun kswSessionBusy(): Boolean {
+        val androidAuto = commManager.isConnected || commManager.connectionState.value is CommManager.ConnectionState.Connecting
+        val carPlay = carPlayWirelessManagerIfMade?.let { it.isLive || it.servesModuleIphone } == true
+        if (carPlay) kswLastWasCarPlay = true else if (androidAuto) kswLastWasCarPlay = false
+        kswCancelOver = wifiLauncherManager.cancelledByUser && (kswCancelOver || carPlay)
+        if (androidAuto || carPlay) {
+            kswAskedFor = false
+            kswForOtherPhone = false
+            kswHandover.sessionLive()
+        }
+        // The Android phone the button asked for came: the iPhone may come back by itself again after this session.
+        if (androidAuto) carPlayWirelessManagerIfMade?.keepStoppedIphoneOut(0)
+        return androidAuto || carPlay
+    }
+
+    private fun kswSessionLive(): KswSession? = when {
+        carPlayWirelessManagerIfMade?.isLive == true -> KswSession.CARPLAY
+        // Over a cable it says nothing about the phone on Bluetooth.
+        commManager.isConnected && commManager.isWirelessSession -> KswSession.ANDROID_AUTO
+        else -> null
+    }
+
+    /** Nobody listens to the module, so a phone would only be connected for its calls and music. */
+    private fun kswDeaf() = isDestroying || wirelessPausedForSettings || KswModule.shared() == null
+
+    private fun kswSessionStopped() = kswDeaf() || kswStoppedByUser()
+
+    private fun kswStoppedByUser(): Boolean {
+        if (App.provide(this).executiveLauncher.shouldSuppressBackgroundAutoCallback()) return true
+        return KswStop.byUser(
+            searchCancelled = wifiLauncherManager.cancelledByUser && !kswCancelOver,
+            forOtherPhone = kswForOtherPhone,
+            askedFor = kswAskedFor,
+            lastWasCarPlay = kswLastWasCarPlay,
+            exited = userExitedAA,
+            endedByHand = kswEndedByHand,
+            phoneExited = (commManager.connectionState.value as? CommManager.ConnectionState.Disconnected)?.isClean == true,
+            carPlayStopped = carPlayWirelessManagerIfMade?.stoppedByUser == true,
+        )
+    }
+
+    /** Exposes verified AA WPP peer records from the single authoritative store for Executive profile binding (R9). */
+    internal fun verifiedWppPeerRecords(): List<com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.WppPeerIdentityStore.VerifiedPeerRecord> =
+        (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager?.peerIdentityStore?.allVerifiedRecords()
+            ?: com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.WppPeerIdentityStore(this).allVerifiedRecords()
+
+    /** Explicit pairing repair/forget invalidation for [address] (R4 / N3 / N8). Preserves all unrelated phones. */
+    internal fun invalidatePeerIdentity(address: String): Boolean {
+        val active = (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+        val removedWpp = active?.invalidatePeerIdentity(address)
+            ?: com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.WppPeerIdentityStore(this).invalidateAddress(address)
+        val markedExec = runCatching { App.provide(this).executiveLauncher.onPeerPairingInvalidated(address) }.getOrDefault(false)
+        return removedWpp || markedExec
+    }
+
+    /**
+     * N1 / R5 / N4: called by [WirelessServer] at the exact TCP 5288 accept boundary BEFORE
+     * `commManager.connect(clientSocket)` acquires Wi-Fi lock, VPN, MediaSession, GPS, or raises projection.
+     * Returns an immutable per-socket [AcceptedSocketCapture] attached 1-to-1 to the winning Socket via
+     * `CommManager.connect(..., socketTag = capture)` (never an overwritten global capture slot!).
+     * Only enforces Executive admission on the Native wireless route (preserves Helper/Auto/Self routes, N4).
+     */
+    internal fun isNativeWifiRouteActive(): Boolean =
+        wifiLauncherManager.activeMode == WifiLauncherMode.NATIVE
+
+    internal fun onCooldownRejectedWirelessSocket(clientSocket: java.net.Socket) {
+        val remoteHost = try { clientSocket.inetAddress?.hostAddress } catch (_: Exception) { null }
+        val handshake = if (wifiLauncherManager.activeMode == WifiLauncherMode.NATIVE) {
+            (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+        } else null
+        handshake?.dropPendingTcpExchangeForHost(remoteHost, "user exit cooldown active")
+    }
+
+    internal fun admitAcceptedWirelessSocket(
+        clientSocket: java.net.Socket,
+        expectedNativeRoute: Boolean? = null,
+    ): AcceptedSocketCapture? {
+        if (isDestroying) return null
+        val now = SystemClock.elapsedRealtime()
+        val remoteHost = try { clientSocket.inetAddress?.hostAddress } catch (_: Exception) { null }
+        val isNativeRoute = wifiLauncherManager.activeMode == WifiLauncherMode.NATIVE
+        if (expectedNativeRoute != null && expectedNativeRoute != isNativeRoute) {
+            AppLog.i("AapService: rejecting stale accepted socket from $remoteHost after Wi-Fi mode switch (expectedNative=$expectedNativeRoute, currentNative=$isNativeRoute)")
+            return null
+        }
+        val handshake = if (isNativeRoute) (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager else null
+        val evidence = handshake?.consumeSessionPeerForSocket(remoteHost, now)
+        val acceptId = nextAcceptedSocketId.incrementAndGet()
+        val transportToken = "aa-sock:$acceptId"
+        val exec = App.provide(this).executiveLauncher
+        var reservedId: Long? = null
+        val tcpExchangeId = evidence?.takeIf { !it.fromRfcomm && it.exchangeId > 0L }?.exchangeId
+        if (isNativeRoute && exec.isEnabled) {
+            val mac = evidence?.takeIf { !it.ambiguous && it.provenance.isAuthoritative }?.verifiedAddress
+            val prov = when {
+                evidence == null -> com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.UNKNOWN
+                evidence.ambiguous -> com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CONFLICT
+                else -> evidence.provenance
+            }
+            val pendingAttempt = exec.policy.currentAttempt()
+            val pendingProfile = pendingAttempt?.let { attempt ->
+                exec.policy.currentConfig().profiles.firstOrNull { it.id == attempt.profileId }
+            }
+            // The opaque AVIN RFCOMM carrier provides no peer MAC. The independently entered
+            // address can verify the exact WPP candidate from this accepted socket for manual enrollment.
+            if (prov == com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.UNCORROBORATED_HINT &&
+                evidence != null && !evidence.ambiguous && evidence.peerHost != null &&
+                pendingProfile?.protocol == com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO &&
+                pendingProfile.enrollmentState == com.andrerinas.openheadunit.executive.EnrollmentState.PENDING_PAIRING
+            ) {
+                val identity = evidence.wppIdentity
+                if (identity.bluetoothAddress != null && identity.deviceId != null && handshake != null) {
+                    if (tcpExchangeId != null) handshake.markTcpExchangePendingEnrollment(tcpExchangeId)
+                    exec.requestEnrollmentConfirmation(
+                        com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO,
+                        identity.bluetoothAddress,
+                        wppDeviceId = identity.deviceId,
+                        unverifiedWppIdentity = identity,
+                        wppIdentityStore = handshake.peerIdentityStore,
+                    )
+                    return null
+                }
+            }
+            if (mac != null && prov.isAuthoritative &&
+                pendingProfile?.protocol == com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO &&
+                pendingProfile.enrollmentState == com.andrerinas.openheadunit.executive.EnrollmentState.PENDING_PAIRING &&
+                pendingProfile.bluetoothAddress == null
+            ) {
+                if (tcpExchangeId != null) handshake?.markTcpExchangePendingEnrollment(tcpExchangeId)
+                exec.requestEnrollmentConfirmation(
+                    com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO,
+                    mac,
+                    wppDeviceId = evidence?.wppIdentity?.deviceId,
+                )
+                return null
+            }
+            val res = exec.tryReserveAdmission(
+                transportToken = transportToken,
+                protocol = com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO,
+                verifiedAddress = mac,
+                provenance = prov,
+                wppDeviceId = evidence?.wppIdentity?.deviceId,
+            )
+            if (res.decision != com.andrerinas.openheadunit.executive.ExecutiveLauncherPolicy.AdmissionDecision.ALLOW &&
+                res.decision != com.andrerinas.openheadunit.executive.ExecutiveLauncherPolicy.AdmissionDecision.BYPASS_FEATURE_DISABLED
+            ) {
+                // Only abort the exact WPP exchange consumed by THIS rejected socket; a duplicate
+                // 5288 socket from the same host without consumed evidence must never abort the
+                // winning first socket's RESERVED/LIVE exchange.
+                if (tcpExchangeId != null) {
+                    handshake?.dropPendingTcpExchangeById(tcpExchangeId, "Executive admission rejected (${res.decision})")
+                } else if (res.decision != com.andrerinas.openheadunit.executive.ExecutiveLauncherPolicy.AdmissionDecision.REJECT_RESERVATION_BUSY) {
+                    handshake?.dropPendingTcpExchangeForHost(remoteHost, "Executive admission rejected (${res.decision})")
+                }
+                return null
+            }
+            reservedId = res.reservation?.reservationId
+            if (tcpExchangeId != null && reservedId != null) {
+                handshake?.attachReservationToTcpExchange(tcpExchangeId, reservedId)
+            }
+        }
+        if (reservedId != null) pendingExecutiveSockets[transportToken] = clientSocket
+        return AcceptedSocketCapture(acceptId, remoteHost, evidence, reservedId, transportToken, now)
+    }
+
+    internal fun acceptedSocketAdmission(capture: AcceptedSocketCapture): com.andrerinas.openheadunit.connection.ConnectionAdmission {
+        val reservationId = capture.reservationId
+            ?: return com.andrerinas.openheadunit.connection.ConnectionAdmission.UNRESTRICTED
+        val exec = App.provide(this).executiveLauncher
+        return com.andrerinas.openheadunit.connection.ConnectionAdmission { action ->
+            !isDestroying && exec.withReservationForPublication(reservationId, capture.transportToken, action)
+        }
+    }
+
+    /** N1: releases a socket's Executive reservation immediately if it loses CommManager arbitration or fails to open. */
+    internal fun finishAcceptedWirelessSocket(capture: AcceptedSocketCapture) {
+        pendingExecutiveSockets.remove(capture.transportToken)
+    }
+
+    internal fun releaseUnclaimedAcceptedSocket(capture: AcceptedSocketCapture) {
+        finishAcceptedWirelessSocket(capture)
+        val tcpExId = capture.evidence?.takeIf { !it.fromRfcomm && it.exchangeId > 0L }?.exchangeId
+        val resId = capture.reservationId
+        if (tcpExId != null && resId != null) {
+            (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+                ?.releaseReservationFromTcpExchange(tcpExId, resId)
+        }
+        if (resId == null) return
+        val exec = App.provide(this).executiveLauncher
+        exec.releaseReservation(resId)
+        exec.onTransportRetired(capture.transportToken)
+    }
+
+    internal val executiveTransportBridge = object : com.andrerinas.openheadunit.executive.ExecutiveLauncherController.TransportBridge {
+        private suspend fun retireExecutiveCarPlayBringUp(
+            operationId: Long,
+            attemptId: Long?,
+            transportToken: String?,
+        ) {
+            val exec = App.provide(this@AapService).executiveLauncher
+            val activeStart: ExecutiveCarPlayStart?
+            val knownGen: Int?
+            val retirementToken: KswCallRetirementToken?
+            synchronized(executiveCarPlayStartLock) {
+                activeStart = executiveCarPlayStart?.takeIf { attemptId != null && it.attemptId == attemptId }
+                knownGen = activeStart?.let {
+                    it.cancelled = true
+                    // R4-07: retire callback token BEFORE cancelOther() and BEFORE join() so any
+                    // late enqueue racing past the active check is rejected with zero UART writes!
+                    it.callRetirement.retire()
+                    it.generation
+                }
+                retirementToken = activeStart?.callRetirement
+            }
+            retirementToken?.let { kswCallBack?.retireCall(it) }
+            kswCallBack?.cancelOther()
+            val manager = carPlayWirelessManagerIfMade
+            if (manager != null && exec.isRetiringOperation(operationId)) {
+                val ended = manager.stopSessionIfKey(
+                    transportToken,
+                    com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager.EXECUTIVE_INTERNAL_STOP,
+                )
+                if (!ended && knownGen != null && !manager.isLive) {
+                    manager.stopExecutiveStart(knownGen)
+                }
+            }
+            activeStart?.job?.join()
+            retirementToken?.let { kswCallBack?.retireCall(it) }
+            kswCallBack?.cancelOther()
+            val postJoinGen = synchronized(executiveCarPlayStartLock) {
+                val g = activeStart?.generation
+                if (activeStart != null && executiveCarPlayStart === activeStart) executiveCarPlayStart = null
+                g
+            }
+            val postJoinManager = carPlayWirelessManagerIfMade ?: manager
+            if (postJoinManager != null && postJoinGen != null && postJoinGen != knownGen && !postJoinManager.isLive) {
+                postJoinManager.stopExecutiveStart(postJoinGen)
+            }
+        }
+
+        private fun retireExecutiveAaCall(attemptId: Long?) {
+            val token = synchronized(executiveAaCallLock) {
+                val cur = executiveAaCallRetirement
+                if (cur != null && (attemptId == null || cur.attemptId == attemptId)) {
+                    cur.retire()
+                    executiveAaCallRetirement = null
+                    cur
+                } else {
+                    null
+                }
+            }
+            token?.let { kswCallBack?.retireCall(it) }
+        }
+
+        override fun startAndroidAutoForProfile(
+            profile: com.andrerinas.openheadunit.executive.DriverProfile,
+            attemptId: Long,
+        ) {
+            val callToken = KswCallRetirementToken(attemptId)
+            synchronized(executiveAaCallLock) {
+                executiveAaCallRetirement?.retire()
+                executiveAaCallRetirement = callToken
+            }
+            serviceScope.launch(Dispatchers.Main.immediate) {
+                val exec = App.provide(this@AapService).executiveLauncher
+                fun refuseIfCallBlocked(): Boolean {
+                    val callState = exec.isUnitCallActive()
+                    if (callState == false) return false
+                    callToken.retire()
+                    exec.onStartRefusedForCallState(attemptId, callState)
+                    return true
+                }
+                if (isDestroying || callToken.isRetired || !exec.isAttemptActive(attemptId)) return@launch
+                if (refuseIfCallBlocked()) return@launch
+                if (carPlayWirelessManagerIfMade?.isLive == true || commManager.isBusy) {
+                    callToken.retire()
+                    exec.onStartRefused(attemptId, "End the current projection first")
+                    return@launch
+                }
+                // N10 / CR1-11: revalidate active attempt and call safety AFTER coroutine suspension!
+                if (isDestroying || callToken.isRetired || !exec.isAttemptActive(attemptId)) return@launch
+                if (refuseIfCallBlocked()) return@launch
+                val trigger = exec.policy.currentAttempt()?.takeIf { it.attemptId == attemptId }?.trigger
+                val isManual = trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.MANUAL
+                val isAutoTrigger = trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.AUTO_LAST ||
+                    trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.AUTO_PREFERRED ||
+                    trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.AUTO_FALLBACK
+                val allowBtCallBack = isManual ||
+                    trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.SAME_PEER_RECOVERY ||
+                    isAutoTrigger
+                userExitedAA = false
+                userExitCooldownUntil = 0L
+                if (isManual) wifiLauncherManager.liftUserCancel("Executive driver selected")
+                val currentNative = wifiLauncherManager.active as? WifiLauncherNative
+                if (currentNative == null || !wifiLauncherManager.activeIsStarted) {
+                    wifiLauncherManager.setActiveFromSettings(force = false, noInfoToasts = true, userRequested = isManual)
+                    if (wifiLauncherManager.active !is WifiLauncherNative || !wifiLauncherManager.activeIsStarted) {
+                        initWifiModeWithOptionalWait()
+                    }
+                } else {
+                    wifiLauncherManager.sharedServices.startWirelessServer(currentNative)
+                    val hs = currentNative.handshakeManager
+                    if (hs != null && !hs.isStarted()) {
+                        hs.start()
+                    } else if (hs != null && !hs.isActive()) {
+                        currentNative.reopenListeners()
+                    }
+                }
+                if (isDestroying || callToken.isRetired || !exec.isAttemptActive(attemptId)) return@launch
+                if (refuseIfCallBlocked()) return@launch
+                val handshake = (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+                if (handshake != null) {
+                    if (isManual && !commManager.isConnected) {
+                        handshake.dropAllPendingTcpExchanges(
+                            reason = "explicit Executive driver selection",
+                            keepVerifiedMac = profile.bluetoothAddress,
+                            keepPendingEnrollment = true,
+                        )
+                    }
+                    // R4-02: carry the exact admitted Executive attemptId into NativeAaHandshakeManager.
+                    handshake.selectTargetPhoneForExecutive(profile.bluetoothAddress, explicit = isManual, attemptId = attemptId)
+                    if (allowBtCallBack && profile.bluetoothAddress != null && !callToken.isRetired && (isAutoTrigger || exec.isUnitCallActive() == false)) {
+                        val targetMac = profile.bluetoothAddress
+                        if (isAutoTrigger) {
+                            exec.onAutomaticAttemptDialQueued(attemptId)
+                        }
+                        val queued = if (isAutoTrigger) {
+                            kswCallBack?.callAddress(
+                                rawAddress = targetMac,
+                                iphone = false,
+                                retirement = callToken,
+                                automatic = true,
+                                onRestartRetryQueued = { exec.onAutomaticAttemptDialQueued(attemptId) },
+                                done = { _ -> exec.onAutomaticAttemptDialSent(attemptId) },
+                            ) == true
+                        } else {
+                            kswCallBack?.callAddress(
+                                rawAddress = targetMac,
+                                iphone = false,
+                                retirement = callToken,
+                                automatic = false,
+                                done = { sent ->
+                                    if (sent) {
+                                        scheduleSingleRedialOnModuleDisconnect(
+                                            targetAddress = targetMac,
+                                            iphone = false,
+                                            attemptId = attemptId,
+                                            callToken = callToken,
+                                        )
+                                    }
+                                },
+                            ) == true
+                        }
+                        if (!queued && isAutoTrigger) {
+                            exec.onAutomaticAttemptDialSent(attemptId)
+                        }
+                    }
+                } else {
+                    exec.onAttemptFailed(attemptId, "Native Android Auto listener unavailable")
+                }
+            }
+        }
+
+        override fun startCarPlayForProfile(
+            profile: com.andrerinas.openheadunit.executive.DriverProfile,
+            attemptId: Long,
+        ) {
+            // R4-05: Check carPlayWirelessWanted() BEFORE constructing/starting CarPlayWirelessManager
+            // so disabled/Android-only CarPlay fails cleanly through retirement -> AA fallback!
+            if (!carPlayWirelessWantedCheck()) {
+                val exec = App.provide(this@AapService).executiveLauncher
+                if (!isDestroying && exec.isAttemptActive(attemptId)) {
+                    exec.onAttemptFailed(attemptId, "Wireless CarPlay disabled")
+                }
+                return
+            }
+            lateinit var startRecord: ExecutiveCarPlayStart
+            val job = serviceScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                val exec = App.provide(this@AapService).executiveLauncher
+                fun isCancelledOrInactive(): Boolean =
+                    isDestroying || startRecord.callRetirement.isRetired ||
+                        synchronized(executiveCarPlayStartLock) { startRecord.cancelled } ||
+                        !exec.isAttemptActive(attemptId)
+                fun refuseCarPlayIfCallBlocked(): Boolean {
+                    val callState = exec.isUnitCallActive()
+                    if (callState == false) return false
+                    synchronized(executiveCarPlayStartLock) {
+                        startRecord.callRetirement.retire()
+                        if (executiveCarPlayStart === startRecord) executiveCarPlayStart = null
+                    }
+                    exec.onStartRefusedForCallState(attemptId, callState)
+                    return true
+                }
+                if (isCancelledOrInactive()) return@launch
+                if (refuseCarPlayIfCallBlocked()) return@launch
+                if (commManager.isBusy || carPlayWirelessManagerIfMade?.isLive == true) {
+                    synchronized(executiveCarPlayStartLock) {
+                        startRecord.callRetirement.retire()
+                        if (executiveCarPlayStart === startRecord) executiveCarPlayStart = null
+                    }
+                    exec.onStartRefused(attemptId, "End the current projection first")
+                    return@launch
+                }
+                // N10 / CR1-11: revalidate active attempt and call safety AFTER awaiting AA disconnect!
+                if (isCancelledOrInactive()) return@launch
+                if (refuseCarPlayIfCallBlocked()) return@launch
+                // R4-05: recheck carPlayWirelessWanted() BEFORE touching carPlayWirelessManager lazy!
+                if (!carPlayWirelessWantedCheck()) {
+                    synchronized(executiveCarPlayStartLock) {
+                        startRecord.callRetirement.retire()
+                        if (executiveCarPlayStart === startRecord) executiveCarPlayStart = null
+                    }
+                    if (!isDestroying && exec.isAttemptActive(attemptId)) {
+                        exec.onAttemptFailed(attemptId, "Wireless CarPlay disabled")
+                    }
+                    return@launch
+                }
+                val trigger = exec.policy.currentAttempt()?.takeIf { it.attemptId == attemptId }?.trigger
+                val isManual = trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.MANUAL
+                val isAutoTrigger = trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.AUTO_LAST ||
+                    trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.AUTO_PREFERRED ||
+                    trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.AUTO_FALLBACK
+                val allowBtCallBack = isManual ||
+                    trigger == com.andrerinas.openheadunit.executive.AttemptTrigger.SAME_PEER_RECOVERY ||
+                    isAutoTrigger
+                val connectOverride = executiveCarPlayConnectOverride
+                val mgr = if (connectOverride == null) carPlayWirelessManager else null
+                if (connectOverride == null && mgr == null) {
+                    synchronized(executiveCarPlayStartLock) {
+                        startRecord.callRetirement.retire()
+                        if (executiveCarPlayStart === startRecord) executiveCarPlayStart = null
+                    }
+                    if (!isCancelledOrInactive()) exec.onAttemptFailed(attemptId, "Wireless CarPlay unavailable")
+                    return@launch
+                }
+                // R4-05: recheck carPlayWirelessWanted() immediately BEFORE manager generation admission!
+                if (!carPlayWirelessWantedCheck()) {
+                    synchronized(executiveCarPlayStartLock) {
+                        startRecord.callRetirement.retire()
+                        if (executiveCarPlayStart === startRecord) executiveCarPlayStart = null
+                    }
+                    if (!isDestroying && exec.isAttemptActive(attemptId)) {
+                        exec.onAttemptFailed(attemptId, "Wireless CarPlay disabled")
+                    }
+                    return@launch
+                }
+                val onGen: (Int) -> Unit = { gen ->
+                    val shouldStopNow = synchronized(executiveCarPlayStartLock) {
+                        startRecord.generation = gen
+                        startRecord.cancelled
+                    } || isDestroying || !carPlayWirelessWantedCheck() || !exec.isAttemptActive(attemptId)
+                    if (shouldStopNow && mgr != null && !mgr.isLive) {
+                        mgr.stopExecutiveStart(gen)
+                    }
+                }
+                val started = if (connectOverride != null) {
+                    connectOverride(profile, onGen)
+                } else if (profile.bluetoothAddress != null) {
+                    mgr!!.connectToPhone(profile.bluetoothAddress, onStartGeneration = onGen)
+                } else {
+                    mgr!!.start(onStartGeneration = onGen)
+                }
+                val cancelled = synchronized(executiveCarPlayStartLock) { startRecord.cancelled }
+                val recordedGen = synchronized(executiveCarPlayStartLock) { startRecord.generation }
+                if (!started) {
+                    synchronized(executiveCarPlayStartLock) {
+                        startRecord.callRetirement.retire()
+                        if (executiveCarPlayStart === startRecord) executiveCarPlayStart = null
+                    }
+                    if (!cancelled && !isDestroying && exec.isAttemptActive(attemptId)) {
+                        exec.onAttemptFailed(attemptId, "Could not start CarPlay listener")
+                    }
+                } else if (cancelled || isDestroying || !carPlayWirelessWantedCheck() || !exec.isAttemptActive(attemptId)) {
+                    startRecord.callRetirement.retire()
+                    if (recordedGen != null && mgr != null && !mgr.isLive) mgr.stopExecutiveStart(recordedGen)
+                    synchronized(executiveCarPlayStartLock) {
+                        if (executiveCarPlayStart === startRecord) executiveCarPlayStart = null
+                    }
+                } else {
+                    if (allowBtCallBack && profile.bluetoothAddress != null && (isAutoTrigger || exec.isUnitCallActive() == false) && !isCancelledOrInactive()) {
+                        val targetMac = profile.bluetoothAddress
+                        onBeforeExecutiveCarPlayCallbackEnqueueForTest?.invoke()
+                        if (isAutoTrigger) {
+                            exec.onAutomaticAttemptDialQueued(attemptId)
+                        }
+                        val queued = if (isAutoTrigger) {
+                            kswCallBack?.callAddress(
+                                rawAddress = targetMac,
+                                iphone = true,
+                                retirement = startRecord.callRetirement,
+                                automatic = true,
+                                onRestartRetryQueued = { exec.onAutomaticAttemptDialQueued(attemptId) },
+                                done = { _ -> exec.onAutomaticAttemptDialSent(attemptId) },
+                            ) == true
+                        } else {
+                            kswCallBack?.callAddress(
+                                rawAddress = targetMac,
+                                iphone = true,
+                                retirement = startRecord.callRetirement,
+                                automatic = false,
+                                done = { sent ->
+                                    if (sent) {
+                                        scheduleSingleRedialOnModuleDisconnect(
+                                            targetAddress = targetMac,
+                                            iphone = true,
+                                            attemptId = attemptId,
+                                            callToken = startRecord.callRetirement,
+                                        )
+                                    }
+                                },
+                            ) == true
+                        }
+                        if (!queued && isAutoTrigger) {
+                            exec.onAutomaticAttemptDialSent(attemptId)
+                        }
+                        onAfterExecutiveCarPlayCallbackEnqueueForTest?.invoke()
+                    }
+                }
+            }
+            startRecord = ExecutiveCarPlayStart(attemptId = attemptId, job = job)
+            synchronized(executiveCarPlayStartLock) {
+                executiveCarPlayStart = startRecord
+            }
+            job.start()
+        }
+
+        override fun disconnectAndroidAuto(
+            operationId: Long,
+            reason: com.andrerinas.openheadunit.executive.DisconnectReason,
+        ) = disconnectAndroidAuto(operationId, reason, null)
+
+        override fun disconnectAndroidAuto(
+            operationId: Long,
+            reason: com.andrerinas.openheadunit.executive.DisconnectReason,
+            transportToken: String?,
+        ) {
+            serviceScope.launch(Dispatchers.Main.immediate) {
+                val exec = App.provide(this@AapService).executiveLauncher
+                if (isDestroying || !exec.isRetiringOperation(operationId)) return@launch
+                val userExit = reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_DISCONNECT ||
+                    reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_CANCEL
+                val tag = commManager.currentConnectedSocketTag as? AcceptedSocketCapture
+                val serial = transportToken?.removePrefix("aa-serial:")?.toLongOrNull()
+                    ?: transportToken?.removePrefix("aa:")?.toLongOrNull()
+                val disconnected = when {
+                    tag != null && tag.transportToken == transportToken ->
+                        commManager.disconnectIfSocketTag(tag, sendByeBye = true, isUserExit = userExit)
+                    serial != null ->
+                        commManager.disconnectIfSerial(serial, sendByeBye = true, isUserExit = userExit)
+                    else -> false
+                }
+                if (disconnected) commManager.awaitDisconnectComplete()
+                if (userExit) {
+                    withContext(Dispatchers.IO) { exec.awaitPendingPersistence() }
+                }
+                exec.onTeardownCompleted(operationId)
+            }
+        }
+
+        override fun disconnectCarPlay(
+            operationId: Long,
+            reason: com.andrerinas.openheadunit.executive.DisconnectReason,
+        ) = disconnectCarPlay(operationId, reason, null)
+
+        override fun disconnectCarPlay(
+            operationId: Long,
+            reason: com.andrerinas.openheadunit.executive.DisconnectReason,
+            transportToken: String?,
+        ) {
+            serviceScope.launch(Dispatchers.IO) {
+                val exec = App.provide(this@AapService).executiveLauncher
+                if (isDestroying || !exec.isRetiringOperation(operationId)) return@launch
+                val userExit = reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_DISCONNECT ||
+                    reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_CANCEL
+                carPlayWirelessManagerIfMade?.stopSessionIfKey(
+                    transportToken,
+                    com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager.EXECUTIVE_INTERNAL_STOP,
+                )
+                if (userExit) {
+                    exec.awaitPendingPersistence()
+                }
+                exec.onTeardownCompleted(operationId)
+            }
+        }
+
+        override fun cancelPendingBringUp(
+            operationId: Long,
+            protocol: com.andrerinas.openheadunit.executive.ProjectionProtocol,
+        ) = cancelPendingBringUp(operationId, protocol, null)
+
+        override fun cancelPendingBringUp(
+            operationId: Long,
+            protocol: com.andrerinas.openheadunit.executive.ProjectionProtocol,
+            targetAddress: String?,
+        ) {
+            serviceScope.launch(Dispatchers.Main.immediate) {
+                val exec = App.provide(this@AapService).executiveLauncher
+                val retiring = exec.retiringOperation(operationId) ?: return@launch
+                if (isDestroying) return@launch
+                val userExit = retiring.reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_CANCEL ||
+                    retiring.reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_DISCONNECT
+                when (protocol) {
+                    com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO -> {
+                        retireExecutiveAaCall(retiring.attemptId)
+                        kswCallBack?.cancelOther()
+                        val token = retiring.transportToken
+                        // Close an admitted-but-not-yet-claimed socket before acknowledging cancellation.
+                        val pendingSocket = token?.let(pendingExecutiveSockets::remove)
+                        withContext(Dispatchers.IO) {
+                            pendingSocket?.let { runCatching { it.close() } }
+                            if (exec.isRetiringOperation(operationId)) {
+                                // R4-02: pass expectedAttemptId and await full cancellation/join before teardown completes.
+                                (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+                                    ?.cancelExecutiveAttempt(
+                                        expectedTargetMac = targetAddress,
+                                        expectedAttemptId = retiring.attemptId,
+                                    )
+                            }
+                            if (userExit) {
+                                exec.awaitPendingPersistence()
+                            }
+                        }
+                        if (!exec.isRetiringOperation(operationId)) return@launch
+                        val tag = commManager.currentConnectedSocketTag as? AcceptedSocketCapture
+                        if (token != null && tag?.transportToken == token &&
+                            commManager.disconnectIfSocketTag(tag, sendByeBye = false)
+                        ) commManager.awaitDisconnectComplete()
+                    }
+                    com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY -> {
+                        withContext(Dispatchers.IO) {
+                            retireExecutiveCarPlayBringUp(operationId, retiring.attemptId, retiring.transportToken)
+                            if (userExit) {
+                                exec.awaitPendingPersistence()
+                            }
+                        }
+                    }
+                }
+                exec.onTeardownCompleted(operationId)
+            }
+        }
+
+        override fun releasePendingReservation(
+            operationId: Long,
+            transportToken: String,
+            protocol: com.andrerinas.openheadunit.executive.ProjectionProtocol,
+        ) {
+            serviceScope.launch(Dispatchers.Main.immediate) {
+                val exec = App.provide(this@AapService).executiveLauncher
+                val retiring = exec.retiringOperation(operationId) ?: return@launch
+                if (isDestroying || retiring.transportToken != transportToken) return@launch
+                val userExit = retiring.reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_CANCEL ||
+                    retiring.reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_DISCONNECT
+                when (protocol) {
+                    com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO -> {
+                        retireExecutiveAaCall(retiring.attemptId)
+                        kswCallBack?.cancelOther()
+                        val pendingSocket = pendingExecutiveSockets.remove(transportToken)
+                        withContext(Dispatchers.IO) {
+                            pendingSocket?.let { runCatching { it.close() } }
+                            if (retiring.attemptId != null && exec.isRetiringOperation(operationId)) {
+                                (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+                                    ?.cancelExecutiveAttempt(
+                                        expectedTargetMac = retiring.targetAddress,
+                                        expectedAttemptId = retiring.attemptId,
+                                    )
+                            }
+                            if (userExit) {
+                                exec.awaitPendingPersistence()
+                            }
+                        }
+                        if (!exec.isRetiringOperation(operationId)) return@launch
+                        val tag = commManager.currentConnectedSocketTag as? AcceptedSocketCapture
+                        val serial = transportToken.removePrefix("aa:").toLongOrNull()
+                        val disconnected = when {
+                            tag != null && tag.transportToken == transportToken ->
+                                commManager.disconnectIfSocketTag(tag, sendByeBye = false)
+                            serial != null -> commManager.disconnectIfSerial(serial, sendByeBye = false)
+                            else -> false
+                        }
+                        if (disconnected) commManager.awaitDisconnectComplete()
+                    }
+                    com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY -> {
+                        withContext(Dispatchers.IO) {
+                            retireExecutiveCarPlayBringUp(operationId, retiring.attemptId, transportToken)
+                            if (userExit) {
+                                exec.awaitPendingPersistence()
+                            }
+                        }
+                    }
+                }
+                exec.onTeardownCompleted(operationId)
+            }
+        }
+
+        override fun currentLiveProjection(): Pair<com.andrerinas.openheadunit.executive.ProjectionProtocol, String?>? =
+            currentLiveProjectionSnapshot()?.let { it.protocol to it.verifiedAddress }
+
+        override fun currentLiveProjectionSnapshot(): com.andrerinas.openheadunit.executive.ExecutiveLauncherController.LiveProjectionSnapshot? = when {
+            commManager.isConnected ->
+                com.andrerinas.openheadunit.executive.ExecutiveLauncherController.LiveProjectionSnapshot(
+                    protocol = com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO,
+                    verifiedAddress = sessionPhoneAddress,
+                    transportToken = "aa-serial:${commManager.connectedSerial}",
+                )
+            carPlayWirelessManagerIfMade?.isLive == true -> {
+                val info = carPlayWirelessManagerIfMade?.currentSessionInfo
+                com.andrerinas.openheadunit.executive.ExecutiveLauncherController.LiveProjectionSnapshot(
+                    protocol = com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY,
+                    verifiedAddress = info?.second
+                        ?: com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule.sessionPhone(carPlay = true)
+                        ?: executiveCpAdmittedPeerMac,
+                    transportToken = info?.first,
+                )
+            }
+            else -> null
+        }
+    }
+
+    @Volatile private var executiveCpAdmittedPeerMac: String? = null
+    @Volatile private var executiveCpAdmittedControllerId: String? = null
+
+    private fun wireCarPlayExecutive(manager: com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager) {
+        // N5 CRITICAL OFF FIX: explicitly expose Executive enabled flag so default-OFF bypasses all Executive rekey/admission gates!
+        manager.executiveModeEnabled = { App.provide(this@AapService).executiveLauncher.isEnabled }
+        // R7 / R10 / N6 / D4: arm durable hold + preserve retiring ownership on genuine external CarPlay USER_EXIT WITHOUT recursive stop.
+        manager.onBeforeUserExit = { _ ->
+            App.provide(this@AapService).executiveLauncher.onProjectionUserExit(emitTeardown = false)
+        }
+        // R6 / N5: release reservation immediately if media.open refuses OR throws after AirPlay admission.
+        manager.onAirPlayOpenFailed = { sessionKeyTag ->
+            val exec = App.provide(this@AapService).executiveLauncher
+            val current = executiveCpReservation
+            if (current != null && current.first == sessionKeyTag) {
+                executiveCpReservation = null
+                executiveCpAdmittedPeerMac = null
+                executiveCpAdmittedControllerId = null
+                exec.releaseReservation(current.second)
+            }
+        }
+        // N5 / N6 / N11: exact terminal key notification (closes phaseFlow conflation & adopted legacy CarPlay cleanup!).
+        manager.onSessionEndedKey = { endedKeyTag, reason ->
+            val exec = App.provide(this@AapService).executiveLauncher
+            val pending = executiveCpReservation
+            if (pending != null && pending.first == endedKeyTag) {
+                executiveCpReservation = null
+                exec.releaseReservation(pending.second)
+            }
+            val endedToken = executiveCpSession?.takeIf { it.first == endedKeyTag }?.second
+                ?: exec.sessionTokenForTransport(endedKeyTag)
+            if (executiveCpSession?.first == endedKeyTag) executiveCpSession = null
+            if (pending?.first == endedKeyTag || endedToken != null) {
+                executiveCpAdmittedPeerMac = null
+                executiveCpAdmittedControllerId = null
+            }
+            exec.onTransportRetired(endedKeyTag)
+            if (endedToken != null) {
+                val discReason = classifyCarPlayDisconnectReason(
+                    reason = reason,
+                    stoppedByUser = manager.stoppedByUser,
+                )
+                exec.onSessionEnded(endedToken, discReason)
+            }
+        }
+        manager.onBeforeAdmitPeer = onBeforeAdmitPeer@{ stage, sessionKeyTag, peerMac, controllerId ->
+            val exec = App.provide(this@AapService).executiveLauncher
+            if (!exec.isEnabled) {
+                true
+            } else if (stage == "iap2") {
+                exec.allowsEarlyArrival(com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY, peerMac)
+            } else {
+                // N5: if controllerId is already bound to a specific enrolled CarPlay profile, verify peerMac does not contradict it!
+                val boundByController = controllerId?.let { cid ->
+                    exec.policy.currentConfig().profiles.firstOrNull {
+                        it.protocol == com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY &&
+                            it.carPlayPairingId == cid
+                    }
+                }
+                if (boundByController == null || controllerId.isNullOrBlank()) {
+                    if (!controllerId.isNullOrBlank()) {
+                        exec.requestEnrollmentConfirmation(
+                            com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY,
+                            peerMac,
+                            carPlayPairingId = controllerId,
+                        )
+                    }
+                    return@onBeforeAdmitPeer false
+                }
+                val controllerConflict = peerMac != null &&
+                    boundByController.bluetoothAddress != null &&
+                    !boundByController.bluetoothAddress.equals(peerMac, ignoreCase = true)
+                val effectiveMac = if (controllerConflict) null else boundByController.bluetoothAddress
+                val provenance = if (controllerConflict || effectiveMac == null)
+                    com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CONFLICT
+                else com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.VERIFIED_PRIOR_BINDING
+                val res = exec.tryReserveAdmission(
+                    transportToken = sessionKeyTag,
+                    protocol = com.andrerinas.openheadunit.executive.ProjectionProtocol.CARPLAY,
+                    verifiedAddress = effectiveMac,
+                    provenance = provenance,
+                    carPlayPairingId = controllerId,
+                )
+                if (res.decision == com.andrerinas.openheadunit.executive.ExecutiveLauncherPolicy.AdmissionDecision.ALLOW) {
+                    res.reservation?.let {
+                        executiveCpReservation = sessionKeyTag to it.reservationId
+                        executiveCpAdmittedPeerMac = effectiveMac
+                        executiveCpAdmittedControllerId = controllerId
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        // Streaming notification is owned by SessionListener's live SessionKey, so a conflated
+        // Phase flow cannot make one session inherit the prior session's commit.
+        // R4-04: commit off-Main on Dispatchers.IO so durable Last persistence never blocks Main!
+        manager.onSessionStreamingKey = { keyTag ->
+            serviceScope.launch(Dispatchers.IO) {
+                val exec = App.provide(this@AapService).executiveLauncher
+                val liveInfo = manager.currentSessionInfo
+                if (!exec.isEnabled || liveInfo?.first != keyTag ||
+                    exec.sessionTokenForTransport(keyTag) != null
+                ) return@launch
+                val resPair = executiveCpReservation?.takeIf { it.first == keyTag }
+                val admittedPeer = executiveCpAdmittedPeerMac
+                val liveController = liveInfo.third
+                val controllerConflict = liveController == null || liveController != executiveCpAdmittedControllerId
+                val lease = com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule.sessionPhone(carPlay = true)
+                val peerConflict = controllerConflict ||
+                    (lease != null && admittedPeer != null && !lease.equals(admittedPeer, ignoreCase = true))
+                val committedToken = if (resPair != null && !peerConflict) {
+                    exec.commitReservation(
+                        reservationId = resPair.second,
+                        verifiedAddress = admittedPeer,
+                        provenance = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.VERIFIED_PRIOR_BINDING,
+                        carPlayPairingId = liveController,
+                    )
+                } else null
+                if (committedToken != null) {
+                    executiveCpReservation = null
+                    executiveCpSession = keyTag to committedToken
+                } else {
+                    // Stop this logical session only; leave a replacement alone.
+                    manager.stopSessionIfKey(
+                        keyTag,
+                        com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager.EXECUTIVE_INTERNAL_STOP,
+                    )
+                }
             }
         }
     }
@@ -1567,20 +2730,113 @@ class AapService : Service() {
         serviceScope.launch { phase.collect { syncCarModeFromCarPlay() } }
     }
 
+    /**
+     * Bounded single re-dial recovery when the KSW ZJ Bluetooth module emits `DT` (Page Timeout)
+     * during an active Executive driver switch (e.g. CarPlay -> AA radio handoff).
+     *
+     * Strictly fenced by [attemptId], [callToken], live-session/arrival checks, and fail-closed call safety.
+     * CR1-02: ALWAYS requires `elapsed >= minPageTimeoutMs` (2 s) so an immediate (~50 ms) hang-up
+     * `DT` caused by our own `AT#CC` never triggers a premature re-dial.
+     * CR1-10: Registers cleanup via `job.invokeOnCompletion` so listener and channel are guaranteed
+     * released even if `serviceScope` is cancelled before the coroutine body executes.
+     */
+    internal fun scheduleSingleRedialOnModuleDisconnect(
+        targetAddress: String,
+        iphone: Boolean,
+        attemptId: Long,
+        callToken: KswCallRetirementToken,
+        minPageTimeoutMs: Long = KSW_REDIAL_MIN_PAGE_TIMEOUT_MS,
+        watchTimeoutMs: Long = KSW_REDIAL_WATCH_TIMEOUT_MS,
+        settleDelayMs: Long = KSW_REDIAL_SETTLE_DELAY_MS,
+        clockMs: () -> Long = SystemClock::elapsedRealtime,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default,
+        isArrivingOverride: (() -> Boolean)? = null,
+    ) {
+        val dialSentAtMs = clockMs()
+        val exec = App.provide(this@AapService).executiveLauncher
+        fun phoneAlreadyArriving(): Boolean {
+            isArrivingOverride?.let { return it() }
+            return if (iphone) {
+                carPlayWirelessManagerIfMade?.servesModuleIphone == true
+            } else {
+                // Null-safe because Mockito CALLS_REAL_METHODS mocks do not initialize Kotlin fields.
+                val wlm: WifiLauncherManager? = wifiLauncherManager
+                wlm?.sharedServices?.wifiDirectManager?.phoneInGroup == true ||
+                    (wlm?.active as? WifiLauncherNative)?.handshakeManager?.isHandoffSettling() == true
+            }
+        }
+        fun stillEligible(): Boolean =
+            !isDestroying &&
+                !callToken.isRetired &&
+                exec.isAttemptActive(attemptId) &&
+                !commManager.isBusy &&
+                carPlayWirelessManagerIfMade?.isLive != true &&
+                !phoneAlreadyArriving()
+        if (!stillEligible()) return
+        // Register the DT listener synchronously before launching the watcher coroutine so a fast
+        // module DT cannot race ahead of coroutine startup.
+        val dtChannel = kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        val listener: () -> Unit = { dtChannel.trySend(clockMs()) }
+        val cleanedUp = java.util.concurrent.atomic.AtomicBoolean(false)
+        val cleanup = {
+            if (cleanedUp.compareAndSet(false, true)) {
+                KswModule.removeDisconnectListener(listener)
+                dtChannel.close()
+            }
+        }
+        KswModule.addDisconnectListener(listener)
+        try {
+            val job = serviceScope.launch(dispatcher) {
+                val shouldRedial = try {
+                    kotlinx.coroutines.withTimeoutOrNull(watchTimeoutMs) {
+                        var matched = false
+                        while (stillEligible()) {
+                            val dtAt = dtChannel.receive()
+                            if (!stillEligible()) break
+                            val elapsed = dtAt - dialSentAtMs
+                            if (elapsed >= minPageTimeoutMs) {
+                                matched = true
+                                break
+                            }
+                        }
+                        matched
+                    } == true
+                } finally {
+                    cleanup()
+                }
+                if (!shouldRedial) return@launch
+                if (settleDelayMs > 0L) delay(settleDelayMs)
+                val targetAlreadyActive = if (iphone) KswModule.iphoneConnected else KswModule.androidConnected
+                if (stillEligible() && !targetAlreadyActive && exec.isUnitCallActive() == false) {
+                    AppLog.i("AapService: KSW module reported disconnect during Executive attempt #$attemptId; issuing single call-safe re-dial")
+                    kswCallBack?.callAddress(
+                        rawAddress = targetAddress,
+                        iphone = iphone,
+                        retirement = callToken,
+                    )
+                }
+            }
+            job.invokeOnCompletion { cleanup() }
+        } catch (t: Throwable) {
+            cleanup()
+            throw t
+        }
+    }
+
     private fun applyCarMode(action: CarModeSessionPolicy.Action, why: String) {
         try {
             when (action) {
                 CarModeSessionPolicy.Action.ENABLE -> {
                     val mgr = uiModeManager ?: (getSystemService(UI_MODE_SERVICE) as? UiModeManager) ?: return
                     uiModeManager = mgr
-                    carModeOwnerPrefs().edit().putBoolean(CAR_MODE_HELD_KEY, true).commit()
+                    carModeOwnerPrefs().edit().putBoolean(CAR_MODE_HELD_KEY, true).apply()
                     mgr.enableCarMode(0)
                     AppLog.i("AapService: Car mode on ($why)")
                 }
                 CarModeSessionPolicy.Action.DISABLE -> {
                     val mgr = uiModeManager ?: (getSystemService(UI_MODE_SERVICE) as? UiModeManager)
                     mgr?.disableCarMode(0)
-                    carModeOwnerPrefs().edit().putBoolean(CAR_MODE_HELD_KEY, false).commit()
+                    carModeOwnerPrefs().edit().putBoolean(CAR_MODE_HELD_KEY, false).apply()
                     AppLog.i("AapService: Car mode off ($why)")
                 }
                 CarModeSessionPolicy.Action.SKIP_FOR_LAUNCHER ->
@@ -1696,10 +2952,12 @@ class AapService : Service() {
                         StationStandDown.onSessionLive(this@AapService, wifiLockHeldForMs())
                         projectionRaisesThisSession = 0
                         sessionEndedByHand = false // A mark from a disconnect that found no session.
+                        kswEndedByHand = false
                         unprojectedEndsInARow = ProjectionRaiseDeadlinePolicy.endsInARowAfter(
                             unprojectedEndsInARow, projected = false, userRequested = commManager.attemptUserRequested)
+                        // E05/E07: evaluate Executive admission BEFORE raising projection UI or starting BT release.
+                        if (!beginHandsFreeHold(commitProjection = false)) return@collect
                         raiseProjectionOrRunScreenless()
-                        beginHandsFreeHold()
                     }
                     is CommManager.ConnectionState.TransportStarted -> {
                         if (commManager.isProjectionVideoFocusSuppressed) {
@@ -1717,6 +2975,8 @@ class AapService : Service() {
                         // Backstop for a skipped Connected; a no-op once onConnected released it.
                         stopDummyVpn(DummyVpnPolicy.Reason.SELF_MODE_SESSION_LIVE)
                         cancelProjectionRaiseDeadline()
+                        // E05/R5/N1/R4-04: enforce Executive commit off-Main BEFORE emitting STATE_PROJECTING or resuming playback!
+                        if (!beginHandsFreeHold(commitProjection = true)) return@collect
                         unprojectedEndsInARow = ProjectionRaiseDeadlinePolicy.endsInARowAfter(
                             unprojectedEndsInARow, projected = true, userRequested = false)
                         hasEverConnected = true
@@ -1726,7 +2986,6 @@ class AapService : Service() {
                             setPackage(packageName)
                         })
                         maybeAutoResumePlaybackOnReconnect()
-                        beginHandsFreeHold() // The flow is conflated; begin is idempotent.
                     }
                     is CommManager.ConnectionState.Error -> {
                         // The flow is conflated and a synchronous disconnect() follows the emit, so
@@ -1846,31 +3105,295 @@ class AapService : Service() {
         }
     }
 
-    private fun beginHandsFreeHold() {
+    /** Only for the projection screen's Stop: every other disconnect is a full one. */
+    private fun stopStaysReady(intent: Intent?): Boolean =
+        intent?.getBooleanExtra(EXTRA_PROJECTION_STOP, false) == true && commManager.isConnected &&
+            SessionEndGroupPolicy.stopStaysReady(
+                nativeWirelessSession = commManager.isWirelessSession && !selfLauncherManager.isActive &&
+                    wifiLauncherManager.active is WifiLauncherNative,
+                phoneLeftNetwork = wifiLauncherManager.sharedServices.wifiDirectManager?.phoneLeftGroup == true,
+                closesApp = App.provide(this).settings.killOnDisconnect,
+            )
+
+    /**
+     * Establishes authoritative peer ownership for the winning AAP session (R1, R2, R3, R5, R8).
+     * Returns `false` if Executive admission/commit rejected this session (disconnect already issued).
+     */
+    private suspend fun beginHandsFreeHold(commitProjection: Boolean = false): Boolean {
         val serial = commManager.connectedSerial
-        // The collector can miss a whole Connected, Disconnected, Connected: a new serial is a new phone.
+        val nativeWireless = commManager.isWirelessSession && wifiLauncherManager.active is WifiLauncherNative
+        val exec = App.provide(this).executiveLauncher
         if (HandsFreeHoldPolicy.isNewSession(holdSerial, serial)) {
             callControl?.end("the session ended")
-            val nativeWireless = commManager.isWirelessSession && wifiLauncherManager.active is WifiLauncherNative
+            val remoteHost = if (nativeWireless) commManager.activeWirelessPeerHost else null
             val now = SystemClock.elapsedRealtime()
             var taken: PeerRecord?
             while (true) {
                 taken = handoffPeer.get()
                 if (handoffPeer.compareAndSet(taken, HandsFreeHoldPolicy.recordAfterTake(taken, nativeWireless))) break
             }
-            sessionPhoneAddress = HandsFreeHoldPolicy.peerForSession(taken, now, nativeWireless)
-            if (nativeWireless && sessionPhoneAddress == null) {
-                AppLog.i("AapService: no Bluetooth handshake came before this session, or it was over 90 s old, so the phone is not known from it.")
+            val rfcommPeer = HandsFreeHoldPolicy.peerForSession(taken, now, nativeWireless)
+                ?.let { com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true) }
+            sessionPeerQuarantined = false
+            sessionPeerProvenance = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.UNKNOWN
+            var allowLeaseFallback = true
+            var preReservedId: Long? = null
+
+            if (nativeWireless) {
+                val handshake = (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+                // N1: read the immutable per-socket capture bound 1-to-1 to THIS winning CommManager socket!
+                // Never fall back to a shared mutable global slot or re-consume evidence when a capture exists!
+                val captured = commManager.currentConnectedSocketTag as? AcceptedSocketCapture
+                preReservedId = captured?.reservationId
+                val socketEvidence = if (captured != null) {
+                    captured.evidence
+                } else {
+                    handshake?.consumeSessionPeerForSocket(remoteHost, now)
+                }
+                val winningTcpExchangeId = socketEvidence?.takeIf { !it.fromRfcomm && it.exchangeId > 0L }?.exchangeId
+                if (winningTcpExchangeId != null) {
+                    handshake?.promoteTcpExchangeToLive(winningTcpExchangeId)
+                }
+                sessionPeerEvidence = socketEvidence
+                // N1: distinguish RFCOMM origin explicitly via fromRfcomm (never infer from peerHost != null!).
+                val isRfcommOriginated = socketEvidence?.fromRfcomm == true
+                val socketVerifiedMac = socketEvidence?.takeIf { !it.ambiguous && it.provenance.isAuthoritative }?.verifiedAddress
+                // A current module lease or global handoff is not evidence of this socket's identity.
+
+                when {
+                    // R1 / R3 / N2: ambiguous or conflicting WPP evidence -> permanent contradiction quarantine!
+                    socketEvidence?.ambiguous == true ||
+                        socketEvidence?.provenance == com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CONFLICT -> {
+                        sessionPhoneAddress = null
+                        sessionPeerQuarantined = true
+                        allowLeaseFallback = false
+                        sessionPeerProvenance = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CONFLICT
+                        AppLog.w("AapService: ambiguous/conflicting WPP evidence at socket acceptance; quarantining KSW release and Executive admission")
+                    }
+                    // N1 / N2: an uncorroborated TCP socket (DIRECT_WPP hint or unknown) MUST NOT borrow an unrelated
+                    // RFCOMM handoff or KSW module lease, while keeping sessionPeerQuarantined = false so a genuinely
+                    // corroborated late GAL peer can transition unresolved -> verified!
+                    !isRfcommOriginated && socketVerifiedMac == null -> {
+                        sessionPhoneAddress = null
+                        sessionPeerQuarantined = false
+                        allowLeaseFallback = false
+                        sessionPeerProvenance = socketEvidence?.provenance
+                            ?: com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.UNKNOWN
+                        AppLog.i("AapService: uncorroborated/unknown TCP socket ($sessionPeerProvenance); blocking lease fallback until corroborated")
+                    }
+                    else -> {
+                        val candidates = linkedSetOf<String>().apply {
+                            socketVerifiedMac?.let(::add)
+                            // Do not borrow any separately published handoff or module lease.
+                        }
+                        when {
+                            candidates.size > 1 -> {
+                                sessionPhoneAddress = null
+                                sessionPeerQuarantined = true
+                                allowLeaseFallback = false
+                                sessionPeerProvenance = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CONFLICT
+                                AppLog.w("AapService: conflicting Bluetooth peer candidates at session start; quarantining")
+                            }
+                            candidates.size == 1 -> {
+                                val verified = candidates.first()
+                                sessionPhoneAddress = verified
+                                allowLeaseFallback = false
+                                sessionPeerProvenance = socketEvidence!!.provenance
+                                if (isRfcommOriginated) {
+                                    handshake?.bindVerifiedPeerAddress(verified, socketEvidence, allowRebind = false)
+                                }
+                            }
+                            else -> {
+                                sessionPhoneAddress = null
+                                sessionPeerQuarantined = false
+                                allowLeaseFallback = false
+                                sessionPeerProvenance = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.UNKNOWN
+                                AppLog.i("AapService: no corroborated Bluetooth peer identity came before this session; waiting for corroborated GAL confirmation.")
+                            }
+                        }
+                    }
+                }
+            } else {
+                sessionPeerEvidence = null
+                sessionPhoneAddress = rfcommPeer
+                if (rfcommPeer != null) {
+                    sessionPeerProvenance = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CORROBORATED_RFCOMM
+                }
             }
             holdSerial = serial
             holdStartedAt = now
+
+            if (nativeWireless && exec.isEnabled) {
+                // N1: verify preReservedId is STILL the live active reservation in ExecutiveLauncherPolicy!
+                val validPreReserved = preReservedId?.takeIf { id ->
+                    exec.policy.currentReservation()?.reservationId == id
+                }
+                if (validPreReserved != null) {
+                    executiveAaReservation = serial to validPreReserved
+                } else if (preReservedId != null) {
+                    // Cancellation or expiry revoked the original owner. Do not reserve afresh for the late socket.
+                    commManager.disconnectIfSerial(serial, sendByeBye = true)
+                    return false
+                } else {
+                    val res = exec.tryReserveAdmission(
+                        transportToken = "aa:$serial",
+                        protocol = com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO,
+                        verifiedAddress = sessionPhoneAddress,
+                        provenance = sessionPeerProvenance,
+                        wppDeviceId = sessionPeerEvidence?.wppIdentity?.deviceId,
+                    )
+                    if (res.decision != com.andrerinas.openheadunit.executive.ExecutiveLauncherPolicy.AdmissionDecision.ALLOW &&
+                        res.decision != com.andrerinas.openheadunit.executive.ExecutiveLauncherPolicy.AdmissionDecision.BYPASS_FEATURE_DISABLED
+                    ) {
+                        AppLog.i("AapService: Executive launcher rejected incoming AA session (${res.decision}); disconnecting before projection raise")
+                        commManager.disconnect(sendByeBye = true, isUserExit = false)
+                        return false
+                    }
+                    res.reservation?.let { executiveAaReservation = serial to it.reservationId }
+                }
+            }
+            callControl?.begin(sessionPhoneAddress, peerQuarantined = sessionPeerQuarantined, allowLeaseFallback = allowLeaseFallback)
         }
-        callControl?.begin(sessionPhoneAddress)
+        // R8 / N1 / N7 / R4-04: commit Executive reservation off-Main at usable projection ONLY with tracked authoritative provenance!
+        if (commitProjection && nativeWireless && exec.isEnabled) {
+            return commitExecutiveAaProjectionOffMain(serial)
+        }
+        return true
+    }
+
+    /**
+     * R4-04: commits the active Executive AA reservation off-Main (`Dispatchers.IO`) so durable
+     * `Last` persistence never blocks the Main thread while strictly gating `STATE_PROJECTING`.
+     */
+    private suspend fun commitExecutiveAaProjectionOffMain(serial: Long): Boolean {
+        val exec = App.provide(this).executiveLauncher
+        // N11: if this exact AA serial was adopted as an already-live legacy session on OFF->ON toggle, leave it running!
+        if (exec.sessionTokenForTransport("aa-serial:$serial") != null) return true
+        val resPair = executiveAaReservation?.takeIf { it.first == serial }
+        if (resPair == null) {
+            AppLog.w("AapService: no matching Executive AA reservation at TransportStarted; disconnecting projection")
+            commManager.disconnect(sendByeBye = true, isUserExit = false)
+            return false
+        }
+        val peerAddress = sessionPhoneAddress
+        val commitProv = if (sessionPeerQuarantined) {
+            com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CONFLICT
+        } else {
+            sessionPeerProvenance
+        }
+        val wppDeviceId = sessionPeerEvidence?.wppIdentity?.deviceId
+        val token = withContext(Dispatchers.IO) {
+            exec.commitReservation(
+                reservationId = resPair.second,
+                verifiedAddress = peerAddress,
+                provenance = commitProv,
+                wppDeviceId = wppDeviceId,
+            )
+        }
+        if (executiveAaReservation?.first == serial) {
+            executiveAaReservation = null
+        }
+        if (isDestroying || !commManager.isConnected || commManager.connectedSerial != serial) {
+            if (token != null) {
+                exec.onSessionEnded(token, com.andrerinas.openheadunit.executive.DisconnectReason.REMOTE_END_UNCLASSIFIED)
+            }
+            return false
+        }
+        if (token != null) {
+            executiveAaSession = serial to token
+            return true
+        }
+        exec.releaseReservation(resPair.second)
+        AppLog.w("AapService: Executive commit refused at TransportStarted; disconnecting projection")
+        commManager.disconnect(sendByeBye = true, isUserExit = false)
+        return false
+    }
+
+    /** Receives a bonded Bluetooth MAC from the authenticated AAP session (GAL 0x8001, R2 / N2). */
+    private suspend fun noteVerifiedSessionBluetoothPeer(address: String, expectedSerial: Long) {
+        if (isDestroying || !commManager.isConnected || !commManager.isWirelessSession || commManager.isLoopbackSession) return
+        if (expectedSerial == HandsFreeHoldPolicy.NO_SESSION || expectedSerial != commManager.connectedSerial) return
+        if (holdSerial != expectedSerial) {
+            if (!beginHandsFreeHold(commitProjection = false)) return
+        }
+        if (holdSerial != expectedSerial) return
+        // N2: permanent conflict quarantine stays latched for the rest of this session!
+        if (sessionPeerQuarantined) {
+            callControl?.markPeerConflict()
+            return
+        }
+        val canonical = com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(address, allowBare = true) ?: return
+        val evidence = sessionPeerEvidence
+        // R2: never promote a bonded GAL address over previously conflicting/ambiguous WPP evidence!
+        if (evidence != null && (evidence.ambiguous || evidence.provenance == com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CONFLICT)) {
+            AppLog.w("AapService: ignoring GAL Bluetooth peer because accepted WPP evidence was ambiguous/conflicting")
+            sessionPeerQuarantined = true
+            callControl?.markPeerConflict()
+            return
+        }
+        val assertedWppMac = evidence?.wppIdentity?.bluetoothAddress?.let {
+            com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true)
+        }
+        if (assertedWppMac != null && assertedWppMac != canonical) {
+            AppLog.w("AapService: GAL Bluetooth peer contradicts WPP Type 5 address; quarantining")
+            sessionPeerQuarantined = true
+            callControl?.markPeerConflict()
+            return
+        }
+        val modulePeer = com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule.sessionPhone(carPlay = false)
+            ?.let { com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true) }
+        if (modulePeer != null && modulePeer != canonical) {
+            AppLog.w("AapService: GAL Bluetooth peer contradicts active KSW module lease; quarantining")
+            sessionPeerQuarantined = true
+            callControl?.markPeerConflict()
+            return
+        }
+        val existing = sessionPhoneAddress?.let { com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true) }
+        if (existing != null && existing != canonical) {
+            AppLog.w("AapService: bonded GAL Bluetooth peer contradicts active session peer; quarantining without persisting")
+            sessionPeerQuarantined = true
+            callControl?.markPeerConflict()
+            return
+        }
+        // Bond membership alone does not prove the claimant owns the current projection socket.
+        // Only previously corroborated, socket-specific WPP evidence may authorize a late GAL bind.
+        if (existing == null && (evidence?.provenance?.isAuthoritative != true || evidence.verifiedAddress != canonical)) {
+            AppLog.i("AapService: bonded GAL claim without independently correlated socket identity; leaving session unresolved")
+            return
+        }
+        // R2 / N2: if this session carried WPP aliases, verify binding succeeds without contradicting another stored phone!
+        val handshake = (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+        val hasWppAliases = evidence != null && (evidence.wppIdentity.deviceId != null || evidence.wppIdentity.deviceSerial != null)
+        if (hasWppAliases) {
+            val bound = handshake?.bindVerifiedPeerAddress(canonical, evidence, allowRebind = false) ?: false
+            if (!bound) {
+                AppLog.w("AapService: GAL Bluetooth peer conflicted with stored WPP aliases; quarantining")
+                sessionPeerQuarantined = true
+                callControl?.markPeerConflict()
+                return
+            }
+        }
+        // N2: when transitioning from unresolved unknown -> verified, require independent corroboration
+        // (verified WPP alias bind, matching KSW module lease, or confirmed non-conflicting GAL on standard BT).
+        val independentlyCorroborated = evidence?.provenance?.isAuthoritative == true && evidence.verifiedAddress == canonical
+        if (existing == null && independentlyCorroborated) {
+            sessionPhoneAddress = canonical
+            sessionPeerProvenance = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.CORROBORATED_GAL_BONDED
+            AppLog.i("AapService: corroborated session Bluetooth peer confirmed from bonded GAL Bluetooth pairing request")
+            callControl?.updatePeer(canonical)
+        } else if (existing != null) {
+            callControl?.updatePeer(canonical)
+        } else {
+            AppLog.i("AapService: GAL bonded address lacked independent WPP/KSW corroboration; keeping session unresolved")
+        }
     }
 
     // A new attempt keeps the record: the handoff comes before it. Only a Disconnected passes disconnectReachedSsl.
     private fun endHandsFreeHold(reason: String, disconnectReachedSsl: Boolean? = null) {
         sessionPhoneAddress = null
+        sessionPeerEvidence = null
+        sessionPeerQuarantined = false
+        sessionPeerProvenance = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.IdentityProvenance.UNKNOWN
         if (disconnectReachedSsl != null) updateHandoffPeer { HandsFreeHoldPolicy.recordAfterDisconnect(it, disconnectReachedSsl, holdStartedAt) }
         holdSerial = HandsFreeHoldPolicy.NO_SESSION
         callControl?.end(reason)
@@ -1952,7 +3475,7 @@ class AapService : Service() {
 
         // The user is configuring the app. SettingsActivity raises the projection itself when it
         // goes, and MainActivity.onResume does the same on the way back to the home screen.
-        if (SettingsActivity.isForeground) {
+        if (SettingsActivity.isConfiguring) {
             AppLog.i("AapService: Not raising the projection, the settings screen is open")
             return false
         }
@@ -2205,6 +3728,7 @@ class AapService : Service() {
         // the Wi-Fi lock: a new arm alone does not take ownership of those resources.
         val endedByHand = sessionEndedByHand
         sessionEndedByHand = false
+        if (endedByHand) kswEndedByHand = true
         if (state.hadPhysicalConnection) {
             // Only a USB end nobody asked for opens the glitch window; any other end closes it.
             val glitch = !state.isUserExit && !endedByHand &&
@@ -2222,6 +3746,7 @@ class AapService : Service() {
             }
         }
         val endedByPower = standDownLabel == EXTERNAL_POWER_STAND_DOWN
+        notifyExecutiveOnDisconnected(state, endedByHand, endedByPower)
         val wasQuiescedForWiredSession = wirelessQuiescedForWiredSession
         wirelessQuiescedForWiredSession = false
         var cleanupTicket = wifiLauncherManager.cleanupTicketFor(state)
@@ -2541,6 +4066,56 @@ class AapService : Service() {
         if (cleanupTicket != null && !state.isSettingsRestart) scheduleReconnectIfNeeded(state)
     }
 
+    /**
+     * Releases any pending Executive AA reservation and notifies [ExecutiveLauncherController.onSessionEnded]
+     * AFTER physical disconnect cleanup completes, matched strictly by originating `endedSerial` (R8/R10/N7/N11/D4).
+     */
+    private fun notifyExecutiveOnDisconnected(
+        state: CommManager.ConnectionState.Disconnected,
+        endedByHand: Boolean,
+        endedByPower: Boolean,
+    ) {
+        val terminalSerial = state.endedSerial
+        val exec = App.provide(this).executiveLauncher
+        val capture = state.endedSocketTag as? AcceptedSocketCapture
+        val endedTcpExId = capture?.evidence?.takeIf { !it.fromRfcomm && it.exchangeId > 0L }?.exchangeId
+        (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager?.clearLiveTcpExchange(endedTcpExId)
+        val pendingRes = executiveAaReservation?.takeIf { terminalSerial > 0L && it.first == terminalSerial }
+        if (pendingRes != null) executiveAaReservation = null
+        val endedAaToken = executiveAaSession?.takeIf { terminalSerial > 0L && it.first == terminalSerial }?.second
+            ?: capture?.transportToken?.let(exec::sessionTokenForTransport)
+            ?: terminalSerial.takeIf { it > 0L }?.let { exec.sessionTokenForTransport("aa-serial:$it") }
+        if (executiveAaSession?.first == terminalSerial) executiveAaSession = null
+        val reason = when {
+            state.isUserExit || endedByHand ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.USER_DISCONNECT
+            endedByPower || state.isSettingsRestart ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.POWER_OR_SETTINGS_RESTART
+            state.holdsRecovery || state.isClean ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.REMOTE_END_UNCLASSIFIED
+            state.hadPhysicalConnection && state.reachedSsl && state.endedBy != CommManager.EndCause.USER ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.TRANSIENT_TRANSPORT_LOSS
+            else -> com.andrerinas.openheadunit.executive.DisconnectReason.FATAL_ERROR
+        }
+        if (pendingRes == null && capture?.reservationId == null && endedAaToken == null) return
+        // Use the originating tag even if this connection died before the SSL observer saw it.
+        serviceScope.launch(Dispatchers.Main.immediate) {
+            commManager.awaitDisconnectComplete()
+            if (reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_DISCONNECT ||
+                reason == com.andrerinas.openheadunit.executive.DisconnectReason.USER_CANCEL
+            ) {
+                withContext(Dispatchers.IO) { exec.awaitPendingPersistence() }
+            }
+            exec.releaseReservation(pendingRes?.second ?: capture?.reservationId)
+            if (endedAaToken != null) exec.onSessionEnded(endedAaToken, reason)
+            capture?.let { exec.onTransportRetired(it.transportToken) }
+            if (terminalSerial > 0L) {
+                exec.onTransportRetired("aa:$terminalSerial")
+                exec.onTransportRetired("aa-serial:$terminalSerial")
+            }
+        }
+    }
+
     /** Resume the saved route once, then leave further attempts to the ordinary policies. */
     private suspend fun restartForAudioSettings(
         state: CommManager.ConnectionState.Disconnected,
@@ -2759,7 +4334,7 @@ class AapService : Service() {
             // Stopping the launcher removes p2p0 and immediately kills the AirPlay link, which
             // then triggers giveBack(wireless=true) in an infinite loop. Just stop AA pokes.
             if (by.what.startsWith("wireless ")) {
-                (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager?.cancelPoke()
+                (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager?.pausePokeForArbiter(by.what)
                 return false
             }
             // stop() clears the status pill, so on Main it runs before the claimer reports its stage.
@@ -2774,6 +4349,16 @@ class AapService : Service() {
                 if (isDestroying) return@launch
                 if (wireless) initWifiModeWithOptionalWait()
                 if (usb) usbLauncherManager.checkAlreadyConnected(force = true)
+            }
+        }
+
+        override fun resumeWirelessAfterStandDown(owner: String) {
+            serviceScope.launch {
+                if (isDestroying) return@launch
+                val exec = App.provide(this@AapService).executiveLauncher
+                val allowAutoTrigger = !(exec.isEnabled && exec.policy.snapshot().manualHold)
+                (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager
+                    ?.resumePokeFromArbiter(owner = owner, allowTrigger = allowAutoTrigger)
             }
         }
 
@@ -2891,6 +4476,7 @@ class AapService : Service() {
             IntentFilter().apply {
                 addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED)
                 addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED)
+                addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             },
             ContextCompat.RECEIVER_EXPORTED
         )
@@ -2904,6 +4490,20 @@ class AapService : Service() {
      */
     private val btAutoDisconnectReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED) {
+                val prev = intent.getIntExtra(android.bluetooth.BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, android.bluetooth.BluetoothDevice.BOND_NONE)
+                val curr = intent.getIntExtra(android.bluetooth.BluetoothDevice.EXTRA_BOND_STATE, android.bluetooth.BluetoothDevice.BOND_NONE)
+                if (prev == android.bluetooth.BluetoothDevice.BOND_BONDED && curr == android.bluetooth.BluetoothDevice.BOND_NONE) {
+                    @Suppress("DEPRECATION")
+                    val dev = intent.getParcelableExtra<android.bluetooth.BluetoothDevice>(android.bluetooth.BluetoothDevice.EXTRA_DEVICE)
+                    val addr = runCatching { dev?.address }.getOrNull()
+                    if (!addr.isNullOrBlank()) {
+                        AppLog.i("AapService: Bluetooth bond removed; invalidating stored peer identity for unpaired phone")
+                        invalidatePeerIdentity(addr)
+                    }
+                }
+                return
+            }
             val connected = when (intent.action) {
                 android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED -> true
                 android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED -> false
@@ -3223,13 +4823,115 @@ class AapService : Service() {
     private fun restartCarPlayNamedLinkOnJoin(isConnected: Boolean) {
         val manager = carPlayWirelessManagerIfMade ?: return
         val settings = App.provide(this).settings
-        val wanted = !isDestroying && settings.showsCarPlay() && settings.showsWifi() && CarPlayNativeWiring.enabled(this)
+        val wanted = carPlayWirelessWanted()
         if (!com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessLinkPolicy.restartsOnWifiJoin(
                 settings.carPlayWirelessLink, isConnected, manager.isListening, manager.stoppedByUser, wanted,
             )
         ) return
         AppLog.i("AapService: WiFi joined; starting the named-network CarPlay link")
         serviceScope.launch(Dispatchers.IO) { manager.start() }
+    }
+
+    internal fun carPlayWirelessWanted(): Boolean {
+        val settings = App.provide(this).settings
+        return !isDestroying && settings.showsCarPlay() && settings.showsWifi() && CarPlayNativeWiring.enabled(this)
+    }
+
+    /**
+     * KSW units: the WiFi button while an iPhone is on the Bluetooth module starts CarPlay for it. False when there is
+     * none, and the button is for Android Auto.
+     */
+    private fun startCarPlayForModuleIphone(): Boolean {
+        val manager = carPlayWirelessManagerIfMade ?: return false
+        if (!KswCarPlay.wanted(this) || !carPlayWirelessWanted()) return false
+        val androidAutoLive = commManager.isConnected || commManager.connectionState.value is CommManager.ConnectionState.Connecting
+        if (!KswModule.iphoneConnected || androidAutoLive) return false
+        AppLog.i("AapService: WiFi button: starting CarPlay for the iPhone on the Bluetooth module")
+        serviceScope.launch(Dispatchers.IO) { manager.start() }
+        return true
+    }
+
+    /**
+     * 0.26: which phone the WiFi button is for on a KSW unit ([KswButtonPolicy]). 0.27: carried out by [KswHandover],
+     * which keeps a queued call apart from one that went out; these are only its connections to the service.
+     */
+    private val kswHandover = KswHandover(SystemClock::elapsedRealtime, object : KswHandover.Port {
+        override fun call(iphone: Boolean, done: (Boolean) -> Unit) = kswCallBack?.callOther(iphone, done) == true
+        override fun cancelCall() { kswCallBack?.cancelOther() }
+        override fun knows(iphone: Boolean) = kswCallBack?.lastOf(iphone) != null
+        override fun keepStoppedIphoneOut(ms: Long) { carPlayWirelessManagerIfMade?.keepStoppedIphoneOut(ms) }
+        override fun forOtherPhone(on: Boolean) { kswForOtherPhone = on }
+        override fun startAndroidAuto() = startAndroidAutoOnModule(userAsked = true)
+        override fun startCarPlayOnModule() = startCarPlayForModuleIphone()
+        override fun startClosedCarPlay() = this@AapService.startClosedCarPlay()
+    })
+
+    /** True when the WiFi button's press on the module route is handled; false for the 0.25 path. */
+    private fun kswButtonPress(): Boolean {
+        val manager = carPlayWirelessManagerIfMade
+        // Without the call-back (CarPlay over this unit's own parts is off) the button does what it did in 0.25.
+        if (kswCallBack == null || manager == null) return KswModule.iphoneConnected && startCarPlayForModuleIphone()
+        return kswHandover.press(KswHandover.Seen(
+            carPlayServing = manager.servesModuleIphone,
+            iphoneOnModule = KswModule.iphoneConnected,
+            androidAutoLive = commManager.isConnected || commManager.connectionState.value is CommManager.ConnectionState.Connecting,
+            stoppedByUser = kswStoppedByUser(),
+            lastWasCarPlay = kswLastWasCarPlay,
+        ))
+    }
+
+    /** KSW units: the WiFi button also starts a CarPlay that the user closed or that did not start. */
+    private fun startClosedCarPlay() {
+        val manager = carPlayWirelessManagerIfMade ?: return
+        if (!KswCarPlay.wanted(this) || !carPlayWirelessWanted() || manager.isListening) return
+        AppLog.i("AapService: WiFi button: CarPlay listens again too")
+        serviceScope.launch(Dispatchers.IO) { manager.start() }
+    }
+
+    /**
+     * Starts or wakes Android Auto over the external Bluetooth module, which names no device.
+     *
+     * @param userAsked the user pressed the WiFi button or opened the app
+     */
+    private fun startAndroidAutoOnModule(userAsked: Boolean) {
+        wifiLauncherManager.liftUserCancel(if (userAsked) "the user asked the Bluetooth module to connect" else "a phone may connect again")
+        userExitedAA = false
+        userExitCooldownUntil = 0L
+        val native = wifiLauncherManager.active as? WifiLauncherNative
+        if (NativeAaHandshakeManager.wifiButtonRemeasures(this)) {
+            val age = ZbtDaemonReachability.answerAgeMs()?.let { it / 1000 }
+            AppLog.i("AapService: WiFi button: the vendor daemon refused ${age}s ago; asking it again.")
+            ZbtDaemonReachability.forget()
+            ZjSocketProbe.forgetNegative()
+            SudingProbe.forgetNegative()
+        }
+        val action = ModuleRearmPolicy.action(
+            nativeLauncherStarted = native != null && wifiLauncherManager.activeIsStarted,
+            launcherRefusedModule = native?.refusedModuleAtStart == true,
+            handshakeStarted = native?.handshakeManager?.isStarted() == true,
+            measuringDaemon = native?.handshakeManager?.isMeasuringDaemon() == true,
+        )
+        AppLog.i("AapService: ${if (userAsked) "WiFi button" else "Android Auto is wanted"} on the Bluetooth module route: $action")
+        when (action) {
+            ModuleRearmPolicy.Action.REBUILD_LAUNCHER ->
+                wifiLauncherManager.setActiveFromSettings(force = true, userRequested = userAsked)
+            ModuleRearmPolicy.Action.START_HANDSHAKE -> {
+                native?.handshakeManager?.start()
+                // This press also requests a wake: queue it during discovery, or send
+                // it to a carrier started immediately, without another credential event.
+                native?.handshakeManager?.wakeOverModule()
+                // A press that started the measurement is working, not failing.
+                if (native?.handshakeManager?.isMeasuringDaemon() != true) {
+                    native?.handshakeManager?.notStartedReason()?.let {
+                        ToastUtils.showToast(this, getString(R.string.native_aa_poke_not_running))
+                    }
+                }
+            }
+            ModuleRearmPolicy.Action.WAKE_PHONE ->
+                if (native?.handshakeManager?.wakeOverModule() != true) {
+                    AppLog.i("AapService: no module channel is open yet, so the bring-up in flight wakes the phone.")
+                }
+        }
     }
 
     private fun onWifiJoinDetected(source: String, isConnected: Boolean) {
@@ -3612,7 +5314,7 @@ class AapService : Service() {
         // Showing the setup QR is an explicit wireless action: the close after its dismiss must
         // still re-arm, or the phone that scanned it finds nothing listening.
         if (qrHold == true) wirelessRearmPendingForSettings = true
-        val foreground = inForeground ?: SettingsActivity.isForeground
+        val foreground = inForeground ?: SettingsActivity.isConfiguring
 
         // Connecting counts as live: a phone already on its way in is not torn down for this, and
         // the raise suppression is what keeps it off the screen when it lands.
@@ -3899,12 +5601,29 @@ class AapService : Service() {
     override fun onDestroy() {
         carKeysManager.onLearnStateChanged = null
         selfLauncherManager.onActiveChanged = null
+        isDestroying = true
+        val inFlightCarPlayStart = synchronized(executiveCarPlayStartLock) {
+            executiveCarPlayStart?.also {
+                it.cancelled = true
+                it.callRetirement.retire()
+            }.also { executiveCarPlayStart = null }
+        }
+        synchronized(executiveAaCallLock) {
+            executiveAaCallRetirement?.retire()
+            executiveAaCallRetirement = null
+        }
+        KswModule.clearCarPlayAdmitted(kswCarPlayAdmittedGate)
+        val executiveController = App.provide(this).executiveLauncher
+        executiveController.beginServiceRetirement(executiveTransportBridge)
+        val carPlayRetired = CompletableDeferred<Unit>()
         if (Build.VERSION.SDK_INT >= 26) keyLearnTrack?.stop()
         keyLearnTrack = null
         closeRetainedHct()
         endHandsFreeHold("the app stopped")
         callControl?.shutdown()
         callControl = null
+        kswCallBack?.stop()
+        kswCallBack = null
         AppLog.i("AapService destroying... (wakeLock held=${bootWakeLock?.isHeld == true})")
         FloatingButtonManager.removeOverlay(this)
         stopForegroundForShutdown()
@@ -3919,7 +5638,11 @@ class AapService : Service() {
             if (commManager.boxKeys === carPlayBoxLazy.value) commManager.boxKeys = null
         }
         if (carPlayNativeLazy.isInitialized()) carPlayNativeLazy.value?.stop("service ending")
-        if (carPlayWirelessLazy.isInitialized()) carPlayWirelessLazy.value?.stopAll()
+        val retiringCarPlay = carPlayWirelessManagerIfMade
+        if (retiringCarPlay == null) carPlayRetired.complete(Unit)
+        else retiringCarPlay.shutDown { carPlayRetired.complete(Unit) }
+        // The next service opens the chip anew and checks it is still this app's.
+        KswCarPlay.release()
         ConnectionArbiter.actions = null
         // The hold outlives this instance; the next one arms from its own onCreate.
         WirelessSleepHold.clear()
@@ -3984,13 +5707,19 @@ class AapService : Service() {
         // No owner means queued capture must decline; retained claims already reject after shutdown.
         MicRecorder.foregroundClaim = null
         commManager.destroy()
+        // This cleanup outlives the old service scope. A replacement Executive bridge remains
+        // fenced until all of the old service's physical teardown has finished.
+        CoroutineScope(Dispatchers.IO).launch {
+            inFlightCarPlayStart?.job?.join()
+            commManager.awaitDisconnectComplete()
+            carPlayRetired.await()
+            executiveController.completeServiceRetirement(executiveTransportBridge)
+        }
         nightModeManager?.stop()
         stopService(GpsLocationService.intent(this))
-        try {
-            unregisterReceiver(nightModeUpdateReceiver)
-            unregisterReceiver(sensorRefreshReceiver)
-            unregisterReceiver(raiseProjectionReceiver)
-        } catch (_: Exception) {}
+        try { unregisterReceiver(nightModeUpdateReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(sensorRefreshReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(raiseProjectionReceiver) } catch (_: Exception) {}
         usbLauncherManager.unregister()
         try { unregisterReceiver(mediaButtonReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(wakeDetectReceiver) } catch (_: Exception) {}
@@ -4056,6 +5785,7 @@ class AapService : Service() {
         // latter revokes an audio settings retry that may still be waiting for retirement.
         if (!fromSettings) {
             commManager.cancelPendingSettingsRestart()
+            kswKeptDown = true
         }
         wirelessRearmPendingForSettings = false
         wifiLauncherManager.stop()
@@ -4142,6 +5872,10 @@ class AapService : Service() {
         // Handle stop before re-posting the notification to avoid a flash
         if (intent?.action == ACTION_STOP_SERVICE) {
             AppLog.i("Stop action received. Broadcasting finish request to activities.")
+            // Only deliberate Stop arms the Executive hold. A transport-failure cleanup stop is not driver intent.
+            if (settings.executiveLauncherEnabled && !intent.getBooleanExtra(EXTRA_INTERNAL_PROJECTION_STOP, false)) {
+                App.provide(this).executiveLauncher.onProjectionUserExit(emitTeardown = false)
+            }
             destroyIsUserStop = true
             sendBroadcast(Intent("com.andrerinas.openheadunit.ACTION_FINISH_ACTIVITIES").apply {
                 setPackage(packageName)
@@ -4207,16 +5941,34 @@ class AapService : Service() {
         }
 
         if (intent?.getBooleanExtra(BootCompleteReceiver.EXTRA_BOOT_START, false) == true) {
-            // Mark wake as handled so the dynamic wakeDetectReceiver doesn't double-trigger
-            lastWakeHandledTimestamp = SystemClock.elapsedRealtime()
-            val settings = App.provide(this).settings
-            val sessionLive = commManager.isConnected
-            if (BootScreenPolicy.opensScreen(settings.autoStartOnBoot, settings.autoStartOnBootInBackground, sessionLive)) {
-                launchMainActivityOnBoot(SelfModeCallRaisePolicy.Trigger.BOOT, BOOT_LAUNCH_SOURCE)
-            } else if (sessionLive && settings.autoStartOnBoot && !settings.autoStartOnBootInBackground) {
-                AppLog.i("Boot auto-start: a session is live, leaving the screen as it is")
+            val triggerAction = intent.getStringExtra(BootCompleteReceiver.EXTRA_BOOT_TRIGGER_ACTION)
+            val isOemWake = BootCompleteReceiver.isOemWakeAction(triggerAction)
+            if (isOemWake) {
+                // Distinct physical ACC/QuickBoot wake within the same boot count: route through the
+                // unified wake epoch + 10s debounce instead of suppressing via same-boot deduplication.
+                onHibernateWake(triggerAction ?: "OEM_WAKE")
             } else {
-                AppLog.i("Boot auto-start: waiting in the background, the screen opens when a phone connects")
+                val now = SystemClock.elapsedRealtime()
+                val settings = App.provide(this).settings
+                val sessionLive = commManager.isConnected
+                val bootNum = Settings.currentBootNumber(this)
+                val alreadyRaised = bootRaiseGate.isDuplicateBootRaise(bootNum)
+                if (BootScreenPolicy.opensScreen(settings.autoStartOnBoot, settings.autoStartOnBootInBackground, sessionLive, alreadyRaised)) {
+                    if (launchMainActivityOnBoot(SelfModeCallRaisePolicy.Trigger.BOOT, BOOT_LAUNCH_SOURCE)) {
+                        if (MainActivity.isForeground) {
+                            bootRaiseGate.confirmBootScreenResumed(bootNum)
+                        } else {
+                            bootRaiseGate.recordBootRaiseRequested(bootNum)
+                        }
+                        bootRaiseGate.noteBootDeliveryAt(now)
+                    }
+                } else if (alreadyRaised && settings.autoStartOnBoot && !settings.autoStartOnBootInBackground) {
+                    AppLog.i("Boot auto-start: screen already opened for boot #$bootNum, skipping duplicate raise")
+                } else if (sessionLive && settings.autoStartOnBoot && !settings.autoStartOnBootInBackground) {
+                    AppLog.i("Boot auto-start: a session is live, leaving the screen as it is")
+                } else {
+                    AppLog.i("Boot auto-start: waiting in the background, the screen opens when a phone connects")
+                }
             }
         }
 
@@ -4371,45 +6123,16 @@ class AapService : Service() {
                 } else if (App.provide(this).settings.wifiConnectionMode == WifiLauncherMode.NATIVE &&
                     NativeAaHandshakeManager.wifiButtonRoute(this) == ExternalBtTransportPolicy.WifiButton.MODULE
                 ) {
-                    // The module route names no Android device, so the button arrives without one.
-                    wifiLauncherManager.liftUserCancel("the user asked the Bluetooth module to connect")
-                    userExitedAA = false
-                    userExitCooldownUntil = 0L
-                    val native = wifiLauncherManager.active as? WifiLauncherNative
-                    if (NativeAaHandshakeManager.wifiButtonRemeasures(this)) {
-                        val age = ZbtDaemonReachability.answerAgeMs()?.let { it / 1000 }
-                        AppLog.i("AapService: WiFi button: the vendor daemon refused ${age}s ago; asking it again.")
-                        ZbtDaemonReachability.forget()
-                        ZjSocketProbe.forgetNegative()
-                        SudingProbe.forgetNegative()
+                    if (carPlayWirelessManagerIfMade?.servesModuleIphone == true) {
+                        AppLog.i("AapService: WiFi button: left alone, an iPhone is in CarPlay or starting it over the module")
+                        return START_STICKY
                     }
-                    val action = ModuleRearmPolicy.action(
-                        nativeLauncherStarted = native != null && wifiLauncherManager.activeIsStarted,
-                        launcherRefusedModule = native?.refusedModuleAtStart == true,
-                        handshakeStarted = native?.handshakeManager?.isStarted() == true,
-                        measuringDaemon = native?.handshakeManager?.isMeasuringDaemon() == true,
-                    )
-                    AppLog.i("AapService: WiFi button on the Bluetooth module route: $action")
-                    when (action) {
-                        ModuleRearmPolicy.Action.REBUILD_LAUNCHER ->
-                            wifiLauncherManager.setActiveFromSettings(force = true, userRequested = true)
-                        ModuleRearmPolicy.Action.START_HANDSHAKE -> {
-                            native?.handshakeManager?.start()
-                            // This press also requests a wake: queue it during discovery, or send
-                            // it to a carrier started immediately, without another credential event.
-                            native?.handshakeManager?.wakeOverModule()
-                            // A press that started the measurement is working, not failing.
-                            if (native?.handshakeManager?.isMeasuringDaemon() != true) {
-                                native?.handshakeManager?.notStartedReason()?.let {
-                                    ToastUtils.showToast(this, getString(R.string.native_aa_poke_not_running))
-                                }
-                            }
-                        }
-                        ModuleRearmPolicy.Action.WAKE_PHONE ->
-                            if (native?.handshakeManager?.wakeOverModule() != true) {
-                                AppLog.i("AapService: no module channel is open yet, so the bring-up in flight wakes the phone.")
-                            }
-                    }
+                    if (kswButtonPress()) return START_STICKY
+                    // The button calls the last phone, as opening the app does.
+                    kswCallBack?.let(::kswAskFor)
+                    startAndroidAutoOnModule(userAsked = true)
+                    // After Android Auto, so that CarPlay takes its network and does not make one of its own at the same time.
+                    startClosedCarPlay()
                 } else {
                     AppLog.i("AapService: Native-AA poke without a device ignored: this unit's WiFi button does not use the Bluetooth module route.")
                 }
@@ -4610,15 +6333,23 @@ class AapService : Service() {
                 }
             }
             ACTION_DISCONNECT            -> {
-                parkRetainedHct()
-                AppLog.i("Disconnect action received.")
-                userExitedAA = true
-                (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager?.noteSessionEnded(false)
-                // disconnect() has its own early-return when already Disconnected,
-                // and unlike the previous isConnected guard it also covers the
-                // Connecting state, so the UI cancel paths work before handshake
-                // completes.
-                commManager.disconnect()
+                // R10: arm durable Executive manual hold BEFORE teardown without dispatching a duplicate disconnect!
+                App.provide(this).executiveLauncher.onProjectionUserExit(emitTeardown = false)
+                if (stopStaysReady(intent)) {
+                    AppLog.i("AapService: Stop with the phone already gone from the network; ending the session and staying ready for it.")
+                    sessionEndedByHand = true
+                    commManager.disconnect(sendByeBye = false, isUserExit = false, honorKillOnDisconnect = false)
+                } else {
+                    parkRetainedHct()
+                    AppLog.i("Disconnect action received.")
+                    userExitedAA = true
+                    (wifiLauncherManager.active as? WifiLauncherNative)?.handshakeManager?.noteSessionEnded(false)
+                    // disconnect() has its own early-return when already Disconnected,
+                    // and unlike the previous isConnected guard it also covers the
+                    // Connecting state, so the UI cancel paths work before handshake
+                    // completes.
+                    commManager.disconnect()
+                }
             }
             ACTION_CONNECT_SOCKET        -> {
                 // Caller already invoked commManager.connect(socket); the connectionState
@@ -4760,34 +6491,47 @@ class AapService : Service() {
         launchMainActivityOnBoot(SelfModeCallRaisePolicy.Trigger.USB_REOPEN, BOOT_LAUNCH_SOURCE)
     }
 
-    private fun launchMainActivityOnBoot(trigger: SelfModeCallRaisePolicy.Trigger, launchSource: String) {
-        if (!ProjectionRaiseGate.allows(trigger, opensProjection = false)) return
+    /** CR1-09: called from [MainActivity.onResume] to commit the boot-raise token once the screen actually appears. */
+    internal fun onMainActivityResumed() {
+        val gate: com.andrerinas.openheadunit.app.BootRaiseGate? = bootRaiseGate
+        if (gate != null) {
+            val bootNum = runCatching { Settings.currentBootNumber(this) }.getOrNull()
+            gate.confirmBootScreenResumed(bootNum)
+        }
+    }
+
+    private fun launchMainActivityOnBoot(trigger: SelfModeCallRaisePolicy.Trigger, launchSource: String): Boolean {
+        if (trigger == SelfModeCallRaisePolicy.Trigger.BOOT && MainActivity.isForeground) {
+            AppLog.i("Boot auto-start: MainActivity is already in the foreground, skipping duplicate raise")
+            return true
+        }
+        if (!ProjectionRaiseGate.allows(trigger, opensProjection = false)) return false
         // Android < 10: no background activity start restrictions
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             AppLog.i("Boot auto-start: launching directly (API ${Build.VERSION.SDK_INT} < 29)")
-            launchDirectly(launchSource)
-            return
+            return launchDirectly(launchSource)
         }
 
         // Android 10+: try overlay trampoline (bypasses all known OEM restrictions)
         if (AppPermissions.isOverlayGranted(this)) {
             AppLog.i("Boot auto-start: launching via overlay window trampoline")
-            if (launchViaOverlayTrampoline(launchSource)) return
+            if (launchViaOverlayTrampoline(launchSource)) return true
         }
 
         // Fallback: full-screen intent notification
         AppLog.i("Boot auto-start: falling back to full-screen intent notification")
-        launchViaFullScreenIntent(launchSource)
+        return launchViaFullScreenIntent(launchSource)
     }
 
-    private fun launchDirectly(launchSource: String) {
-        try {
+    private fun launchDirectly(launchSource: String): Boolean {
+        return try {
             val launchIntent = Intent(this, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(MainActivity.EXTRA_LAUNCH_SOURCE, launchSource)
             }
             startActivity(launchIntent)
             AppLog.i("Boot auto-start: direct startActivity succeeded")
+            true
         } catch (e: Exception) {
             AppLog.e("Boot auto-start: direct startActivity failed: ${e.message}")
             launchViaFullScreenIntent(launchSource)
@@ -4831,33 +6575,39 @@ class AapService : Service() {
         }
     }
 
-    private fun launchViaFullScreenIntent(launchSource: String) {
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(MainActivity.EXTRA_LAUNCH_SOURCE, launchSource)
-        }
-        val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
-            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-        val fullScreenPi = PendingIntent.getActivity(this, 200, launchIntent, piFlags)
+    private fun launchViaFullScreenIntent(launchSource: String): Boolean {
+        return try {
+            val launchIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(MainActivity.EXTRA_LAUNCH_SOURCE, launchSource)
+            }
+            val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+            val fullScreenPi = PendingIntent.getActivity(this, 200, launchIntent, piFlags)
 
-        val notification = NotificationCompat.Builder(this, App.bootStartChannel)
-            .setSmallIcon(R.drawable.ic_stat_aa)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.notification_service_running))
-            .setFullScreenIntent(fullScreenPi, true)
-            .setContentIntent(fullScreenPi)
-            .setAutoCancel(true)
-            .build()
+            val notification = NotificationCompat.Builder(this, App.bootStartChannel)
+                .setSmallIcon(R.drawable.ic_stat_aa)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(getString(R.string.notification_service_running))
+                .setFullScreenIntent(fullScreenPi, true)
+                .setContentIntent(fullScreenPi)
+                .setAutoCancel(true)
+                .build()
 
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(BOOT_START_NOTIFICATION_ID, notification)
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(BOOT_START_NOTIFICATION_ID, notification)
 
-        // Dismiss the boot notification after a short delay
-        serviceScope.launch {
-            delay(5000)
-            nm.cancel(BOOT_START_NOTIFICATION_ID)
+            // Dismiss the boot notification after a short delay
+            serviceScope.launch {
+                delay(5000)
+                nm.cancel(BOOT_START_NOTIFICATION_ID)
+            }
+            true
+        } catch (e: Exception) {
+            AppLog.e("Boot auto-start: full-screen intent fallback failed: ${e.message}")
+            false
         }
     }
 
@@ -4956,6 +6706,29 @@ class AapService : Service() {
         private const val CAR_MODE_OWNER_PREFS = "car_mode_owner"
         private const val CAR_MODE_HELD_KEY = "car-mode-held"
 
+        /**
+         * Classifies a terminated committed CarPlay session for Executive launcher road recovery.
+         * User exits always enforce durable manual hold; internal Executive stops and manager
+         * shutdowns never trigger spurious auto-reconnect; unexpected live AirPlay transport loss
+         * triggers bounded same-peer recovery.
+         */
+        internal fun classifyCarPlayDisconnectReason(
+            reason: String,
+            stoppedByUser: Boolean,
+        ): com.andrerinas.openheadunit.executive.DisconnectReason = when {
+            reason == com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeManager.USER_EXIT ||
+                stoppedByUser ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.USER_DISCONNECT
+            reason == com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager.EXECUTIVE_INTERNAL_STOP ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.SUPERSEDED
+            reason == "wireless manager stopped" ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.POWER_OR_SETTINGS_RESTART
+            reason == com.andrerinas.openheadunit.connection.carplaynative.airplay.AirPlayServer.PHONE_TEARDOWN_REASON ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.REMOTE_END_UNCLASSIFIED
+            else ->
+                com.andrerinas.openheadunit.executive.DisconnectReason.TRANSIENT_TRANSPORT_LOSS
+        }
+
         @Volatile
         var instance: AapService? = null
             private set
@@ -5020,11 +6793,14 @@ class AapService : Service() {
         const val ACTION_END_SESSION_STAY_ARMED    = "com.andrerinas.openheadunit.ACTION_END_SESSION_STAY_ARMED"
         const val ACTION_NATIVE_AA_CANCEL_POKE      = "com.andrerinas.openheadunit.ACTION_NATIVE_AA_CANCEL_POKE"
         const val EXTRA_DEFER_CARPLAY               = "defer_carplay"
+        /** On [ACTION_DISCONNECT]: it comes from Stop on the projection screen. */
+        const val EXTRA_PROJECTION_STOP             = "projection_stop"
         const val ACTION_NATIVE_AA_PROMPT_SHOWN     = "com.andrerinas.openheadunit.ACTION_NATIVE_AA_PROMPT_SHOWN"
         const val ACTION_NATIVE_AA_PROMPT_DISMISSED = "com.andrerinas.openheadunit.ACTION_NATIVE_AA_PROMPT_DISMISSED"
         const val ACTION_NEARBY_CONNECT             = "com.andrerinas.openheadunit.ACTION_NEARBY_CONNECT"
         const val ACTION_CHECK_USB                 = "com.andrerinas.openheadunit.ACTION_CHECK_USB"
         const val ACTION_STOP_SERVICE              = "com.andrerinas.openheadunit.aap.action.STOP_SERVICE"
+        const val EXTRA_INTERNAL_PROJECTION_STOP = "com.andrerinas.openheadunit.extra.INTERNAL_PROJECTION_STOP"
         const val ACTION_DISCONNECT                = "com.andrerinas.openheadunit.ACTION_DISCONNECT"
         const val ACTION_REQUEST_NIGHT_MODE_UPDATE = "com.andrerinas.openheadunit.aap.action.REQUEST_NIGHT_MODE_UPDATE"
         const val ACTION_NIGHT_MODE_CHANGED      = "com.andrerinas.openheadunit.ACTION_NIGHT_MODE_CHANGED"
@@ -5107,6 +6883,13 @@ class AapService : Service() {
          */
         @Volatile var screenlessSession = false
             private set
+
+        /** Minimum elapsed time after dialing before a `DT` counts as Page Timeout when a prior phone was connected. */
+        internal const val KSW_REDIAL_MIN_PAGE_TIMEOUT_MS = 2_000L
+        /** Maximum window after an Executive KSW dial to watch for a `DT` Page Timeout. */
+        internal const val KSW_REDIAL_WATCH_TIMEOUT_MS = 10_000L
+        /** Settle delay after `DT` before issuing the single call-safe re-dial. */
+        internal const val KSW_REDIAL_SETTLE_DELAY_MS = 1_500L
 
         /** Ask for the session without raising the projection. See [suppressNextProjectionRaise]. */
         const val EXTRA_NO_UI = "no_ui"

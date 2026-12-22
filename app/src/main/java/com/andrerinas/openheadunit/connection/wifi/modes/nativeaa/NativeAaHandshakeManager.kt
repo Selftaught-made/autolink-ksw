@@ -27,6 +27,7 @@ import com.andrerinas.openheadunit.connection.wifi.direct.WifiBandCapability
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.suding.SudingAaCarrier
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.suding.SudingPolicy
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.suding.SudingProbe
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.zjsocket.ZjSocketCarrier
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.zjsocket.ZjSocketPolicy
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.zjsocket.ZjSocketProbe
@@ -108,6 +109,53 @@ class NativeAaHandshakeManager(
         /** Ceiling on waiting for the AA listeners before poking anyway, and how often to ask. */
         private const val POKE_READY_WAIT_MS = 2_000L
         private const val POKE_READY_POLL_MS = 100L
+
+        /** Brief refusal cooldown when the Executive gate blocks an early ZJ module AA arrival. */
+        internal const val ZJ_EXECUTIVE_REFUSAL_COOLDOWN_MS = 2_500L
+        private const val ZJ_EXECUTIVE_REFUSAL_POLL_MS = 250L
+        private const val ZJ_EXECUTIVE_REFUSAL_LOG_INTERVAL_MS = 30_000L
+        private const val MAX_CANCELLED_ATTEMPT_IDS = 64
+        private const val READER_JOIN_TIMEOUT_MS = 250L
+
+        /** Pure admission check shared by ZjSocketCarrier and unit tests (Executive OFF always passes). */
+        internal fun shouldServeZjHandshake(
+            moduleAndroidMac: String?,
+            executiveAdmissionGate: ((remoteMac: String?) -> Boolean)?,
+        ): Boolean = executiveAdmissionGate?.invoke(moduleAndroidMac?.takeIf { it.isNotBlank() }) != false
+
+        /** Opaque ZJ admission check distinguishing shared-control-line vs direct ZJ socket routes (R3-01). */
+        internal fun shouldServeZjHandshake(
+            moduleAndroidMac: String?,
+            hasSharedControlLine: Boolean,
+            zjExecutiveAdmissionGate: ((observedModuleMac: String?, hasSharedControlLine: Boolean) -> Boolean)?,
+            executiveAdmissionGate: ((remoteMac: String?) -> Boolean)? = null,
+        ): Boolean {
+            val cleanMac = moduleAndroidMac?.takeIf { it.isNotBlank() }
+            if (zjExecutiveAdmissionGate != null) {
+                return zjExecutiveAdmissionGate.invoke(cleanMac, hasSharedControlLine)
+            }
+            return shouldServeZjHandshake(cleanMac, executiveAdmissionGate)
+        }
+
+        /**
+         * Cancellable refusal cooldown so ZjSocketCarrier does not spin hot while a phone sits idle on
+         * AVIN BT, while waking promptly if the user taps a driver tile or stops the manager.
+         */
+        internal suspend fun awaitZjExecutiveRefusalCooldown(
+            cooldownMs: Long = ZJ_EXECUTIVE_REFUSAL_COOLDOWN_MS,
+            pollMs: Long = ZJ_EXECUTIVE_REFUSAL_POLL_MS,
+            isRunning: () -> Boolean,
+            stillRefused: () -> Boolean,
+            delayFn: suspend (Long) -> Unit = { delay(it) },
+        ) {
+            var remaining = cooldownMs.coerceAtLeast(0L)
+            val step = pollMs.coerceAtLeast(1L)
+            while (remaining > 0L && isRunning() && stillRefused()) {
+                val slice = minOf(step, remaining)
+                delayFn(slice)
+                remaining -= slice
+            }
+        }
 
         /** How long to wait for the AAP TCP port to be bound before giving up on a handshake. */
         private const val PORT_WAIT_MS = 3_000L
@@ -386,6 +434,93 @@ class NativeAaHandshakeManager(
     @Volatile
     var handoffPeerListener: ((String) -> Unit)? = null
 
+    /** Associates verified Bluetooth MAC addresses with stable WPP peer IDs across WPP-over-TCP reconnects. */
+    internal val peerIdentityStore by lazy { WppPeerIdentityStore(context) }
+
+    /**
+     * Immutable accepted peer evidence consumed ONCE when a wireless AAP socket lands (E01/E02).
+     * Retained by [AapService] for the session's lifetime so late corroborated GAL confirmation
+     * binds strictly to THIS winning socket's WPP identity rather than a mutable host map.
+     */
+    internal data class AcceptedPeerEvidence(
+        val exchangeId: Long,
+        val networkEpoch: Long,
+        val peerHost: String?,
+        val wppIdentity: WppPeerIdentity,
+        /** Non-null ONLY when [provenance] is authoritative (never for uncorroborated WPP hints). */
+        val verifiedAddress: String?,
+        val provenance: IdentityProvenance,
+        val ambiguous: Boolean = false,
+        /** N1: explicit origin marker (true ONLY when correlated to an RFCOMM candidate, never inferred from peerHost == null). */
+        val fromRfcomm: Boolean = false,
+    )
+
+    private data class WppPeerCandidate(
+        val exchangeId: Long,
+        val networkEpoch: Long,
+        val peerHost: String?,
+        val identity: WppPeerIdentity,
+        val verifiedAddress: String?,
+        val provenance: IdentityProvenance,
+        val ambiguous: Boolean,
+        val recordedAt: Long,
+    )
+
+    private val peerCandidatesLock = Any()
+    private val networkEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+    private val tcpCandidatesByHost = LinkedHashMap<String, WppPeerCandidate>()
+    /** N1: bounded + TTL/epoch-pruned failed/ambiguous host quarantine (`host -> (networkEpoch, recordedAt)`). */
+    private val recentAmbiguousOrFailedHosts = LinkedHashMap<String, Pair<Long, Long>>()
+    private var rfcommPeerCandidate: WppPeerCandidate? = null
+    private var rfcommCandidateLink: HandshakeLink? = null
+    private val nextRfcommCandidateId = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** Optional Executive admission gate checked at RFCOMM arrival before handshake/credentials (E05). */
+    @Volatile
+    var executiveAdmissionGate: ((remoteMac: String?) -> Boolean)? = null
+    /** Optional Executive admission gate for opaque ZJ module arrivals (R3-01). */
+    @Volatile
+    var zjExecutiveAdmissionGate: ((observedModuleMac: String?, hasSharedControlLine: Boolean) -> Boolean)? = null
+    /**
+     * Optional non-blocking provider returning the active Executive AA attempt ID (or null) (R4-02).
+     * Defaults to reading `App.provide(context).executiveLauncher` active AA attempt when enabled,
+     * falling back to [pendingExecutiveAttemptId] recorded by [selectTargetPhoneForExecutive].
+     */
+    @Volatile
+    var executiveAttemptIdProvider: (() -> Long?)? = null
+    /** Test-only barrier invoked immediately before Type 3 credential write (R4-02 / R4-14). */
+    @Volatile
+    internal var beforeSendCredentialsForTest: (suspend () -> Unit)? = null
+    @Volatile
+    private var lastZjExecutiveRefusalLogAt = 0L
+    @Volatile
+    private var lastZjExecutiveRefusalMac: String? = null
+
+    /**
+     * Immutable ownership record for the active handshake (R4-02). Carries the exact [link],
+     * cancellable [job], admitted Executive [attemptId], and observed/selected MAC so opaque ZJ
+     * links (`link.peerAddress == null`) can be cancelled, closed, joined, and fenced cleanly.
+     */
+    private class HandshakeOwner(
+        val ownerId: Long,
+        val link: HandshakeLink,
+        val job: Job,
+        val attemptId: Long?,
+        val observedPeerMac: String?,
+        val targetSelectionMac: String?,
+    ) {
+        fun matchesMac(canonicalMac: String): Boolean =
+            link.peerAddress?.equals(canonicalMac, ignoreCase = true) == true ||
+                observedPeerMac?.equals(canonicalMac, ignoreCase = true) == true ||
+                (link.peerAddress == null && targetSelectionMac?.equals(canonicalMac, ignoreCase = true) == true)
+    }
+
+    private val handshakeOwnerLock = Any()
+    private val nextHandshakeOwnerId = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var activeHandshakeOwner: HandshakeOwner? = null
+    @Volatile private var pendingExecutiveAttemptId: Long? = null
+    private val cancelledExecutiveAttemptIds = LinkedHashSet<Long>()
+
     // Said once per run of deferred passes, so a long stay in settings is one line rather than one
     // every fifteen seconds.
     @Volatile private var pokeDeferralLogged = false
@@ -610,6 +745,143 @@ class NativeAaHandshakeManager(
         manualPoke(mac)
     }
 
+    /**
+     * Targets a specific Bluetooth device for an Executive launcher attempt using the existing
+     * native driver-selection and manual-poke pipeline rather than generic broadcast polling (E05/R4-02).
+     */
+    fun selectTargetPhoneForExecutive(mac: String?, explicit: Boolean, attemptId: Long? = null) {
+        synchronized(handshakeOwnerLock) {
+            pendingExecutiveAttemptId = attemptId
+            if (attemptId != null) cancelledExecutiveAttemptIds.remove(attemptId)
+        }
+        val canonical = mac?.let { com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true) }
+        if (canonical != null) {
+            commitDriverSelection(canonical, explicit = explicit, fromPlan = false)
+            manualPoke(canonical)
+        } else {
+            if (!wakeOverModule()) triggerPoke()
+        }
+    }
+
+    /** Cancels an Executive-initiated AA wake/selection attempt and retires active handshake without tearing down unrelated radios (E06/R7/N6/R4-02). */
+    suspend fun cancelExecutiveAttempt(
+        expectedTargetMac: String? = null,
+        expectedAttemptId: Long? = null,
+    ) {
+        val canonicalExpected = expectedTargetMac?.let {
+            com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true)
+        }
+        val wake: Job?
+        val ownerToCancel: HandshakeOwner?
+        synchronized(handshakeOwnerLock) {
+            if (expectedAttemptId != null) {
+                recordCancelledAttemptLocked(expectedAttemptId)
+            }
+            val currentTarget = pendingSelectionTargetMac
+            val currentPendingAttempt = pendingExecutiveAttemptId
+            val owner = activeHandshakeOwner
+            val targetMatches = when {
+                expectedAttemptId != null && currentPendingAttempt != null ->
+                    currentPendingAttempt == expectedAttemptId
+                expectedAttemptId != null ->
+                    canonicalExpected == null || currentTarget?.equals(canonicalExpected, ignoreCase = true) == true
+                else ->
+                    canonicalExpected == null || currentTarget?.equals(canonicalExpected, ignoreCase = true) == true
+            }
+            val ownerMatches = owner != null && when {
+                expectedAttemptId != null && owner.attemptId != null ->
+                    owner.attemptId == expectedAttemptId
+                expectedAttemptId != null ->
+                    canonicalExpected == null || owner.matchesMac(canonicalExpected) ||
+                        (owner.link.peerAddress == null && owner.observedPeerMac == null)
+                canonicalExpected != null ->
+                    owner.matchesMac(canonicalExpected)
+                else -> true
+            }
+            if (!targetMatches && !ownerMatches) return
+            if (targetMatches) {
+                pendingSelectionTargetMac = null
+                if (expectedAttemptId == null || currentPendingAttempt == expectedAttemptId) {
+                    pendingExecutiveAttemptId = null
+                }
+                manualPokeInFlight = false
+                wake = pokeJob
+                if (pokeJob === wake) pokeJob = null
+            } else {
+                wake = null
+            }
+            ownerToCancel = if (ownerMatches) {
+                activeHandshakeOwner = null
+                activeHandshakeLink = null
+                activeHandshakeJob = null
+                handshakeStartedAt = 0L
+                handoffSettlingSince = 0L
+                owner
+            } else {
+                null
+            }
+        }
+        wake?.cancel()
+        if (ownerToCancel != null) {
+            // Cancel *and* close, in that order: cancelling first prevents the old coroutine from
+            // treating the close as a phone-side drop, and closing immediately unblocks ZJ/socket readers.
+            ownerToCancel.job.cancel()
+            runCatching { ownerToCancel.link.close() }
+        }
+        wake?.join()
+        ownerToCancel?.job?.join()
+        val shouldClearAllCandidates = expectedAttemptId == null || synchronized(handshakeOwnerLock) {
+            pendingExecutiveAttemptId == null && activeHandshakeOwner == null
+        }
+        if (shouldClearAllCandidates) {
+            clearPeerCandidates()
+        } else if (ownerToCancel != null) {
+            synchronized(peerCandidatesLock) {
+                if (rfcommCandidateLink === ownerToCancel.link) {
+                    rfcommPeerCandidate = null
+                    rfcommCandidateLink = null
+                }
+            }
+        }
+    }
+
+    private fun resolveCurrentExecutiveAttemptId(): Long? {
+        executiveAttemptIdProvider?.let { return it.invoke() }
+        val fromController = runCatching {
+            val exec = App.provide(context).executiveLauncher
+            if (!exec.isEnabled) null
+            else exec.policy.currentAttempt()
+                ?.takeIf { it.protocol == com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO }
+                ?.attemptId
+        }.getOrNull()
+        return fromController ?: pendingExecutiveAttemptId
+    }
+
+    private fun recordCancelledAttemptLocked(attemptId: Long) {
+        cancelledExecutiveAttemptIds.remove(attemptId)
+        cancelledExecutiveAttemptIds.add(attemptId)
+        while (cancelledExecutiveAttemptIds.size > MAX_CANCELLED_ATTEMPT_IDS) {
+            val oldest = cancelledExecutiveAttemptIds.iterator().next()
+            cancelledExecutiveAttemptIds.remove(oldest)
+        }
+    }
+
+    internal fun setRunningForTest(running: Boolean) {
+        isRunning = running
+    }
+
+    internal suspend fun handleHandshakeForTest(
+        link: HandshakeLink,
+        executiveAttemptId: Long? = null,
+        observedPeerMac: String? = null,
+    ) {
+        handleHandshake(link, executiveAttemptId, observedPeerMac)
+    }
+
+    /** Explicit repair/forget invalidation for [address] (R4). Preserves all unrelated phones. */
+    fun invalidatePeerIdentity(address: String): Boolean =
+        peerIdentityStore.invalidateAddress(address)
+
     private fun commitDriverSelection(mac: String, explicit: Boolean, fromPlan: Boolean) {
         AppLog.i("NativeAA: Driver selected: $mac (${if (explicit) "explicit" else "automatic"} pick)")
         clearSelectionPrompt()
@@ -771,6 +1043,92 @@ class NativeAaHandshakeManager(
         pokeJob = null
     }
 
+    private val arbiterPauseLock = Any()
+    @Volatile private var arbiterPauseOwner: String? = null
+    private var arbiterResumePending: Boolean = false
+    private val pokeGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
+    /** True while a peer protocol sharing our Wi-Fi Direct group holds an arbitration pause fence. */
+    fun isPausedForArbiter(): Boolean = arbiterPauseOwner != null
+
+    /**
+     * Pauses any active wake poke for transport arbitration (e.g. wireless CarPlay sharing the
+     * Wi-Fi Direct group) WITHOUT marking [isSelectionCanceled], installs a durable owner-scoped
+     * pause fence against credential/ResumePoke wakes, and records whether automated wakes should
+     * resume once [owner] finishes.
+     */
+    fun pausePokeForArbiter(reason: String = "arbitration") {
+        AppLog.i("NativeAA: pausePokeForArbiter($reason) — installing arbitration pause fence without user cancel.")
+        synchronized(arbiterPauseLock) {
+            arbiterPauseOwner = reason
+            if (!isSelectionCanceled && !wakeStoodDown) {
+                arbiterResumePending = true
+            }
+        }
+        clearSelectionPrompt()
+        pokeGeneration.incrementAndGet()
+        val jobToCancel = synchronized(handshakeOwnerLock) {
+            manualPokeInFlight = false
+            val j = pokeJob
+            pokeJob = null
+            j
+        }
+        jobToCancel?.cancel()
+    }
+
+    /**
+     * Releases the arbitration pause fence owned by [owner] (or any owner when null) and resumes
+     * automated AA wakes once if a resume obligation was recorded and user/policy still allows it.
+     */
+    fun resumePokeFromArbiter(owner: String? = null, allowTrigger: Boolean = true) {
+        val shouldResume = synchronized(arbiterPauseLock) {
+            if (arbiterPauseOwner == null) return@synchronized false
+            if (owner != null && arbiterPauseOwner != owner) return@synchronized false
+            arbiterPauseOwner = null
+            val pending = arbiterResumePending
+            arbiterResumePending = false
+            pending
+        }
+        if (shouldResume && allowTrigger && isRunning && !isSelectionCanceled && wakesPhone() &&
+            !commManager.isConnected && !context.userExitedAA
+        ) {
+            AppLog.i("NativeAA: arbitration pause released (${owner ?: "any"}); resuming AA wake.")
+            triggerPoke()
+        }
+    }
+
+    /** Drops any active non-live WPP-over-TCP exchange for [peerHost] so a rejected phone retries cleanly. */
+    internal fun dropPendingTcpExchangeForHost(peerHost: String?, reason: String): Int =
+        wppTcpServer?.dropPendingExchangeForHost(peerHost, reason) ?: 0
+
+    internal fun dropPendingTcpExchangeById(exchangeId: Long, reason: String): Int =
+        wppTcpServer?.dropPendingExchangeById(exchangeId, reason) ?: 0
+
+    /** Drops obsolete non-live WPP-over-TCP exchanges (e.g. on explicit Executive driver selection). */
+    internal fun dropAllPendingTcpExchanges(
+        reason: String,
+        keepVerifiedMac: String? = null,
+        keepPendingEnrollment: Boolean = false,
+    ): Int = wppTcpServer?.dropAllPendingExchanges(reason, keepVerifiedMac, keepPendingEnrollment) ?: 0
+
+    internal fun attachReservationToTcpExchange(exchangeId: Long, reservationId: Long): Boolean =
+        wppTcpServer?.attachReservationToExchange(exchangeId, reservationId) ?: false
+
+    internal fun releaseReservationFromTcpExchange(exchangeId: Long, reservationId: Long) {
+        wppTcpServer?.releaseReservationFromExchange(exchangeId, reservationId)
+    }
+
+    internal fun promoteTcpExchangeToLive(exchangeId: Long): Boolean =
+        wppTcpServer?.promoteExchangeToLive(exchangeId) ?: false
+
+    internal fun clearLiveTcpExchange(exchangeId: Long? = null) {
+        wppTcpServer?.clearLiveExchange(exchangeId)
+    }
+
+    internal fun markTcpExchangePendingEnrollment(exchangeId: Long) {
+        wppTcpServer?.markExchangePendingEnrollment(exchangeId)
+    }
+
     /**
      * Determines whether an incoming Bluetooth RFCOMM connection from a phone should be accepted.
      */
@@ -792,6 +1150,13 @@ class NativeAaHandshakeManager(
             AppLog.i("NativeAA: the cancelled prompt has expired — accepting $remoteAddress.")
             isSelectionCanceled = false
             selectionCanceledAt = 0L
+        }
+        val execGate = executiveAdmissionGate
+        if (execGate != null && !execGate(remoteAddress.takeIf { it.isNotBlank() })) {
+            return refuseAtGate(
+                remoteAddress,
+                "NativeAA: Executive launcher admission gate refused RFCOMM connection from $remoteAddress"
+            )
         }
         if (isSelectionPromptActive) {
             if (selectionPromptExpired(now)) {
@@ -1004,8 +1369,13 @@ class NativeAaHandshakeManager(
         NativeHandoffPolicy.isHandshaking(handshakeStartedAt, SystemClock.elapsedRealtime())
 
     /** The phone whose handshake or join is under way, or null when none is. */
-    fun handoffPeerAddress(): String? =
-        if (isHandshakeInFlight() || isHandoffSettling()) activeHandshakeLink?.peerAddress?.takeIf { it.isNotEmpty() } else null
+    fun handoffPeerAddress(): String? {
+        if (!isHandshakeInFlight() && !isHandoffSettling()) return null
+        val owner = activeHandshakeOwner
+        return owner?.link?.peerAddress?.takeIf { it.isNotEmpty() }
+            ?: owner?.observedPeerMac
+            ?: activeHandshakeLink?.peerAddress?.takeIf { it.isNotEmpty() }
+    }
 
     /**
      * True between delivering the WiFi credentials (Type 3) and the phone's TCP session actually
@@ -1428,11 +1798,12 @@ class NativeAaHandshakeManager(
                         if (refuseWhileBackedOff(link)) continue
                         // After the gate, not at the log line above: a refused connection is not
                         // the phone answering.
+                        val admittedAttemptId = resolveCurrentExecutiveAttemptId()
                         wakeStoodDown = false
                         ConnectionStageTracker.report(ConnectionStage.PHONE_ANSWERED)
                         // [FIX] Launch handshake in a separate coroutine so the server can accept the next connection!
                         scope.launch(Dispatchers.IO + CoroutineName("NativeAa-Handshake-${socket.remoteDevice.address}")) {
-                            handleHandshake(link)
+                            handleHandshake(link, executiveAttemptId = admittedAttemptId)
                         }
                     }
                 }
@@ -1458,7 +1829,7 @@ class NativeAaHandshakeManager(
                 context,
                 btStateReceiver,
                 IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
-                ContextCompat.RECEIVER_NOT_EXPORTED
+                ContextCompat.RECEIVER_EXPORTED
             )
             btStateReceiverRegistered = true
         } catch (e: Exception) {
@@ -1595,7 +1966,7 @@ class NativeAaHandshakeManager(
     }
 
     /** Whether an automatic poke may run, or the phone is only listened for. */
-    fun wakesPhone(): Boolean = !wakeStoodDown &&
+    fun wakesPhone(): Boolean = !wakeStoodDown && !isPausedForArbiter() &&
         (commManager.connectionState.value as? CommManager.ConnectionState.Disconnected)
             ?.holdsSettingsWake(SystemClock.elapsedRealtime()) != true
 
@@ -1608,12 +1979,24 @@ class NativeAaHandshakeManager(
     /** Credentials and carrier selection can complete in either order. Report readiness from both. */
     fun reportHctNetworkReady() {
         scope.launch(Dispatchers.Main.immediate) {
-            if (!usesHctCarrier() || !isRunning || aaListenersClosedForSession || context.userExitedAA ||
+            if (!waitsForModulePhone() || !isRunning || aaListenersClosedForSession || context.userExitedAA ||
                 !wakesPhone() || credentials?.let { NativeCredentialsPolicy.isUsablePassphrase(it.psk) } != true ||
                 commManager.isConnected || commManager.connectionState.value is CommManager.ConnectionState.Connecting) return@launch
             // A pre-selection credential callback can have reported an Android-radio wake.
             // This carrier waits for the OEM event; its command submission is not AA readiness.
             ConnectionStageTracker.reportWirelessWaiting()
+        }
+    }
+
+    /** The module opens the phone's channel by itself, so once the network is up there is only waiting. */
+    private fun waitsForModulePhone(): Boolean = usesHctCarrier() || moduleCarrier is ZjSocketCarrier
+
+    /** A ZJ handshake ended without a session: the home screen goes back to waiting, where its button works. */
+    private fun releaseZjStageIfIdle() {
+        scope.launch(Dispatchers.Main) {
+            if (isRunning && moduleCarrier is ZjSocketCarrier && !context.isStopping && !context.wirelessPausedForSettings &&
+                !commManager.isConnected && commManager.connectionState.value !is CommManager.ConnectionState.Connecting &&
+                !isHandshakeInFlight() && !isHandoffSettling()) ConnectionStageTracker.reportWirelessHandoffEnded()
         }
     }
 
@@ -1646,11 +2029,16 @@ class NativeAaHandshakeManager(
         selectionCanceledAt = 0L
         // A handshake cannot outlive the session it set up, and its stamps are what hold the wake
         // poke off and defer the join watchdog. Nothing else clears them once the socket is gone.
-        activeHandshakeJob?.cancel()
-        activeHandshakeJob = null
-        activeHandshakeLink = null
-        handshakeStartedAt = 0L
-        handoffSettlingSince = 0L
+        val jobToCancel = synchronized(handshakeOwnerLock) {
+            val j = activeHandshakeOwner?.job ?: activeHandshakeJob
+            activeHandshakeOwner = null
+            activeHandshakeJob = null
+            activeHandshakeLink = null
+            handshakeStartedAt = 0L
+            handoffSettlingSince = 0L
+            j
+        }
+        jobToCancel?.cancel()
         resetHandshakeBackoff()
 
         val route = transportRoute(context)
@@ -2759,6 +3147,18 @@ class NativeAaHandshakeManager(
     }
 
     fun triggerPoke() {
+        val pausedForArbiter = synchronized(arbiterPauseLock) {
+            if (arbiterPauseOwner != null) {
+                if (!isSelectionCanceled && !wakeStoodDown) {
+                    arbiterResumePending = true
+                }
+                true
+            } else false
+        }
+        if (pausedForArbiter) {
+            AppLog.i("NativeAA: arbitration pause active — deferring wake poke until peer claim ends.")
+            return
+        }
         if (isHandoffSettling()) {
             // Info, not debug: this line is the evidence the suppression is working, and reporter
             // logs default to INFO.
@@ -3216,6 +3616,7 @@ class NativeAaHandshakeManager(
             resetHandshakeBackoff()
             resetJoinRefusals()
 
+            val myPokeGen = pokeGeneration.incrementAndGet()
             pokeJob?.cancel()
             // The manual job takes the slot the retry loop uses, so forget what the loop last poked
             // for. Left set, a redelivery of unchanged credentials during this poke reads as "the
@@ -3363,9 +3764,12 @@ class NativeAaHandshakeManager(
                     handsOverToWakePlan = (refusalHandsOver && selectionTargetSetAt == pickStamp && isActive) ||
                         (NativeDriverSelectionPolicy.handsOverToWakePlan(outcome, explicitPick, fromPlan) && planCanStart())
                 } finally {
-                    manualPokeInFlight = false
+                    val stillOwnsSlot = pokeGeneration.get() == myPokeGen
+                    if (stillOwnsSlot) {
+                        manualPokeInFlight = false
+                    }
                     // Edge triggered: without this the loop waits for the next credential delivery.
-                    if (handsOverToWakePlan) {
+                    if (stillOwnsSlot && handsOverToWakePlan && !isPausedForArbiter()) {
                         if (refusalHandsOver) {
                             AppLog.i("NativeAA: ${deviceLabel(device.address)} refuses the hands-free link, so the " +
                                 "wake plan wakes the other phones between the asks to it.")
@@ -3411,11 +3815,33 @@ class NativeAaHandshakeManager(
      */
     private fun seedBluetoothAddressFromModule(address: String) {
         val canonical = BluetoothHelper.normalizeMacAddress(address) ?: return
-        val seeded = BluetoothAddressSeedPolicy.seed(settings.bluetoothAddress, canonical)
-        if (seeded.isEmpty() || seeded == settings.bluetoothAddress) return
-        settings.bluetoothAddress = seeded
-        AppLog.i("NativeAA: the external module named this unit's Bluetooth address ($seeded), so the " +
-            "Bluetooth service can be announced; phone calls need it")
+        val knownPhones = BluetoothHelper.collectKnownPhoneAddresses(context)
+        val current = settings.bluetoothAddress
+        val resolved = BluetoothAddressSeedPolicy.resolveForUnit(
+            stored = current,
+            detected = canonical,
+            knownPhoneAddresses = knownPhones,
+            keepCallsOnPhone = settings.keepCallsOnPhone,
+            enableAudioSink = settings.enableAudioSink,
+        )
+        if (resolved == current) return
+        settings.bluetoothAddress = resolved
+        if (resolved.isEmpty() && current.isNotEmpty()) {
+            AppLog.w("NativeAA: cleared stored Bluetooth address under Option 1 / known-phone MAC policy")
+        } else if (resolved.isNotEmpty()) {
+            AppLog.i("NativeAA: the external module named this unit's Bluetooth address (**:**:**:**:${resolved.takeLast(5)}), so the " +
+                "Bluetooth service can be announced; phone calls need it")
+        }
+    }
+
+    internal fun resolveZjModuleSeedAddress(
+        isKsw: Boolean,
+        kswModuleAddress: String?,
+        zjPropertyAddress: String?,
+    ): String? = if (isKsw) {
+        kswModuleAddress?.trim()?.ifEmpty { null }
+    } else {
+        zjPropertyAddress?.trim()?.ifEmpty { null }
     }
 
     private fun startOverExternalModule() {
@@ -3435,6 +3861,7 @@ class NativeAaHandshakeManager(
                 handleHandshake(link)
             },
             isRunning = { isRunning },
+            isFinishedForSession = { aaListenersClosedForSession },
             isSessionConnected = { commManager.isConnected },
             isSettling = { isHandoffSettling() },
             isHandshakeInFlight = { isHandshakeInFlight() },
@@ -3698,12 +4125,18 @@ class NativeAaHandshakeManager(
         notStartedReason = null
         aaListenersClosedForSession = false
         localRadioName = "ZJ socket (${ZjSocketProbe.path()})"
-        // The module's own address, which the phone is bonded to. Without it no Bluetooth service
-        // is announced and calls stay on the phone.
-        val moduleAddress = SystemProperties.get(ExternalBtPolicy.ZJ_MODULE_ADDRESS_PROPERTY, "").trim()
+        // CR1-03: On KSW units persist.zj.BTmac holds the last iPhone's MAC, never this head unit's.
+        // Read persist.sys.zj.bt (via KswCarPlay.moduleAddress()) on KSW, never persist.zj.BTmac.
+        val isKswUnit = com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay.available(context) ||
+            Build.DISPLAY.contains("ksw", ignoreCase = true)
+        val moduleAddress = resolveZjModuleSeedAddress(
+            isKsw = isKswUnit,
+            kswModuleAddress = if (isKswUnit) com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay.moduleAddress() else null,
+            zjPropertyAddress = if (!isKswUnit) SystemProperties.get(ExternalBtPolicy.ZJ_MODULE_ADDRESS_PROPERTY, "") else null,
+        ).orEmpty()
         if (moduleAddress.isNotEmpty()) {
             seedBluetoothAddressFromModule(moduleAddress)
-        } else {
+        } else if (!isKswUnit) {
             AppLog.i(
                 "NativeAA: [ZJ] ${ExternalBtPolicy.ZJ_MODULE_ADDRESS_PROPERTY} is not set, so the module's " +
                     "Bluetooth address is unknown here. Unless the Bluetooth address setting holds it, " +
@@ -3717,8 +4150,51 @@ class NativeAaHandshakeManager(
         val carrier = ZjSocketCarrier(
             socketPath = ZjSocketProbe.path(),
             serve = { link ->
-                ConnectionStageTracker.report(ConnectionStage.PHONE_ANSWERED)
-                handleHandshake(link)
+                val execGate = executiveAdmissionGate
+                val zjGate = zjExecutiveAdmissionGate
+                val leaseLink = link as? com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjLeaseHandshakeLink
+                val hasSharedControlLine = leaseLink != null
+                val moduleAndroidMac = leaseLink?.observedModuleMac
+                val admittedAttemptId = resolveCurrentExecutiveAttemptId()
+                if (!shouldServeZjHandshake(moduleAndroidMac, hasSharedControlLine, zjGate, execGate)) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastZjExecutiveRefusalLogAt >= ZJ_EXECUTIVE_REFUSAL_LOG_INTERVAL_MS ||
+                        lastZjExecutiveRefusalMac != moduleAndroidMac
+                    ) {
+                        lastZjExecutiveRefusalLogAt = now
+                        lastZjExecutiveRefusalMac = moduleAndroidMac
+                        AppLog.i(
+                            "NativeAA: [ZJ] Executive admission gate refused early AA arrival " +
+                                "(hasMac=${moduleAndroidMac != null}); closing lease without WPP handoff."
+                        )
+                    }
+                    if (leaseLink != null && leaseLink.offerGeneration > 0L) {
+                        KswModule.shared()?.discardLeaseGeneration(leaseLink.offerGeneration)
+                    }
+                    runCatching { link.close() }
+                    awaitZjExecutiveRefusalCooldown(
+                        cooldownMs = ZJ_EXECUTIVE_REFUSAL_COOLDOWN_MS,
+                        isRunning = { isRunning },
+                        stillRefused = {
+                            val currentMac = if (hasSharedControlLine) KswModule.activeAndroidAddress else null
+                            !shouldServeZjHandshake(currentMac, KswModule.shared() != null, zjExecutiveAdmissionGate, executiveAdmissionGate)
+                        },
+                    )
+                    return@ZjSocketCarrier
+                }
+                lastZjExecutiveRefusalLogAt = 0L
+                lastZjExecutiveRefusalMac = null
+                // Over the module shared with CarPlay this may be a guess with no phone there at all.
+                if (!hasSharedControlLine) ConnectionStageTracker.report(ConnectionStage.PHONE_ANSWERED)
+                try {
+                    handleHandshake(
+                        link = link,
+                        executiveAttemptId = admittedAttemptId,
+                        observedPeerMac = moduleAndroidMac,
+                    )
+                } finally {
+                    releaseZjStageIfIdle()
+                }
             },
             isRunning = { isRunning },
             isSessionConnected = { commManager.isConnected },
@@ -3726,11 +4202,15 @@ class NativeAaHandshakeManager(
             isSettling = { isHandoffSettling() },
             mayServeHandshake = { NativeHandoffPolicy.shouldServeHandshake(consecutiveHandshakeFailures) },
             onPhoneEvidence = { resetHandshakeBackoff() },
-            servedRefusals = { consecutiveJoinRefusals }
+            servedRefusals = { consecutiveJoinRefusals },
+            mayAdmitForRoute = { observedModuleMac, hasSharedControlLine ->
+                shouldServeZjHandshake(observedModuleMac, hasSharedControlLine, zjExecutiveAdmissionGate, executiveAdmissionGate)
+            },
         )
         moduleCarrier = carrier
         // A wake queued during the measurement needs no send and no pill claim on this route.
         wakeAwaitingModule = false
+        reportHctNetworkReady()
         scope.launch(Dispatchers.IO + CoroutineName("NativeAa-ZjSocketCarrier")) {
             try {
                 carrier.run()
@@ -3869,19 +4349,79 @@ class NativeAaHandshakeManager(
         }
     }
 
+    private fun isOwner(owner: HandshakeOwner): Boolean = synchronized(handshakeOwnerLock) {
+        activeHandshakeOwner === owner &&
+            (owner.attemptId == null || !cancelledExecutiveAttemptIds.contains(owner.attemptId))
+    }
+
     /**
-     * Runs [block] only while [socket] is still the handshake this manager is serving.
+     * Runs [block] only while [owner] is still the handshake this manager is serving.
      *
      * Every write a handshake makes to shared manager state goes through this. Losing ownership
      * does not stop a superseded handshake — where close() cannot interrupt a pending read it runs
      * on for minutes — and its late writes would clear the live session's settling stamp, cancel
      * its poke, close listeners it still needs, or wipe a backoff it had legitimately earned.
      */
-    private inline fun ifOwner(link: HandshakeLink, block: () -> Unit) {
-        if (activeHandshakeLink === link) block()
+    private inline fun ifOwner(owner: HandshakeOwner, block: () -> Unit) {
+        if (isOwner(owner)) block()
     }
 
-    private suspend fun handleHandshake(link: HandshakeLink) = withContext(Dispatchers.IO) {
+    private suspend fun handleHandshake(
+        link: HandshakeLink,
+        executiveAttemptId: Long? = null,
+        observedPeerMac: String? = null,
+    ) = withContext(Dispatchers.IO) {
+        lateinit var owner: HandshakeOwner
+        // Launch an explicitly cancellable child coroutine so cancelling activeHandshakeJob never
+        // cancels a carrier coroutine (e.g. ZjSocketCarrier) and cancelExecutiveAttempt can join it.
+        val handshakeJob = launch(start = CoroutineStart.LAZY) {
+            runHandshake(owner)
+        }
+        val previousToRetire: HandshakeOwner?
+        val admitted = synchronized(handshakeOwnerLock) {
+            if (executiveAttemptId != null && cancelledExecutiveAttemptIds.contains(executiveAttemptId)) {
+                previousToRetire = null
+                false
+            } else {
+                previousToRetire = activeHandshakeOwner?.takeIf { it.link !== link }
+                owner = HandshakeOwner(
+                    ownerId = nextHandshakeOwnerId.incrementAndGet(),
+                    link = link,
+                    job = handshakeJob,
+                    attemptId = executiveAttemptId,
+                    observedPeerMac = observedPeerMac?.let {
+                        com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true)
+                    },
+                    targetSelectionMac = pendingSelectionTargetMac,
+                )
+                activeHandshakeOwner = owner
+                activeHandshakeLink = link
+                activeHandshakeJob = handshakeJob
+                handshakeStartedAt = SystemClock.elapsedRealtime()
+                if (previousToRetire != null) {
+                    handoffSettlingSince = 0L
+                }
+                true
+            }
+        }
+        if (!admitted) {
+            handshakeJob.cancel()
+            runCatching { link.close() }
+            return@withContext
+        }
+        if (previousToRetire != null) {
+            AppLog.i("NativeAA: A new handshake arrived while one was still settling — closing the previous session.")
+            // Cancel *and* close, in that order: see activeHandshakeJob. Cancelling first means
+            // the old coroutine cannot mistake the close for a phone-side drop and act on it.
+            previousToRetire.job.cancel()
+            try { previousToRetire.link.close() } catch (_: Exception) {}
+        }
+        handshakeJob.start()
+        handshakeJob.join()
+    }
+
+    private suspend fun runHandshake(owner: HandshakeOwner) = coroutineScope {
+        val link = owner.link
         // The phone reached us. Recorded here rather than at either accept site so both the
         // primary and the secondary-radio loops are covered by one statement.
         everAcceptedAaConnection = true
@@ -3893,41 +4433,6 @@ class NativeAaHandshakeManager(
         // RFCOMM accept says nothing about the network. onSessionEstablished() clears it.
         // The phone answered, so any stand-down clock is stale: the next one times its own wait.
         handsFreeStandDownSince.clear()
-
-        // The wake poke is deliberately left running here. It used to be cancelled on entry, on
-        // the reasoning that a real AA_UUID connection means the poke has done its job and is now
-        // just competing for radio time — but cancelling it closes the HFP/HSP socket, and a
-        // phone-side Gearhead log shows the phone reacting within milliseconds:
-        //   GH.BtConnectionTracker: profile connection removed
-        //   GH.CurrentCarTracker:   current car bluetooth connection is lost / is gone
-        //   ...WIRELESS_SETUP_CAR_BLUETOOTH_DISAPPEAR
-        // and then, when its own first-message timer expires 12 s later, refusing to retry:
-        //   GH.WIRELESS.SETUP: WiFi Projection Protocol cannot start as HU is not present.
-        // Real head units hold the profile link across the exchange, so hold it too, until the
-        // credentials are actually delivered (see the Type 3 branch) or this handshake ends.
-
-        // The listener stays open across the settling window, so the phone can reconnect over
-        // Bluetooth while an earlier handoff is still settling. That reconnect means the earlier
-        // one failed: retire it rather than serving both from the same manager state.
-        val previousLink = activeHandshakeLink
-        val previousJob = activeHandshakeJob
-        // Ownership is claimed *before* the previous session is torn down, not after: cancelling
-        // it makes its finally block run on another thread at a moment we do not control, and the
-        // only thing keeping that block off this handshake's state is the ifOwner fence. Take
-        // ownership first and the fence is already closed when the old one unwinds.
-        activeHandshakeLink = link
-        activeHandshakeJob = coroutineContext[Job]
-        // Stamped after claiming ownership above, so a superseded handshake's cleanup — which
-        // only fires when it still owns activeHandshakeLink — can't wipe this one's stamp.
-        handshakeStartedAt = SystemClock.elapsedRealtime()
-        if (previousLink != null && previousLink !== link) {
-            AppLog.i("NativeAA: A new handshake arrived while one was still settling — closing the previous session.")
-            handoffSettlingSince = 0L
-            // Cancel *and* close, in that order: see activeHandshakeJob. Cancelling first means
-            // the old coroutine cannot mistake the close for a phone-side drop and act on it.
-            previousJob?.cancel()
-            try { previousLink.close() } catch (_: Exception) {}
-        }
         // Whether this handshake put anything on the wire at all, and whether the phone answered
         // any of it. Together with abortedLocally they decide, once in the fenced finally below,
         // whether this attempt counts against consecutiveHandshakeFailures.
@@ -3982,7 +4487,7 @@ class NativeAaHandshakeManager(
                 AppLog.i("NativeAA: USB/other session already active. Aborting BT handshake so phone does not start a parallel wireless attempt.")
                 abortedLocally = true
                 closePhoneLink(link)
-                return@withContext
+                return@coroutineScope
             }
             arbiterClaim = ConnectionArbiter.claim(
                 ConnectionPriorityPolicy.Tier.WIRELESS_HANDSHAKE,
@@ -3992,7 +4497,7 @@ class NativeAaHandshakeManager(
             if (arbiterClaim == null) {
                 abortedLocally = true
                 closePhoneLink(link)
-                return@withContext
+                return@coroutineScope
             }
 
             // Learned at SSL, not here: a handshake that dies earlier proves nothing. A phone behind
@@ -4056,6 +4561,7 @@ class NativeAaHandshakeManager(
             suspend fun runAction(action: WppAction, source: ProtobufMessage?) {
                 when (action) {
                     WppAction.SendVersionRequest -> {
+                        if (!isOwner(owner)) { abortedLocally = true; return }
                         if (link.versionRequestAlreadySent) {
                             // The HCT carrier verified 1.7 before exposing its replay stream.
                             // A second 4.2 request would change the phone's pending handshake.
@@ -4068,12 +4574,14 @@ class NativeAaHandshakeManager(
                         spokeToPhone = true
                     }
                     WppAction.SendStartRequest -> {
+                        if (!isOwner(owner)) { abortedLocally = true; return }
                         AppLog.i("NativeAA: [TX] Sending WifiStartRequest (Type 1)")
                         sendWifiStartRequest(output, credIp, 5288)
                         lastOpenerSentAt = SystemClock.elapsedRealtime()
                         spokeToPhone = true
                     }
                     WppAction.SendInfoResponse -> {
+                        if (!isOwner(owner)) { abortedLocally = true; return }
                         AppLog.i("NativeAA: Phone ready for WiFi association. Delivering credentials...")
                         AppLog.i("NativeAA: [TX] Sending WifiInfoResponse (Type 3) with full credentials...")
                         // The one site that really is sending credentials to the phone.
@@ -4130,6 +4638,8 @@ class NativeAaHandshakeManager(
                             launcher.triggerWifiDirectRefresh()
                             return
                         }
+                        beforeSendCredentialsForTest?.invoke()
+                        if (!isOwner(owner)) { abortedLocally = true; return }
                         // Before the credentials, so the screen is lit by the time the phone's DHCP
                         // goes out: dark, this unit's WiFi can drop it, and the join then fails.
                         joinScreenWake.begin(link, consecutiveJoinRefusals)
@@ -4145,11 +4655,13 @@ class NativeAaHandshakeManager(
                         AppLog.i("NativeAA: Handshake completed successfully on Bluetooth side.")
                         val remoteMac = link.peerAddress.orEmpty()
                         if (remoteMac.isNotEmpty()) {
-                            if (moduleCarrier != null) settings.lastExternalModulePhoneMac = remoteMac
-                            else settings.lastConnectedNativeMac = remoteMac
-                            ifOwner(link) { handoffPeerListener?.invoke(remoteMac) }
+                            ifOwner(owner) {
+                                if (moduleCarrier != null) settings.lastExternalModulePhoneMac = remoteMac
+                                else settings.lastConnectedNativeMac = remoteMac
+                                handoffPeerListener?.invoke(remoteMac)
+                            }
                         }
-                        ifOwner(link) {
+                        ifOwner(owner) {
                             // The exchange is done; the phone's work is not — it still has to
                             // associate, run WPS and get a DHCP lease. See isHandoffSettling().
                             handshakeStartedAt = 0L
@@ -4161,6 +4673,7 @@ class NativeAaHandshakeManager(
                         }
                     }
                     WppAction.SendPingResponse -> {
+                        if (!isOwner(owner)) { abortedLocally = true; return }
                         // Echo the request's own bytes: whatever the phone put in a keepalive,
                         // handing it straight back cannot fail on a schema guess.
                         if (session.stage == WppStage.HOLDING) pingsWhileHolding++
@@ -4173,12 +4686,12 @@ class NativeAaHandshakeManager(
                         // Re-stamp rather than only extending our own deadline: isHandoffSettling()
                         // is what keeps the poke off the radio during the join, and it measures
                         // from this stamp. The session caps the total.
-                        ifOwner(link) { handoffSettlingSince = SystemClock.elapsedRealtime() }
+                        ifOwner(owner) { handoffSettlingSince = SystemClock.elapsedRealtime() }
                     }
                     WppAction.AwaitSession -> {
                         AppLog.i("NativeAA: the phone is on our network; waiting up to ${(joinedBoundMs ?: 0L) / 1000}s for its session.")
                         // Re-stamped so the poke stays off the radio for the whole bound, as ExtendSettle does.
-                        ifOwner(link) { handoffSettlingSince = SystemClock.elapsedRealtime() }
+                        ifOwner(owner) { handoffSettlingSince = SystemClock.elapsedRealtime() }
                     }
                     WppAction.CompleteSuccess -> {
                         AppLog.i("NativeAA: WiFi session landed. Holding the Bluetooth channel for the session and answering the phone's pings, as a head unit does.")
@@ -4197,7 +4710,7 @@ class NativeAaHandshakeManager(
                         // held channel as a handshake in flight, and the claim goes back now.
                         ConnectionArbiter.release(arbiterClaim, sessionFormed = commManager.isConnected)
                         arbiterClaim = null
-                        ifOwner(link) {
+                        ifOwner(owner) {
                             retireStaleEndpointRecord()
                             // A phone holding the endpoint never comes over Bluetooth, so one that did holds none.
                             retireAdvertisedEndpoint("a phone completed the Bluetooth handshake on it")
@@ -4223,7 +4736,7 @@ class NativeAaHandshakeManager(
                     is WppAction.Fail -> {
                         AppLog.w("NativeAA: Handshake failed — ${action.reason}.")
                         joinScreenWake.end(link, "the handshake failed")
-                        if (action.joinRefused) ifOwner(link) { countJoinRefusal() }
+                        if (action.joinRefused) ifOwner(owner) { countJoinRefusal() }
                         // Measured against a current Gearhead: it joins with a WifiNetworkSpecifier,
                         // which matches SSID *and* BSSID under a full ff:ff:ff:ff:ff:ff mask, and
                         // refuses credentials carrying no BSSID outright. So on this route a join
@@ -4237,7 +4750,7 @@ class NativeAaHandshakeManager(
                             )
                         }
                     }
-                    WppAction.ResumePoke -> ifOwner(link) {
+                    WppAction.ResumePoke -> ifOwner(owner) {
                         // Clear the settling stamp first: triggerPoke() refuses to start while a
                         // handoff is settling, which is the whole point of that guard.
                         handoffSettlingSince = 0L
@@ -4285,6 +4798,7 @@ class NativeAaHandshakeManager(
                         delay(session.pollStepMs())
                     }
                     if (msg != null) {
+                        if (!isOwner(owner)) return
                         AppLog.i("NativeAA: [RX] Received Type ${msg.type} (Payload size: ${msg.payload.size})")
                         logReceivedDetail(msg)
                         if (link.versionRequestAlreadySent && msg.type == WppMessageType.VERSION_RESPONSE) {
@@ -4294,7 +4808,7 @@ class NativeAaHandshakeManager(
                         }
                         // The phone answered, so the channel carries data in at least one
                         // direction. Whatever the type turns out to be, this was not a silent unit.
-                        ifOwner(link) {
+                        ifOwner(owner) {
                             resetHandshakeBackoff()
                             // The banner's claim is literally that nothing came back, so anything
                             // coming back retires it. Kept as loose as the claim on purpose: a
@@ -4305,7 +4819,33 @@ class NativeAaHandshakeManager(
                             }
                         }
                         val status = parseStatus(msg)
+                        val stageBefore = session.stage
                         feed(WppEvent.MessageReceived(msg.type, status), msg)
+                        // RC10-02 / R4-02: publish RFCOMM Type 5 peer identity ONLY after WppHandshakeSession
+                        // admits it and strictly under active owner/attempt fence so a cancelled link cannot write.
+                        if (msg.type == WppMessageType.VERSION_RESPONSE &&
+                            stageBefore == WppStage.AWAIT_VERSION &&
+                            session.stage != WppStage.FAILED &&
+                            session.stage != stageBefore
+                        ) {
+                            val parsedIdentity = WppPeerIdentity.fromVersionResponse(msg.payload)
+                            if (parsedIdentity != null) {
+                                ifOwner(owner) { noteRfcommPeerIdentity(parsedIdentity, owner) }
+                            }
+                        }
+                        // Type 7 acknowledges the projection endpoint and carries the phone's source
+                        // address. Only an admitted successful response on the owning Bluetooth link
+                        // can associate its RFCOMM identity with an incoming projection socket.
+                        if (msg.type == WppMessageType.START_RESPONSE &&
+                            (status == null || status == 0) &&
+                            stageBefore in setOf(WppStage.AWAIT_INFO_REQUEST, WppStage.SETTLING, WppStage.JOINED) &&
+                            session.stage != WppStage.FAILED
+                        ) {
+                            val response = runCatching { Wireless.WifiStartResponse.parseFrom(msg.payload) }.getOrNull()
+                            if (response != null && response.hasIpAddress()) {
+                                ifOwner(owner) { noteRfcommProjectionEndpoint(owner, response.ipAddress) }
+                            }
+                        }
                         if (session.isTerminal()) return
                     }
                 }
@@ -4348,7 +4888,7 @@ class NativeAaHandshakeManager(
                     val withdrawnBefore = joinsFor(link.peerAddress)
                     if (transport == NativeStrategy.HOTSPOT && NativeHandoffPolicy.fastWakesLeft(withdrawnBefore)) {
                         phoneOnOurNetwork = true
-                        ifOwner(link) { joinsWithoutSession[link.peerAddress.orEmpty().uppercase()] = withdrawnBefore + 1 }
+                        ifOwner(owner) { joinsWithoutSession[link.peerAddress.orEmpty().uppercase()] = withdrawnBefore + 1 }
                     }
                     feed(WppEvent.NetworkWithdrawn)
                     return
@@ -4362,7 +4902,7 @@ class NativeAaHandshakeManager(
                 if (session.stage == WppStage.JOINED) {
                     // Wake the phone again at once: its own retry needs the hands-free link Type 3 closed.
                     val joinsBefore = joinsFor(link.peerAddress)
-                    ifOwner(link) { joinsWithoutSession[link.peerAddress.orEmpty().uppercase()] = joinsBefore + 1 }
+                    ifOwner(owner) { joinsWithoutSession[link.peerAddress.orEmpty().uppercase()] = joinsBefore + 1 }
                     AppLog.w(NativeHandoffPolicy.joinedTimeoutLine(joinsBefore, joinsFor(link.peerAddress), joinedClosedAfterMs))
                     if (NativeHandoffPolicy.fastWakesLeft(joinsBefore)) phoneOnOurNetwork = true
                     feed(WppEvent.SettleTimeout)
@@ -4403,6 +4943,7 @@ class NativeAaHandshakeManager(
             // A message the daemon dropped before the phone's channel existed is invisible to
             // both sides, so on that route the opening message is repeated until anything answers.
             fun resendOpener(now: Long, send: () -> Unit, what: String) {
+                if (!isOwner(owner)) return
                 if (!ZbtRetransmitPolicy.shouldResend(
                         enabled = link.retransmitsWhileSilent,
                         phoneHasAnswered = session.messagesReceived > 0,
@@ -4423,7 +4964,7 @@ class NativeAaHandshakeManager(
             val credentialsDeadline = SystemClock.elapsedRealtime() + CREDENTIALS_WAIT_MS
             var lastRefreshAt = SystemClock.elapsedRealtime()
             var lastProgressLogAt = SystemClock.elapsedRealtime()
-            while (credentials == null && isRunning && isActive && session.stage != WppStage.HOLDING &&
+            while (credentials == null && isRunning && isActive && isOwner(owner) && session.stage != WppStage.HOLDING &&
                 !session.isTerminal() && SystemClock.elapsedRealtime() < credentialsDeadline) {
                 val now = SystemClock.elapsedRealtime()
                 val waitedS = (CREDENTIALS_WAIT_MS - (credentialsDeadline - now)) / 1000
@@ -4443,10 +4984,15 @@ class NativeAaHandshakeManager(
                 tick(500)
             }
 
+            if (!isOwner(owner)) {
+                abortedLocally = true
+                return@coroutineScope
+            }
+
             // The session landed before the credentials were needed: nothing is left to send.
             if (session.stage == WppStage.HOLDING) {
-                while (isRunning && isActive && !session.isTerminal()) tick(250)
-                return@withContext
+                while (isRunning && isActive && isOwner(owner) && !session.isTerminal()) tick(250)
+                return@coroutineScope
             }
 
             // Read once. The check and the use used to be separate reads of four separate fields,
@@ -4466,7 +5012,7 @@ class NativeAaHandshakeManager(
                 }
                 abortedLocally = true
                 feed(WppEvent.CredentialsUnavailable)
-                return@withContext
+                return@coroutineScope
             }
 
             // Before Type 1 names this network's projection address. A Type 4 that advertised another
@@ -4477,7 +5023,7 @@ class NativeAaHandshakeManager(
             if (!CredentialFreshnessPolicy.keepsEndpoint(advertisedNetwork, snapshot)) {
                 AppLog.w("NativeAA: the WPP endpoint went out for ${advertisedNetwork?.ssid}, and the network now is ${snapshot.ssid} (identity stable=${GroupIdentityStabilityPolicy.label(snapshot.identity)}); ending this exchange rather than send Type 1 and Type 3 for a network the endpoint does not describe.")
                 abortedLocally = true
-                return@withContext
+                return@coroutineScope
             }
 
             credIp = snapshot.ip
@@ -4507,7 +5053,7 @@ class NativeAaHandshakeManager(
                     ConnectionIssues.raise(context, it)
                 }
                 abortedLocally = true
-                return@withContext
+                return@coroutineScope
             }
 
             // [FIX] Ensure BSSID is uppercase and not zeroed if possible
@@ -4531,7 +5077,7 @@ class NativeAaHandshakeManager(
                         // would say the credentials never arrived, when in fact they arrived
                         // unusable, and the line above is the one the reporter needs to act on.
                         abortedLocally = true
-                        return@withContext
+                        return@coroutineScope
                     }
                     UnusableBssidAction.SEND_WITH_EMPTY_BSSID -> {
                         // Sending is worth a try rather than expected to work — no implementation
@@ -4581,9 +5127,14 @@ class NativeAaHandshakeManager(
                     AppLog.e("NativeAA: Handshake aborted — nothing is listening on port 5288 after ${PORT_WAIT_MS / 1000}s, and starting it here did not work either, so the phone would join the network and find no head unit. Restart the app if this persists.")
                     abortedLocally = true
                     feed(WppEvent.CredentialsUnavailable)
-                    return@withContext
+                    return@coroutineScope
                 }
                 AppLog.i("NativeAA: port 5288 was not bound, and is now. Carrying on with the handshake.")
+            }
+
+            if (!isOwner(owner)) {
+                abortedLocally = true
+                return@coroutineScope
             }
 
             AppLog.i("NativeAA: Starting Handshake Exchange:")
@@ -4600,7 +5151,7 @@ class NativeAaHandshakeManager(
             // not a grace period, since the phone needs however long it needs. Association has
             // been measured at 21 s on hardware where the 3 s close killed it dead. Wait for the
             // session, and where the phone reports its own progress, let it.
-            while (isRunning && isActive && !session.isTerminal() && !credentialsWentStale) {
+            while (isRunning && isActive && isOwner(owner) && !session.isTerminal() && !credentialsWentStale) {
                 if (session.stage == WppStage.AWAIT_INFO_REQUEST) {
                     resendOpener(
                         SystemClock.elapsedRealtime(),
@@ -4611,16 +5162,27 @@ class NativeAaHandshakeManager(
                 tick(250)
             }
 
+        } catch (e: CancellationException) {
+            AppLog.i("NativeAA: Handshake cancelled (${e.message ?: "stopped"})")
+            throw e
         } catch (e: Exception) {
             AppLog.e("NativeAA: Handshake error: ${e.message}", e)
         } finally {
-            // Only clear the stamps if this handshake still owns them — a superseding handshake
-            // has already taken over and set its own.
-            if (activeHandshakeLink === link) {
-                activeHandshakeLink = null
-                activeHandshakeJob = null
-                handshakeStartedAt = 0L
-                handoffSettlingSince = 0L
+            // Only clear the stamps if this handshake still owns them — a superseding or cancelled
+            // handshake has already lost ownership.
+            val wasOwner = synchronized(handshakeOwnerLock) {
+                if (activeHandshakeOwner === owner) {
+                    activeHandshakeOwner = null
+                    activeHandshakeLink = null
+                    activeHandshakeJob = null
+                    handshakeStartedAt = 0L
+                    handoffSettlingSince = 0L
+                    true
+                } else {
+                    false
+                }
+            }
+            if (wasOwner) {
                 // Held through Connecting: SSL comes after the link closes on the held-channel path.
                 val sessionUp = commManager.isConnected ||
                     commManager.connectionState.value is CommManager.ConnectionState.Connecting
@@ -4628,35 +5190,21 @@ class NativeAaHandshakeManager(
                     WakeBackoffs.noteUnanswered(link.peerAddress!!, SystemClock.elapsedRealtime())
                 }
                 if (!sessionUp) phoneAwaitingSession = null
-                // [BUG_FIX] Every silent ending counts, not just the timeout that used to
-                // increment inline: a socket error, a swallowed write and a cancellation are one
-                // failure from the outside, and each strands an unreclaimable IO thread.
-                // Excludes our own pre-exchange aborts (no credentials, masked BSSID, USB already
-                // up) — those repeat for as long as location services are off, and backing off
-                // would bury the log line saying how to fix it.
                 if (spokeToPhone && !abortedLocally && session.messagesReceived == 0 && !link.versionNegotiated) {
                     consecutiveHandshakeFailures++
-                    // The same fact, written down where the user can be told about it. Our bytes
-                    // went out and the phone answered none of them, which is what a head unit
-                    // whose Bluetooth accepts writes and airs nothing looks like from in here.
-                    // Deliberately the same predicate as the backoff rather than a second one:
-                    // it already excludes the aborts that are ours rather than the radio's.
-                    //
-                    // Except when nothing told us a phone was there: a blind attempt on the module
-                    // route meets this predicate in an empty car, and the radio did nothing wrong.
-                    // The backoff still counts it, because that is what bounds those attempts.
                     if (link.peerReportedPresent) {
                         AppLog.w("NativeAA: the phone connected over Bluetooth and answered nothing we sent. If this repeats, this unit's Bluetooth cannot carry Android Auto and USB or the Wireless Helper mode are the way round it.")
                         ConnectionIssues.raise(context, ConnectionIssue.BLUETOOTH_SENT_NO_DATA)
                     }
                 }
             }
-            // Best effort only, exactly as before: on a stack where close() does not interrupt a
-            // pending read this cannot end the reader — a blocking JNI read has no suspension
-            // point to cancel at — so its thread is stranded from here on.
+            // Close the link FIRST so ZJ/socket readers unblock immediately before bounded reader join (R4-02).
+            closePhoneLink(link, ours = BtAutoDisconnectPolicy.closeIsOurs(peerClosed = phoneClosedChannel))
             readerJob?.cancel()
             inbound.close()
-            closePhoneLink(link, ours = BtAutoDisconnectPolicy.closeIsOurs(peerClosed = phoneClosedChannel))
+            withContext(NonCancellable) {
+                withTimeoutOrNull(READER_JOIN_TIMEOUT_MS) { readerJob?.join() }
+            }
             ConnectionArbiter.release(arbiterClaim, sessionFormed = commManager.isConnected)
             // Whatever ended this exchange, its join is over. A no-op if a successor holds it.
             joinScreenWake.end(link, "the Bluetooth handshake link closed")
@@ -4732,13 +5280,11 @@ class NativeAaHandshakeManager(
                 WppMessageType.VERSION_RESPONSE -> {
                     val v = Wireless.WifiVersionResponse.parseFrom(msg.payload)
                     val device = if (v.hasDeviceInfo()) {
-                        // The phone's name and Bluetooth address, printed only when present.
-                        val extra = listOfNotNull(
-                            v.deviceInfo.deviceName.takeIf { v.deviceInfo.hasDeviceName() && it.isNotEmpty() },
-                            v.deviceInfo.bluetoothAddress.takeIf { v.deviceInfo.hasBluetoothAddress() && it.isNotEmpty() },
-                        ).joinToString(" ") { "unknown=$it" }
-                        " device=${v.deviceInfo.deviceId} lifetime=${v.deviceInfo.connectivityLifetimeId}" +
-                            if (extra.isNotEmpty()) " $extra" else ""
+                        val hasName = v.deviceInfo.hasDeviceName() && v.deviceInfo.deviceName.isNotEmpty()
+                        val hasBt = v.deviceInfo.hasBluetoothAddress() && v.deviceInfo.bluetoothAddress.isNotEmpty()
+                        " hasDeviceId=${v.deviceInfo.hasDeviceId() && v.deviceInfo.deviceId.isNotEmpty()}" +
+                            " hasLifetime=${v.deviceInfo.hasConnectivityLifetimeId() && v.deviceInfo.connectivityLifetimeId.isNotEmpty()}" +
+                            " hasName=$hasName hasBtAddr=$hasBt"
                     } else ""
                     // The phone's own answer to which band it wants (2.4-only / 5-only / dual). The
                     // one place it says so, and the only check on a channel we cannot read back.
@@ -4891,6 +5437,8 @@ class NativeAaHandshakeManager(
      */
     private fun startWppTcpServer() {
         if (wppTcpServer != null) return
+        networkEpoch.incrementAndGet()
+        clearPeerCandidates()
         val server = WppTcpServer(context, scope, object : WppTcpServer.Callbacks {
             override fun credentials(): NativeNetworkCredentials? = this@NativeAaHandshakeManager.credentials
 
@@ -4916,9 +5464,352 @@ class NativeAaHandshakeManager(
 
             override fun noteEndpointAdvertised(credentials: NativeNetworkCredentials) =
                 recordAdvertisedEndpoint(launcher.strategy, credentials)
+
+            override fun onPeerVersionResponse(peerHost: String?, exchangeId: Long, identity: WppPeerIdentity) {
+                noteTcpPeerIdentity(peerHost, exchangeId, identity)
+            }
+
+            override fun onPeerExchangeEnded(peerHost: String?, exchangeId: Long, succeeded: Boolean) {
+                if (!succeeded) retireTcpPeerCandidate(peerHost, exchangeId)
+            }
         })
         wppTcpServer = server
         server.start()
+    }
+
+    /**
+     * Records a corroborated RFCOMM Type 5 peer identity under [ifOwner].
+     *
+     * E02: ordinary RFCOMM Type 5 uses non-overwriting `recordVerified(..., allowRebind = false)` so
+     * a conflicting Type 5 can never silently move an existing phone's persistent aliases to another MAC.
+     */
+    private fun noteRfcommPeerIdentity(identity: WppPeerIdentity, owner: HandshakeOwner) {
+        val link = owner.link
+        val now = SystemClock.elapsedRealtime()
+        val epoch = networkEpoch.get()
+        val rfcommMac = com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(link.peerAddress, allowBare = true)
+        synchronized(peerCandidatesLock) {
+            if (!isOwner(owner)) return
+            rfcommPeerCandidate = null
+            rfcommCandidateLink = link
+        }
+        if (rfcommMac != null) {
+            val assertedDirect = identity.bluetoothAddress?.let {
+                com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true)
+            }
+            val directMismatch = assertedDirect != null && assertedDirect != rfcommMac
+            val hasAlias = identity.deviceId != null || identity.deviceSerial != null
+            val stored = if (directMismatch) false else peerIdentityStore.recordVerified(identity, rfcommMac, allowRebind = false)
+            // R1: propagate stored conflict or contradictory Type 5 MAC instead of publishing CORROBORATED_RFCOMM!
+            if (directMismatch || (hasAlias && !stored)) {
+                AppLog.w("NativeAA: RFCOMM Type 5 identity conflicted with link/store; quarantining conflict without publishing handoff peer")
+                synchronized(peerCandidatesLock) {
+                    if (!isOwner(owner)) return
+                    rfcommCandidateLink = link
+                    rfcommPeerCandidate = WppPeerCandidate(
+                        exchangeId = nextRfcommCandidateId.incrementAndGet(),
+                        networkEpoch = epoch,
+                        peerHost = null,
+                        identity = identity,
+                        verifiedAddress = null,
+                        provenance = IdentityProvenance.CONFLICT,
+                        ambiguous = true,
+                        recordedAt = now,
+                    )
+                }
+                return
+            }
+            val published = synchronized(peerCandidatesLock) {
+                if (!isOwner(owner)) false else {
+                    rfcommCandidateLink = link
+                    rfcommPeerCandidate = WppPeerCandidate(
+                        exchangeId = nextRfcommCandidateId.incrementAndGet(),
+                        networkEpoch = epoch,
+                        peerHost = null,
+                        identity = identity,
+                        verifiedAddress = rfcommMac,
+                        provenance = IdentityProvenance.CORROBORATED_RFCOMM,
+                        ambiguous = false,
+                        recordedAt = now,
+                    )
+                    true
+                }
+            }
+            if (published && isOwner(owner)) handoffPeerListener?.invoke(rfcommMac)
+            return
+        }
+        val resolved = peerIdentityStore.resolve(identity)
+        val authoritative = resolved.authoritativeAddress
+        val published = synchronized(peerCandidatesLock) {
+            if (!isOwner(owner)) false else {
+                rfcommCandidateLink = link
+                rfcommPeerCandidate = WppPeerCandidate(
+                    exchangeId = nextRfcommCandidateId.incrementAndGet(),
+                    networkEpoch = epoch,
+                    peerHost = null,
+                    identity = identity,
+                    verifiedAddress = authoritative,
+                    provenance = resolved.provenance,
+                    ambiguous = resolved.provenance == IdentityProvenance.CONFLICT,
+                    recordedAt = now,
+                )
+                true
+            }
+        }
+        if (!published) return
+        when {
+            authoritative != null -> {
+                AppLog.i("NativeAA: WPP RFCOMM peer Bluetooth identity verified (${resolved.source})")
+                if (isOwner(owner)) handoffPeerListener?.invoke(authoritative)
+            }
+            resolved.provenance == IdentityProvenance.UNCORROBORATED_HINT -> {
+                AppLog.i("NativeAA: WPP RFCOMM peer carried uncorroborated direct hint; awaiting corroboration")
+            }
+            resolved.provenance == IdentityProvenance.CONFLICT -> {
+                AppLog.w("NativeAA: WPP RFCOMM peer identity rejected (${resolved.source}); leaving Bluetooth peer unknown")
+            }
+        }
+    }
+
+    private fun projectionPeerHost(raw: String?): String? {
+        val value = raw?.substringBefore('%')?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        // Type 7 is an IP literal, never resolve a hostname supplied by a phone.
+        val numeric = if (value.contains(':')) value.all { it in "0123456789abcdefABCDEF:." }
+            else value.split('.').let { parts -> parts.size == 4 && parts.all { it.isNotEmpty() && it.all(Char::isDigit) && (it.toIntOrNull() ?: -1) in 0..255 } }
+        if (!numeric) return null
+        val address = runCatching { java.net.InetAddress.getByName(value) }.getOrNull() ?: return null
+        if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isMulticastAddress) return null
+        return address.hostAddress?.substringBefore('%')
+    }
+
+    private fun noteRfcommProjectionEndpoint(owner: HandshakeOwner, reportedAddress: String) {
+        val link = owner.link
+        val host = projectionPeerHost(reportedAddress) ?: return
+        val now = SystemClock.elapsedRealtime()
+        synchronized(peerCandidatesLock) {
+            if (!isOwner(owner)) return
+            val epoch = networkEpoch.get()
+            val existing = rfcommPeerCandidate?.takeIf { rfcommCandidateLink === link && it.networkEpoch == epoch }
+            val candidate = existing ?: run {
+                val mac = com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(link.peerAddress, allowBare = true)
+                    ?: return
+                WppPeerCandidate(
+                    exchangeId = nextRfcommCandidateId.incrementAndGet(),
+                    networkEpoch = epoch,
+                    peerHost = null,
+                    identity = WppPeerIdentity(null, null, null),
+                    verifiedAddress = mac,
+                    provenance = IdentityProvenance.CORROBORATED_RFCOMM,
+                    ambiguous = false,
+                    recordedAt = now,
+                )
+            }
+            if (candidate.peerHost != null && candidate.peerHost != host) {
+                // Multiple addresses asserted by one exchange are ambiguous until a fresh exchange.
+                rfcommPeerCandidate = candidate.copy(verifiedAddress = null, provenance = IdentityProvenance.CONFLICT, ambiguous = true)
+                return
+            }
+            rfcommCandidateLink = link
+            rfcommPeerCandidate = candidate.copy(peerHost = host, recordedAt = now)
+        }
+    }
+
+    /**
+     * Stores a per-host TCP WPP Type 5 candidate scoped to [networkEpoch] and [exchangeId] (E01/E02).
+     *
+     * - Uncorroborated DIRECT_WPP hints keep `verifiedAddress = null` and `provenance = UNCORROBORATED_HINT`.
+     * - If two distinct identities overlap on the same [peerHost] before consumption, marks that
+     *   host ambiguous instead of silently overwriting the prior candidate.
+     */
+    private fun noteTcpPeerIdentity(peerHost: String?, exchangeId: Long, identity: WppPeerIdentity) {
+        val host = projectionPeerHost(peerHost) ?: return
+        val now = SystemClock.elapsedRealtime()
+        val epoch = networkEpoch.get()
+        val resolved = peerIdentityStore.resolve(identity)
+        synchronized(peerCandidatesLock) {
+            pruneStaleTcpCandidatesLocked(now)
+            val existing = tcpCandidatesByHost[host]
+            val overlappingConflict = existing != null &&
+                existing.networkEpoch == epoch &&
+                existing.exchangeId != exchangeId &&
+                (existing.ambiguous || existing.identity != identity)
+            val candidate = if (overlappingConflict) {
+                AppLog.w("NativeAA: overlapping distinct WPP-over-TCP candidates on same host; quarantining as ambiguous")
+                WppPeerCandidate(
+                    exchangeId = exchangeId,
+                    networkEpoch = epoch,
+                    peerHost = host,
+                    identity = identity,
+                    verifiedAddress = null,
+                    provenance = IdentityProvenance.CONFLICT,
+                    ambiguous = true,
+                    recordedAt = now,
+                )
+            } else {
+                WppPeerCandidate(
+                    exchangeId = exchangeId,
+                    networkEpoch = epoch,
+                    peerHost = host,
+                    identity = identity,
+                    verifiedAddress = resolved.authoritativeAddress,
+                    provenance = resolved.provenance,
+                    ambiguous = resolved.provenance == IdentityProvenance.CONFLICT,
+                    recordedAt = now,
+                )
+            }
+            tcpCandidatesByHost.remove(host)
+            tcpCandidatesByHost[host] = candidate
+            while (tcpCandidatesByHost.size > WppPeerIdentityStore.MAX_ENTRIES) {
+                val oldest = tcpCandidatesByHost.entries.iterator().next().key
+                tcpCandidatesByHost.remove(oldest)
+            }
+        }
+        when (resolved.provenance) {
+            IdentityProvenance.CONFLICT ->
+                AppLog.w("NativeAA: WPP-over-TCP peer identity rejected (${resolved.source}); leaving Bluetooth peer unknown")
+            IdentityProvenance.VERIFIED_PRIOR_BINDING -> {
+                wppTcpServer?.noteExchangeVerifiedMac(exchangeId, resolved.authoritativeAddress)
+                AppLog.i("NativeAA: WPP-over-TCP peer candidate matched verified prior binding (${resolved.source})")
+            }
+            IdentityProvenance.UNCORROBORATED_HINT ->
+                AppLog.i("NativeAA: WPP-over-TCP peer carried uncorroborated direct hint; not promoting to authoritative peer")
+            else -> Unit
+        }
+    }
+
+    private fun retireTcpPeerCandidate(peerHost: String?, exchangeId: Long) {
+        val host = projectionPeerHost(peerHost) ?: return
+        synchronized(peerCandidatesLock) {
+            val current = tcpCandidatesByHost[host]
+            if (current?.exchangeId == exchangeId) {
+                tcpCandidatesByHost.remove(host)
+                // R1 / N1: remember failed/ambiguous host in this epoch (bounded + TTL-pruned) so an
+                // unmatched socket from it cannot fall back and inherit an unrelated RFCOMM candidate!
+                recentAmbiguousOrFailedHosts.remove(host)
+                recentAmbiguousOrFailedHosts[host] = current.networkEpoch to SystemClock.elapsedRealtime()
+                while (recentAmbiguousOrFailedHosts.size > WppPeerIdentityStore.MAX_ENTRIES) {
+                    val oldest = recentAmbiguousOrFailedHosts.entries.iterator().next().key
+                    recentAmbiguousOrFailedHosts.remove(oldest)
+                }
+            }
+        }
+    }
+
+    private fun clearPeerCandidates() {
+        synchronized(peerCandidatesLock) {
+            tcpCandidatesByHost.clear()
+            recentAmbiguousOrFailedHosts.clear()
+            rfcommPeerCandidate = null
+            rfcommCandidateLink = null
+        }
+    }
+
+    private fun pruneStaleTcpCandidatesLocked(now: Long) {
+        val currentEpoch = networkEpoch.get()
+        val it = tcpCandidatesByHost.entries.iterator()
+        while (it.hasNext()) {
+            val cand = it.next().value
+            val age = now - cand.recordedAt
+            if (cand.networkEpoch != currentEpoch || age !in 0L..NativeHandoffPolicy.MAX_SETTLE_MS) it.remove()
+        }
+        val qIt = recentAmbiguousOrFailedHosts.entries.iterator()
+        while (qIt.hasNext()) {
+            val (qEpoch, qAt) = qIt.next().value
+            if (qEpoch != currentEpoch || (now - qAt) !in 0L..NativeHandoffPolicy.MAX_SETTLE_MS) qIt.remove()
+        }
+        val rfcomm = rfcommPeerCandidate
+        if (rfcomm != null && (rfcomm.networkEpoch != currentEpoch || (now - rfcomm.recordedAt) !in 0L..NativeHandoffPolicy.MAX_SETTLE_MS)) {
+            rfcommPeerCandidate = null
+        }
+    }
+
+    /**
+     * Atomically consumes the exact winning WPP candidate for the accepted projection socket (E02/N1).
+     *
+     * - A matching TCP candidate is consumed ONCE so no subsequent socket can inherit it.
+     * - A host with a recent failed/ambiguous TCP exchange stays quarantined for its TTL window.
+     * - An unmatched socket does NOT inherit an RFCOMM candidate when any competing TCP candidate
+     *   or failed/ambiguous host is active on the network.
+     * - Returns immutable [AcceptedPeerEvidence] retained by the winning session for late GAL binding.
+     */
+    internal fun consumeSessionPeerForSocket(
+        remoteHost: String?,
+        now: Long = SystemClock.elapsedRealtime(),
+    ): AcceptedPeerEvidence? {
+        val host = projectionPeerHost(remoteHost)
+        synchronized(peerCandidatesLock) {
+            pruneStaleTcpCandidatesLocked(now)
+            if (host != null) {
+                val tcp = tcpCandidatesByHost.remove(host)
+                if (tcp != null) {
+                    if (!tcp.ambiguous) recentAmbiguousOrFailedHosts.remove(host)
+                    return AcceptedPeerEvidence(
+                        exchangeId = tcp.exchangeId,
+                        networkEpoch = tcp.networkEpoch,
+                        peerHost = host,
+                        wppIdentity = tcp.identity,
+                        verifiedAddress = tcp.verifiedAddress,
+                        provenance = tcp.provenance,
+                        ambiguous = tcp.ambiguous,
+                        fromRfcomm = false,
+                    )
+                }
+                // R1 / N1: if this host had a failed/ambiguous TCP exchange in this epoch, never fall back to RFCOMM!
+                if (recentAmbiguousOrFailedHosts.containsKey(host)) {
+                    return AcceptedPeerEvidence(
+                        exchangeId = 0L,
+                        networkEpoch = networkEpoch.get(),
+                        peerHost = host,
+                        wppIdentity = WppPeerIdentity(null, null, null),
+                        verifiedAddress = null,
+                        provenance = IdentityProvenance.CONFLICT,
+                        ambiguous = true,
+                        fromRfcomm = false,
+                    )
+                }
+            }
+            // An RFCOMM link is correlated only through its own successful Type 7 source address.
+            // A missing address or a competing TCP exchange cannot donate Bluetooth identity.
+            val rfcomm = rfcommPeerCandidate
+            if (host != null && rfcomm?.peerHost == host && tcpCandidatesByHost.isEmpty() &&
+                recentAmbiguousOrFailedHosts.isEmpty()
+            ) {
+                rfcommPeerCandidate = null
+                rfcommCandidateLink = null
+                return AcceptedPeerEvidence(
+                    exchangeId = rfcomm.exchangeId,
+                    networkEpoch = rfcomm.networkEpoch,
+                    peerHost = host,
+                    wppIdentity = rfcomm.identity,
+                    verifiedAddress = rfcomm.verifiedAddress,
+                    provenance = rfcomm.provenance,
+                    ambiguous = rfcomm.ambiguous,
+                    fromRfcomm = true,
+                )
+            }
+            return null
+        }
+    }
+
+    /**
+     * Binds a positively corroborated Bluetooth MAC strictly to the winning session's immutable
+     * [evidence] (never re-reading a mutable host map that another peer may have replaced, E02).
+     */
+    internal fun bindVerifiedPeerAddress(
+        address: String,
+        evidence: AcceptedPeerEvidence?,
+        allowRebind: Boolean = false,
+    ): Boolean {
+        val canonical = com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(address, allowBare = true) ?: return false
+        val target = evidence ?: return false
+        if (target.ambiguous || target.provenance == IdentityProvenance.CONFLICT) return false
+        val stored = peerIdentityStore.recordVerified(target.wppIdentity, canonical, allowRebind = allowRebind)
+        if (stored) {
+            AppLog.i("NativeAA: associated corroborated Bluetooth address with accepted session WPP identity")
+        } else if (target.wppIdentity.deviceId != null || target.wppIdentity.deviceSerial != null) {
+            AppLog.w("NativeAA: skipped WPP peer binding due to existing conflicting verified record")
+        }
+        return stored
     }
 
     /** Our identity, from the same settings ServiceDiscoveryResponse announces. */
@@ -5055,6 +5946,7 @@ class NativeAaHandshakeManager(
         Esp32RelaySession.onGiveUp = null
         wppTcpServer?.stop()
         wppTcpServer = null
+        clearPeerCandidates()
         try { aaServerSocket?.close() } catch (e: Exception) {}
         try { hfpServerSocket?.close() } catch (e: Exception) {}
         synchronized(extraAaServerSockets) {
@@ -5088,9 +5980,17 @@ class NativeAaHandshakeManager(
         deadLinkBlockedLoggedFor = null
         // Cancel before dropping the reference, for the same reason a supersede does: the socket
         // this manager just closed does not necessarily end the coroutine reading from it.
-        activeHandshakeJob?.cancel()
-        activeHandshakeJob = null
-        activeHandshakeLink = null
+        val stoppedOwner = synchronized(handshakeOwnerLock) {
+            val prev = activeHandshakeOwner
+            activeHandshakeOwner = null
+            activeHandshakeJob = null
+            activeHandshakeLink = null
+            pendingExecutiveAttemptId = null
+            cancelledExecutiveAttemptIds.clear()
+            prev
+        }
+        stoppedOwner?.job?.cancel()
+        stoppedOwner?.let { runCatching { it.link.close() } }
         joinScreenWake.end(null, "the handshake servers stopped")
         // Only the per-attempt count resets: everAcceptedAaConnection is deliberately kept, so a
         // unit that has connected before is not warned just because the manager was re-armed.

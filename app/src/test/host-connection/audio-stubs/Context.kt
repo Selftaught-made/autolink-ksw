@@ -4,6 +4,7 @@ class Intent {
     constructor(a:String){action=a}
     constructor(c:Context,k:Class<*>){}
     fun setPackage(p:String)=this
+    fun putExtra(name:String,value:Boolean)=this
 }
 open class Context {
     companion object { const val AUDIO_SERVICE="audio";const val ACTIVITY_SERVICE="activity" }

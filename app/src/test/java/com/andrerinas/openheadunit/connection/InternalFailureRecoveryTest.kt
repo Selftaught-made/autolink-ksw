@@ -62,8 +62,8 @@ class InternalFailureRecoveryTest {
                     } }
                 }.use {
                     if (accepted) invoke(f.manager, "connectSocket",
-                        arrayOf(Socket::class.java, Pair::class.java, ConnectionState.Disconnected::class.java),
-                        mock(Socket::class.java), null, null)
+                        arrayOf(Socket::class.java, Pair::class.java, ConnectionState.Disconnected::class.java, Any::class.java),
+                        mock(Socket::class.java), null, null, null)
                     else invoke(f.manager, "connectIp",
                         arrayOf(String::class.java, Int::class.javaPrimitiveType!!, ConnectionState.Disconnected::class.java),
                         "127.0.0.1", 5277, null)

@@ -8,6 +8,8 @@ import com.andrerinas.openheadunit.utils.AppLog
  */
 class ReverseCameraHold {
     enum class Owed { NONE, HOME, BLUETOOTH_HOME, PROJECTION }
+    /** 0.27: what the last reading says now, for a source armed with a fresh window ([arm]). */
+    enum class Status { REVERSE, NOT_REVERSE, UNAVAILABLE }
     enum class ReturnCause { OURS, USER, UNIT }
 
     var armed = false
@@ -22,21 +24,32 @@ class ReverseCameraHold {
     private var armedAtMs = 0L
     private var lastValueAtMs = 0L
     private var zeroSinceMs: Long? = null
+    private var invalidated = false
     private var preArmSinceMs: Long? = null
     private var preArmLogged = false
     private var preArmHeldAtMs: Long? = null
     private var lastStartAtMs: Long? = null
     private var lastAutoRaiseAtMs: Long? = null
+    // Null: MainUI's rules. Else how long a reading stays fresh; only a fresh 0 releases (0.27, KSW).
+    private var freshMs: Long? = null
 
-    fun arm(nowMs: Long) {
+    /**
+     * [freshMs] null keeps MainUI's rules (a reading stands [STALE_MS], the first one is waited for
+     * [FIRST_READING_LIMIT_MS]). 0.27: with [freshMs], the hold releases only on a confirmed 0 younger than [freshMs];
+     * no reading yet, or one gone stale, is [Status.UNAVAILABLE] and holds, as a confirmed reverse does. A raise the
+     * user asks for is never held, so this holds only automatic raises.
+     */
+    fun arm(nowMs: Long, freshMs: Long? = null) {
         // A raise held before the arm is owed for the pre-arm window only.
         preArmHeldAtMs?.let { if (nowMs - it >= PRE_ARM_LIMIT_MS) owed = Owed.NONE }
         preArmHeldAtMs = null
         armed = true
         armedAtMs = nowMs
+        this.freshMs = freshMs
         lastValue = null
         lastValueAtMs = 0L
         zeroSinceMs = null
+        invalidated = false
         preArmSinceMs = null
         preArmLogged = false
     }
@@ -45,9 +58,11 @@ class ReverseCameraHold {
     fun disarm() {
         armed = false
         armedAtMs = 0L
+        freshMs = null
         lastValue = null
         lastValueAtMs = 0L
         zeroSinceMs = null
+        invalidated = false
         preArmSinceMs = null
         preArmLogged = false
         preArmHeldAtMs = null
@@ -58,12 +73,30 @@ class ReverseCameraHold {
     fun record(value: Int, nowMs: Long) {
         if (value == 0 && lastValue == 1) zeroSinceMs = nowMs
         if (value != 0) zeroSinceMs = null
+        invalidated = false
         lastValue = value
         lastValueAtMs = nowMs
     }
 
+    /** Invalidates freshness of a prior clear reading without clearing [lastValue], holding fail-closed until a fresh validated 0. */
+    fun markUnavailable() {
+        invalidated = true
+    }
+
+    /** For a source armed with a fresh window; with MainUI's rules a reading is fresh for [STALE_MS]. */
+    fun status(nowMs: Long): Status {
+        if (invalidated) return Status.UNAVAILABLE
+        val value = lastValue ?: return Status.UNAVAILABLE
+        if (nowMs - lastValueAtMs >= (freshMs ?: STALE_MS)) return Status.UNAVAILABLE
+        return if (value == 0) Status.NOT_REVERSE else Status.REVERSE
+    }
+
     fun holds(nowMs: Long): Boolean {
         if (!armed) return false
+        if (freshMs != null) return when (status(nowMs)) {
+            Status.REVERSE, Status.UNAVAILABLE -> true
+            Status.NOT_REVERSE -> zeroSinceMs?.let { nowMs - it < RELEASE_SETTLE_MS } ?: false
+        }
         val value = lastValue ?: return nowMs - armedAtMs < FIRST_READING_LIMIT_MS
         return when (value) {
             0 -> zeroSinceMs?.let { nowMs - it < RELEASE_SETTLE_MS } ?: false
@@ -81,7 +114,7 @@ class ReverseCameraHold {
         }
         if (!preArmLogged) {
             preArmLogged = true
-            AppLog.i("ProjectionRaiseGate: the Tengshi hold did not start, raising as today")
+            AppLog.i("ProjectionRaiseGate: the reverse hold did not start, raising as today")
         }
         return false
     }

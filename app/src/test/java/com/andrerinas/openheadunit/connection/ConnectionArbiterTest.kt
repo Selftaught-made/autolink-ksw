@@ -16,6 +16,8 @@ class ConnectionArbiterTest {
 
     private var now = 1_000L
     private var wirelessUp = true
+    /** The stand-down stops part of the stack, then throws. */
+    private var standDownThrows = false
     private val givenBack = mutableListOf<Pair<Boolean, Boolean>>()
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private var savedLogger: AppLog.Logger? = null
@@ -23,6 +25,7 @@ class ConnectionArbiterTest {
     private val actions = object : ConnectionArbiter.Actions {
         override fun preempt(loser: ConnectionArbiter.Claim) = Unit
         override fun standDownWireless(by: ConnectionArbiter.Claim): Boolean {
+            if (standDownThrows) { wirelessUp = false; throw IllegalStateException("the stop failed half way") }
             val was = wirelessUp
             wirelessUp = false
             return was
@@ -283,5 +286,23 @@ class ConnectionArbiterTest {
         assertTrue(beginBox())
         ConnectionArbiter.endBoxSession()
         assertTrue(givenBack.isEmpty())
+    }
+
+    @Test
+    fun `R5-2 a stand-down that throws part way admits the box session, which holds the bus and gives the wireless back at its end, once`() {
+        standDownThrows = true
+        assertTrue(beginBox())
+        assertFalse("part of the stack was stopped before the throw", wirelessUp)
+        assertNull(ConnectionArbiter.claim(Tier.USER, Owner.WIRELESS_STACK, "CommManager.claimSocket"))
+        ConnectionArbiter.endBoxSession()
+        assertEquals("the wireless is given back, not left half down", listOf(true to false), givenBack)
+        assertTrue(wirelessUp)
+        ConnectionArbiter.endBoxSession()
+        assertEquals(1, givenBack.size)
+        // The next box session after it: a normal stand-down, a normal give-back.
+        standDownThrows = false
+        assertTrue(beginBox())
+        ConnectionArbiter.endBoxSession()
+        assertEquals(2, givenBack.size)
     }
 }

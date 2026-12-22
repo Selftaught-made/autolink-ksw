@@ -1,0 +1,713 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_executive_screen"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:paddingLeft="28dp"
+    android:paddingTop="18dp"
+    android:paddingRight="28dp"
+    android:paddingBottom="16dp">
+
+    <!-- PANEL 1: MAIN EXECUTIVE LAUNCHER -->
+    <LinearLayout
+        android:id="@+id/exec_panel_launcher"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/exec_brand_primary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.08"
+                        android:text="@string/executive_brand_open"
+                        android:textColor="@color/exec_text_primary"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/exec_brand_accent"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:fontFamily="sans-serif-light"
+                        android:letterSpacing="0.08"
+                        android:text="@string/executive_brand_hu"
+                        android:textColor="@color/exec_text_accent"
+                        android:textSize="24sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/exec_brand_subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/executive_subtitle"
+                    android:textColor="@color/exec_text_muted"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextClock
+                tools:targetApi="24"
+                android:id="@+id/exec_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="18dp"
+                android:fontFamily="sans-serif-medium"
+                android:format12Hour="h:mm a"
+                android:format24Hour="h:mm a"
+                android:textColor="@color/exec_text_primary"
+                android:textSize="28sp" />
+
+            <TextView
+                android:id="@+id/exec_btn_exit_home"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_executive_button"
+                android:clickable="true"
+                android:contentDescription="@string/executive_exit_home_cd"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="48dp"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:text="@string/executive_exit_home_label"
+                android:textColor="@color/exec_text_device"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/exec_btn_settings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_executive_button"
+                android:clickable="true"
+                android:contentDescription="@string/executive_settings_cd"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="⚙"
+                android:textColor="@color/exec_text_primary"
+                android:textSize="20sp" />
+        </LinearLayout>
+
+        <!-- Sub-header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:letterSpacing="0.1"
+                android:text="@string/executive_select_driver"
+                android:textColor="@color/exec_text_sub"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/exec_mode_summary"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/exec_text_accent"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                tools:text="Last connected · Auto" />
+        </LinearLayout>
+
+        <!-- Center Tile Area (2 equal-width tiles per page + paging controls when >2 profiles) -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <!-- Two-tile horizontal stage -->
+            <LinearLayout
+                android:id="@+id/exec_tiles_stage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/exec_btn_prev_page"
+                    android:layout_width="48dp"
+                    android:layout_height="72dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/bg_executive_button"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="‹"
+                    android:textColor="@color/exec_text_primary"
+                    android:textSize="28sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/exec_tiles_row"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:orientation="horizontal" />
+
+                <TextView
+                    android:id="@+id/exec_btn_next_page"
+                    android:layout_width="48dp"
+                    android:layout_height="72dp"
+                    android:layout_marginStart="10dp"
+                    android:background="@drawable/bg_executive_button"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="›"
+                    android:textColor="@color/exec_text_primary"
+                    android:textSize="28sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Empty state when no profiles exist yet -->
+            <LinearLayout
+                android:id="@+id/exec_empty_state"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_executive_card_idle"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="24dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/executive_empty_title"
+                    android:textColor="@color/exec_text_primary"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:text="@string/executive_empty_body"
+                    android:textColor="@color/exec_text_device"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Bottom Action Bar -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/exec_btn_add_device"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_executive_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="148dp"
+                android:paddingLeft="18dp"
+                android:paddingRight="18dp"
+                android:text="@string/executive_add_device"
+                android:textColor="@color/exec_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/exec_page_indicator"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textColor="@color/exec_text_muted"
+                android:textSize="12sp"
+                tools:text="Page 1 / 2" />
+
+            <TextView
+                android:id="@+id/exec_btn_contextual_action"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_executive_button_gold"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="136dp"
+                android:paddingLeft="18dp"
+                android:paddingRight="18dp"
+                android:text="@string/executive_cancel"
+                android:textColor="@color/exec_text_accent"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <!-- Hairline Divider + Status Footer -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="10dp"
+            android:background="@color/exec_divider" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/exec_footer_dot"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:background="@drawable/bg_executive_dot" />
+
+            <TextView
+                android:id="@+id/exec_footer_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/exec_text_footer"
+                android:textSize="13sp"
+                tools:text="Ready · Last connected" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- PANEL 2: NATIVE CONNECTION SETTINGS VIEW -->
+    <LinearLayout
+        android:id="@+id/exec_panel_settings"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/executive_settings_title"
+                android:textColor="@color/exec_text_primary"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/exec_btn_open_app_settings"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_executive_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingLeft="16dp"
+                android:paddingRight="16dp"
+                android:text="@string/executive_open_app_settings"
+                android:textColor="@color/exec_text_device"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/exec_settings_mode_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <!-- Conditional preferred driver picker -->
+                <LinearLayout
+                    android:id="@+id/exec_preferred_section"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/executive_preferred_driver"
+                        android:textColor="@color/exec_text_accent"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Spinner
+                        android:id="@+id/exec_preferred_spinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_executive_radio_row"
+                        android:focusable="true"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/exec_settings_capability_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:textColor="@color/exec_text_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/exec_settings_cancel"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_executive_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="120dp"
+                android:paddingLeft="18dp"
+                android:paddingRight="18dp"
+                android:text="@string/executive_cancel"
+                android:textColor="@color/exec_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/exec_settings_save"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_executive_button_gold"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="156dp"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:text="@string/executive_settings_save"
+                android:textColor="@color/exec_text_accent"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- PANEL 3: NATIVE PROFILE EDITOR / ADD DEVICE VIEW -->
+    <LinearLayout
+        android:id="@+id/exec_panel_editor"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/exec_editor_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/executive_profile_add_title"
+            android:textColor="@color/exec_text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <!-- Left column: Avatar & local photo controls -->
+                <LinearLayout
+                    android:layout_width="220dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="24dp"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical">
+
+                    <FrameLayout
+                        android:layout_width="104dp"
+                        android:layout_height="104dp"
+                        android:background="@drawable/bg_executive_avatar_ring">
+
+                        <ImageView
+                            android:id="@+id/exec_editor_avatar_img"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:padding="3dp"
+                            android:scaleType="centerCrop"
+                            android:visibility="gone"
+                            tools:ignore="ContentDescription" />
+
+                        <TextView
+                            android:id="@+id/exec_editor_avatar_initials"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:textColor="@color/exec_text_primary"
+                            android:textSize="32sp"
+                            android:textStyle="bold"
+                            tools:text="DR" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/exec_editor_choose_photo"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_executive_button"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/executive_choose_photo"
+                        android:textColor="@color/exec_text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/exec_editor_remove_photo"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_executive_button"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/executive_remove_photo"
+                        android:textColor="@color/exec_text_device"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Right column: Profile identity fields -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <EditText
+                        android:id="@+id/exec_editor_driver_name"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_executive_radio_row"
+                        android:hint="@string/executive_driver_name_hint"
+                        android:imeOptions="actionNext"
+                        android:inputType="textPersonName"
+                        android:maxLength="32"
+                        android:paddingLeft="14dp"
+                        android:paddingRight="14dp"
+                        android:textColor="@color/exec_text_primary"
+                        android:textColorHint="@color/exec_text_muted"
+                        android:textSize="15sp" />
+
+                    <EditText
+                        android:id="@+id/exec_editor_device_label"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_executive_radio_row"
+                        android:hint="@string/executive_device_label_hint"
+                        android:imeOptions="actionDone"
+                        android:inputType="text"
+                        android:maxLength="40"
+                        android:paddingLeft="14dp"
+                        android:paddingRight="14dp"
+                        android:textColor="@color/exec_text_primary"
+                        android:textColorHint="@color/exec_text_muted"
+                        android:textSize="15sp" />
+
+                    <!-- Protocol selector (locked/read-only on edit) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/exec_editor_proto_aa"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_executive_radio_row_checked"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="AA · Android Auto"
+                            android:textColor="@color/exec_text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/exec_editor_proto_cp"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/bg_executive_radio_row"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="CP · CarPlay"
+                            android:textColor="@color/exec_text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Verified Bluetooth anchor picker (from existing OS/WPP/CarPlay stores) -->
+                    <Spinner
+                        android:id="@+id/exec_editor_bt_spinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_executive_radio_row"
+                        android:focusable="true"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="12dp" />
+
+                    <TextView
+                        android:id="@+id/exec_editor_anchor_note"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textColor="@color/exec_text_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/exec_editor_remove"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_executive_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingLeft="16dp"
+                android:paddingRight="16dp"
+                android:text="@string/executive_remove_profile"
+                android:textColor="@color/exec_dot_error"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/exec_editor_cancel"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_executive_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="120dp"
+                android:paddingLeft="18dp"
+                android:paddingRight="18dp"
+                android:text="@string/executive_cancel"
+                android:textColor="@color/exec_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/exec_editor_save"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_executive_button_gold"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="148dp"
+                android:paddingLeft="20dp"
+                android:paddingRight="20dp"
+                android:text="@string/executive_save_profile"
+                android:textColor="@color/exec_text_accent"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Subtle bottom ambient hairline echoing coded light-blue cabin LED strip -->
+    <View
+        android:id="@+id/exec_ambient_hairline"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:layout_gravity="bottom"
+        android:layout_marginBottom="-16dp"
+        android:background="@drawable/bg_executive_ambient_line"
+        android:importantForAccessibility="no" />
+</FrameLayout>

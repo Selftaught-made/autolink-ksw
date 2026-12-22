@@ -10,7 +10,6 @@ import com.andrerinas.openheadunit.connection.self.SelfModeCallRaisePolicy.Trigg
 import com.andrerinas.openheadunit.device.DeviceProfiles
 import com.andrerinas.openheadunit.device.DeviceSpecificHeadUnitSettings
 import com.andrerinas.openheadunit.device.ReverseCameraHold
-import com.andrerinas.openheadunit.device.TengshiReverseCameraHack
 import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.ScreenPower
 
@@ -58,13 +57,19 @@ object ProjectionRaiseGate {
         if (coveredBy == owner) coveredBy = null
     }
 
-    fun allows(trigger: Trigger, opensProjection: Boolean): Boolean {
-        val now = SystemClock.elapsedRealtime()
+    /** True while the reverse camera holds our screens back. */
+    fun reverseHeld(now: Long = SystemClock.elapsedRealtime()): Boolean {
         val hold = ReverseCameraHold.process
         val configured = App.instance?.let {
-            DeviceProfiles.isHackOn(DeviceSpecificHeadUnitSettings(it), TengshiReverseCameraHack.ID)
+            DeviceProfiles.reverseHoldConfigured(DeviceSpecificHeadUnitSettings(it))
         } == true
-        val reverseHeld = hold.holds(now) || hold.heldBeforeArm(configured, now)
+        return hold.holds(now) || hold.heldBeforeArm(configured, now)
+    }
+
+    fun allows(trigger: Trigger, opensProjection: Boolean, recordAutoRaise: Boolean = true): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val hold = ReverseCameraHold.process
+        val reverseHeld = reverseHeld(now)
         val verdict = SelfModeCallRaisePolicy.coverVerdict(
             userLeft = false,
             selfMode = true,
@@ -77,7 +82,7 @@ object ProjectionRaiseGate {
             reverseHeld = reverseHeld,
         )
         if (verdict == CoverVerdict.OPEN) {
-            if (opensProjection) hold.noteAutoRaise(now)
+            if (opensProjection && recordAutoRaise) hold.noteAutoRaise(now)
             return true
         }
         if (verdict == CoverVerdict.REVERSE) hold.markOwed(opensProjection, bluetooth = trigger == Trigger.BLUETOOTH)

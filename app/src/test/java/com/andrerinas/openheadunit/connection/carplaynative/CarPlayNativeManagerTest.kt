@@ -633,4 +633,23 @@ class CarPlayNativeManagerTest {
         awaitEnded()
         assertEquals(1, log.count("link lost (no video from the iPhone in 15 s (1 AirPlay connection ended before SETUP))"))
     }
+
+    @Test fun r5EachSinkIsLetGoOfWhenTheAudioCloseThrows() {
+        fx.audio.failClose = IllegalStateException("the audio session would not close")
+        startSession()
+        awaitPhase(Phase.StartSent)
+        manager.stop(CarPlayNativeManager.USER_EXIT)
+        awaitPhase(Phase.Ended(CarPlayNativeManager.USER_EXIT))
+        assertEquals(1, fx.audio.closed)
+        assertEquals("the video decoder is stopped although the audio's close threw", 1, fx.video.stopped)
+        assertEquals(null, fx.video.hook)
+        assertEquals(1, fx.gate.ends.get())
+        assertEquals(1, log.count("closing audio failed"))
+        // The next session opens cleanly.
+        fx.audio.failClose = null
+        fx.clock.advance(CarPlayNativeSession.LATCH_DETACH_AFTER_CLOSE_MS + 100)
+        manager.onDetach(device)
+        startSession()
+        assertEquals(2, fx.audio.opened)
+    }
 }

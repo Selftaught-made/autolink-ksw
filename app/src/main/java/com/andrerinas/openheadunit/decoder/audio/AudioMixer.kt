@@ -32,9 +32,7 @@ class AudioMixer(
     private val duckMediaForSpeech: Boolean = false,
     private val canRender: () -> Boolean = { true },
     private val onRecoveryActivity: () -> Unit = {},
-    private val matchingMode: AudioTimeCorrectionMode = AudioTimeCorrectionMode.OHU,
-    /** Null plays on [stream] as before; see [AudioRoutingPolicy]. */
-    private val carUsage: AudioRoutingPolicy.CarUsage? = null
+    private val matchingMode: AudioTimeCorrectionMode = AudioTimeCorrectionMode.OHU
 ) {
     companion object {
         const val OUTPUT_SAMPLE_RATE = 48000
@@ -50,9 +48,11 @@ class AudioMixer(
     internal class Channel(val rate: Int, val channels: Int, multiplier: Int, val isMediaSink: Boolean,
                            val onOutputStopped: () -> Unit, matchingMode: AudioTimeCorrectionMode = AudioTimeCorrectionMode.OHU,
                            onReady: () -> Unit = {},
-                           createEngine: () -> TimeStretchEngine = { NativeTimeStretchEngine(matchingMode) }) {
+                           createEngine: () -> TimeStretchEngine = { NativeTimeStretchEngine(matchingMode) },
+                           negotiatedReserveMs: Long? = null) {
         val buffer = AdaptivePcmBuffer(latencyMultiplier = multiplier, isMediaSink = isMediaSink,
-            nativeTimeCorrection = matchingMode != AudioTimeCorrectionMode.OHU)
+            nativeTimeCorrection = matchingMode != AudioTimeCorrectionMode.OHU,
+            negotiatedReserveMs = negotiatedReserveMs)
         val timeStretch = if (matchingMode == AudioTimeCorrectionMode.OHU) null else
             TimeStretchWorker(matchingMode, buffer, SystemClock::elapsedRealtime, onReady,
                 { AppLog.w("Audio time correction: $it") }, createEngine)
@@ -123,7 +123,7 @@ class AudioMixer(
         if (!running.compareAndSet(false, true)) return
         mediaKeyReclaimRequested.set(false)
         try {
-            val createOutput = { AudioOutputFactory.create(stream, attachHwDspEqualizer, preferAAudio, carUsage) }
+            val createOutput = { AudioOutputFactory.create(stream, attachHwDspEqualizer, preferAAudio) }
             output = RecoveringPcmOutput(null, createOutput, SystemClock::elapsedRealtime) {
                 recordDiagnostic(SystemClock.elapsedRealtime(), it, warning = true)
             }
@@ -172,14 +172,16 @@ class AudioMixer(
 
     @Synchronized internal fun registerChannel(channel: Int, sampleRate: Int, channelCount: Int,
                         latencyMultiplier: Int = audioLatencyMultiplier, isMediaSink: Boolean = false,
-                        onOutputStopped: () -> Unit = {}, allowNativeTimeCorrection: Boolean = true): Channel {
+                        onOutputStopped: () -> Unit = {}, allowNativeTimeCorrection: Boolean = true,
+                        negotiatedReserveMs: Long? = null): Channel {
         val effectiveMode = matchingMode.forSink(isMediaSink, allowNativeTimeCorrection) {
             NativeTimeStretch.supported
         }
         if (effectiveMode != matchingMode)
             AppLog.i("Audio time correction: selected=${matchingMode.preferenceValue}, effective=ohu (non-media, AAC or unavailable native engine)")
         return Channel(sampleRate, channelCount, latencyMultiplier, isMediaSink, onOutputStopped, effectiveMode,
-            { if (feedSignal.availablePermits() == 0) feedSignal.release() }).also {
+            { if (feedSignal.availablePermits() == 0) feedSignal.release() },
+            negotiatedReserveMs = negotiatedReserveMs).also {
             channels[channel] = it
             channelSnapshot = channels.values.toTypedArray()
         }
@@ -529,7 +531,7 @@ class AudioMixer(
         val bufferTuner = OutputBufferTuner()
         bufferTuner.update(device, requestedFrames)
         var renderBurst = renderBurstFrames(device)
-        recordDiagnostic(SystemClock.elapsedRealtime(), "opened ${device.name}, stream=$stream${carUsage?.let { ", usage=${it.usage}" } ?: ""}, capacity=${device.capacityFrames} frames, " +
+        recordDiagnostic(SystemClock.elapsedRealtime(), "opened ${device.name}, stream=$stream, capacity=${device.capacityFrames} frames, " +
             "effective=${device.bufferFrames} frames, staging=${device.stagingBufferFrames}, " +
             "burst=${device.burstFrames}, minimum=$tuningMinimum, maximum=${policy.maximumFrames}, cycle=${MIX_INTERVAL_MS}ms")
         val lifecycle = MixerOutputLifecycle(keepOutputActive)

@@ -7,6 +7,8 @@ import com.andrerinas.openheadunit.connection.bluetooth.hzbhd.HzbhdBtService
 import com.andrerinas.openheadunit.connection.bluetooth.hzbhd.HzbhdBtServicePolicy
 import com.andrerinas.openheadunit.connection.bluetooth.hzbhd.HzbhdBtServicePolicy.Failure
 import com.andrerinas.openheadunit.connection.bluetooth.hzbhd.HzbhdBtServicePolicy.Marker
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallRelease
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay
 import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +30,7 @@ class CallControl(
 ) {
     private val hold = HandsFreeHold(context, scope, settings, isSessionLive, isSelfMode)
     private val vendor = HzbhdBtService(context)
+    private val ksw by lazy { if (KswCarPlay.available(context)) KswCallRelease(context) else null }
     private val lock = Any()
 
     // Every field below is set by begin() and restored by end().
@@ -44,9 +47,24 @@ class CallControl(
         Thread(r, "CallControl").apply { isDaemon = true }
     }
 
-    fun begin(sessionPeer: String?) {
+    fun begin(
+        sessionPeer: String?,
+        peerQuarantined: Boolean = false,
+        allowLeaseFallback: Boolean = true,
+    ) {
         val raise = settings.raiseProjectionDuringCall
         val keep = settings.keepCallsOnPhone
+        // 0.27 / R3 / N2: pass peerQuarantined (permanent conflict) and allowLeaseFallback (blocks unrelated
+        // lease borrowing while still permitting late verified peer transition via updatePeer).
+        if (keep && !isSelfMode()) ksw?.let {
+            it.begin(
+                peer = sessionPeer,
+                releaseMedia = !settings.enableAudioSink,
+                peerQuarantined = peerQuarantined,
+                allowLeaseFallback = allowLeaseFallback,
+            )
+            return
+        }
         if ((!raise && !keep) || !vendor.isHzbhdUnit()) {
             hold.begin(sessionPeer)
             return
@@ -59,6 +77,16 @@ class CallControl(
             ++generation
         }
         submit { beginVendor(gen, id, sessionPeer, raise, keep) }
+    }
+
+    /** Supplies a verified Bluetooth address discovered after [begin] on the active KSW session. */
+    fun updatePeer(sessionPeer: String?) {
+        if (settings.keepCallsOnPhone && !isSelfMode()) ksw?.updatePeer(sessionPeer)
+    }
+
+    /** Synchronously marks a peer identity conflict on the active KSW session (R3). */
+    fun markPeerConflict() {
+        if (settings.keepCallsOnPhone && !isSelfMode()) ksw?.markPeerConflict()
     }
 
     /** Undoes what this session changed, even when called from onDestroy: the worker is no coroutine. */
@@ -75,6 +103,7 @@ class CallControl(
             was
         }
         hold.end(reason)
+        ksw?.end()
         if (wasBegun) submit { endVendor(reason, id) }
     }
 

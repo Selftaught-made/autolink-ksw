@@ -32,6 +32,29 @@ object SessionEndGroupPolicy {
         else -> Action.KEEP_AND_REARM
     }
 
+    /** A phone back for less than this has not shown that it carries the old session on. */
+    const val REJOIN_SETTLE_MS = 30_000L
+
+    /**
+     * Whether the phone left the network during this session: it is still away, or only just back.
+     * A phone whose radios were switched off and on is back within seconds, while the picture on the
+     * screen still belongs to the connection it dropped. [leftAtMs] is 0 when no leave was seen.
+     */
+    fun phoneLeft(leftAtMs: Long, inGroup: Boolean, nowMs: Long): Boolean =
+        leftAtMs != 0L && (!inGroup || nowMs - leftAtMs < REJOIN_SETTLE_MS)
+
+    /**
+     * Whether the projection screen's Stop only ends the session and stays ready for the phone.
+     *
+     * A phone that already left the network has nothing left to be put off it: the driver is closing
+     * a picture that stands still, and a full stop would leave the returning phone with no network.
+     */
+    fun stopStaysReady(
+        nativeWirelessSession: Boolean,
+        phoneLeftNetwork: Boolean,
+        closesApp: Boolean,
+    ): Boolean = nativeWirelessSession && phoneLeftNetwork && !closesApp
+
     /**
      * Whether the re-arm has to reopen the Android Auto RFCOMM listeners.
      *

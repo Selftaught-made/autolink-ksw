@@ -211,6 +211,7 @@ class SettingsActivity : BaseActivity() {
             isForeground = false
             // After the flag: launchAapProjectionActivity() reads it before raising projection.
             AapService.instance?.onSettingsScreenChanged(inForeground = false)
+            if (isFinishing) AapService.instance?.onSettingsClosed()
             val raise = takePauseRaise(
                 sessionConnected = App.provide(this).commManager.isConnected,
                 selfMode = AapService.instance?.isSelfModeActive() == true,
@@ -235,7 +236,9 @@ class SettingsActivity : BaseActivity() {
         // A task removed during external setup must not leave a process-wide pause behind.
         // A configuration replacement inherits the hold; an older instance cannot release a
         // newer SettingsActivity's hold when more than one setup entry point was opened.
-        if (!isChangingConfigurations && currentVisibilityOwner === visibilityOwner) {
+        // Only the instance that owns the settings screen ends its hold: an older one never ends a newer one's.
+        val owner = !isChangingConfigurations && currentVisibilityOwner === visibilityOwner
+        if (owner) {
             currentVisibilityOwner = null
             if (isForeground) {
                 isForeground = false
@@ -246,6 +249,8 @@ class SettingsActivity : BaseActivity() {
                 AapService.instance?.onSettingsScreenVisibility(visible = false)
             }
         }
+        // Also when it was closed while paused, which its pause did not see as a close.
+        if (owner) AapService.instance?.onSettingsClosed()
         super.onDestroy()
     }
 
@@ -266,6 +271,8 @@ class SettingsActivity : BaseActivity() {
          * A static flag rather than a message to the service: nothing else needs to know.
          */
         @Volatile var isForeground = false
+        val isConfiguring: Boolean
+            get() = isForeground || (MainActivity.isForeground && MainActivity.settingsNavigationActive)
 
         /**
          * Whether settings is on show or temporarily covered by its external setup UI. A

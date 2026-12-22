@@ -268,7 +268,7 @@ class UsbAttachedActivity : Activity() {
         val unlocked = Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
             (getSystemService(Context.USER_SERVICE) as UserManager).isUserUnlocked
         // The same rule as the service: a stored true that this unit cannot run starts nothing.
-        if (!unlocked || !CarPlayNativeWiring.enabled(this)) return false
+        if (!unlocked || !CarPlayNativeWiring.enabled(this, wired = true)) return false
         AppLog.i("UsbAttachedActivity: handing the iPhone to the service for native CarPlay")
         handOffToService()
         return true
@@ -294,7 +294,7 @@ class UsbAttachedActivity : Activity() {
     private fun launchForAutoStart(isLocked: Boolean, autoStartOnUsb: Boolean, deviceCompat: UsbDeviceCompat) {
         if (!autoStartOnUsb || !(isLocked || !App.provide(this).commManager.isConnected)) return
         AppLog.i("USB auto-start: launching app for ${deviceCompat.uniqueName}")
-        openHome(MainActivity.LAUNCH_SOURCE_USB)
+        openHome("USB auto-start")
     }
 
     private fun openHome(source: String) {

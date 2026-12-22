@@ -1,6 +1,7 @@
 package com.andrerinas.openheadunit.connection.carplaynative.airplay
 
 import android.view.KeyEvent
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswKnob
 import com.andrerinas.openheadunit.input.InputAction
 import com.andrerinas.openheadunit.input.KeyBindingPolicy
 import com.andrerinas.openheadunit.input.MediaKeyRoutingPolicy
@@ -28,6 +29,7 @@ object CarPlayHidInput {
      * Converts [physicalKey] + [isDown], after Keymap [bindings], to a CarPlay HID [Report], or
      * `null` if the key should stay with Android / OEM firmware (e.g. volume keys, Back, or media
      * keys when [mediaKeyRouting] leaves them to OEM Bluetooth).
+     * With [knobTurnsAsUpDown] the unit reports a turn of its knob as up and down, so these go on as turns.
      */
     fun reportForKey(
         physicalKey: Int,
@@ -35,6 +37,7 @@ object CarPlayHidInput {
         mediaKeyRouting: MediaKeyRoutingPolicy.Mode = MediaKeyRoutingPolicy.Mode.ALWAYS,
         btMediaLinkActive: Boolean? = null,
         bindings: Map<Int, InputAction> = emptyMap(),
+        knobTurnsAsUpDown: Boolean = false,
     ): Report? {
         // A wheel key bound in Keymap goes on as its bound key; an Ignore or a local action sends nothing.
         val keyCode = when (val bound = KeyBindingPolicy.resolve(bindings, physicalKey, isDown)) {
@@ -82,13 +85,17 @@ object CarPlayHidInput {
             KeyEvent.KEYCODE_HOME ->
                 byteArrayOf(if (isDown) 0x02 else 0, 0, 0, 0)
             KeyEvent.KEYCODE_DPAD_LEFT ->
-                byteArrayOf(0, if (isDown) -1 else 0, 0, 0)
+                byteArrayOf(0, if (isDown) (-TILT).toByte() else 0, 0, 0)
             KeyEvent.KEYCODE_DPAD_RIGHT ->
-                byteArrayOf(0, if (isDown) 1 else 0, 0, 0)
+                byteArrayOf(0, if (isDown) TILT.toByte() else 0, 0, 0)
             KeyEvent.KEYCODE_DPAD_UP ->
-                byteArrayOf(0, 0, if (isDown) -1 else 0, 0)
+                if (knobTurnsAsUpDown) byteArrayOf(0, 0, 0, if (isDown) -1 else 0)
+                else byteArrayOf(0, 0, if (isDown) (-TILT).toByte() else 0, 0)
             KeyEvent.KEYCODE_DPAD_DOWN ->
-                byteArrayOf(0, 0, if (isDown) 1 else 0, 0)
+                if (knobTurnsAsUpDown) byteArrayOf(0, 0, 0, if (isDown) 1 else 0)
+                else byteArrayOf(0, 0, if (isDown) TILT.toByte() else 0, 0)
+            KswKnob.TILT_UP -> if (knobTurnsAsUpDown) byteArrayOf(0, 0, if (isDown) (-TILT).toByte() else 0, 0) else null
+            KswKnob.TILT_DOWN -> if (knobTurnsAsUpDown) byteArrayOf(0, 0, if (isDown) TILT.toByte() else 0, 0) else null
             KeyEvent.KEYCODE_NAVIGATE_NEXT ->
                 byteArrayOf(0, 0, 0, if (isDown) 1 else 0)
             KeyEvent.KEYCODE_NAVIGATE_PREVIOUS ->
@@ -101,4 +108,7 @@ object CarPlayHidInput {
 
         return null
     }
+
+    /** A full tilt of the knob, as LIVI sends it; the axis runs from -127 to 127. */
+    private const val TILT = 127
 }

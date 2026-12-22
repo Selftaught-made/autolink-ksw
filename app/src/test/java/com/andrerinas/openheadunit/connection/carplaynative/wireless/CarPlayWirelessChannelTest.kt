@@ -17,4 +17,25 @@ class CarPlayWirelessChannelTest {
         assertEquals(149, CarPlayWirelessManager.channelOf(35) { 5745 })
         assertEquals(36, CarPlayWirelessManager.channelOf(35) { null })
     }
+
+    @Test
+    fun `the iPhone is told the channel the WiFi Direct group is on, and 36 where Android does not say`() {
+        assertEquals(48, CarPlayWirelessManager.p2pChannelOf(5240))
+        assertEquals(36, CarPlayWirelessManager.p2pChannelOf(0))
+    }
+
+    @Test
+    fun `the group is left to Android Auto while it makes one, for a limited time`() {
+        assertEquals(true, CarPlayWirelessManager.leavesGroupToAndroidAuto(hosts = true, waitedMs = 0, maxWaitMs = 8_000))
+        assertEquals(false, CarPlayWirelessManager.leavesGroupToAndroidAuto(hosts = true, waitedMs = 8_000, maxWaitMs = 8_000))
+        assertEquals(false, CarPlayWirelessManager.leavesGroupToAndroidAuto(hosts = false, waitedMs = 0, maxWaitMs = 8_000))
+    }
+
+    @Test
+    fun `over the KSW module only the unit's own group with its password is offered, elsewhere all as before`() {
+        assertEquals(true, CarPlayWirelessManager.mayOffer(groupOnly = true, onGroup = true, passphrase = "x"))
+        assertEquals(false, CarPlayWirelessManager.mayOffer(groupOnly = true, onGroup = true, passphrase = null))
+        assertEquals(false, CarPlayWirelessManager.mayOffer(groupOnly = true, onGroup = false, passphrase = "x"))
+        assertEquals(true, CarPlayWirelessManager.mayOffer(groupOnly = false, onGroup = false, passphrase = null))
+    }
 }

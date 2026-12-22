@@ -347,8 +347,21 @@ internal class ServiceDiscoveryResponse private constructor(proto: Control.Servi
             }
 
             // Bluetooth Service
+            val knownPhones = com.andrerinas.openheadunit.utils.BluetoothHelper.collectKnownPhoneAddresses(context)
+            val detectedUnitMac = runCatching { com.andrerinas.openheadunit.utils.BluetoothHelper.getBluetoothMacAddress(context) }.getOrNull()
+            val configuredBtAddress = settings.bluetoothAddress
+            val effectiveBtAddress = com.andrerinas.openheadunit.utils.BluetoothAddressSeedPolicy.effectiveAnnounceAddress(
+                configured = configuredBtAddress,
+                detectedUnitMac = detectedUnitMac,
+                knownPhoneAddresses = knownPhones,
+                keepCallsOnPhone = settings.keepCallsOnPhone,
+                enableAudioSink = settings.enableAudioSink,
+            )
+            if (configuredBtAddress.isNotBlank() && effectiveBtAddress.isEmpty()) {
+                AppLog.w("BT MAC Address in Settings withheld at announce time (matches a known phone MAC or this head unit under Keep Calls on Phone + Audio Sink OFF)")
+            }
             val btAnnounce = BluetoothAnnouncePolicy.decide(
-                settings.bluetoothAnnounceMode, settings.bluetoothAddress,
+                settings.bluetoothAnnounceMode, effectiveBtAddress,
                 App.provide(context).commManager.isUsbSession, audioConfig.mapsAudioOnly)
             if (btAnnounce.carAddress != null) {
                 val bluetooth = Control.Service.newBuilder().also { service ->
@@ -365,7 +378,7 @@ internal class ServiceDiscoveryResponse private constructor(proto: Control.Servi
                     }.build()
                 }.build()
                 services.add(bluetooth)
-                AppLog.i("Bluetooth service announced with carAddress=${btAnnounce.carAddress} " +
+                AppLog.i("Bluetooth service announced with carAddress=**:**:**:**:${btAnnounce.carAddress.takeLast(5)} " +
                     "(bt-announce=${btAnnounce.mode.name.lowercase()})")
                 if (btAnnounce.skipNotApplied) {
                     AppLog.i("bt-announce=skip applies to USB sessions only, so this session " +

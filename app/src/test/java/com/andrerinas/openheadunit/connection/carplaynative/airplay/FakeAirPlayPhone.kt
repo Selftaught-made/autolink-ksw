@@ -23,7 +23,8 @@ internal class FakeAirPlayPhone(private val host: InetAddress, port: Int) : Clos
     private var cipher: ControlCipher? = null
     private var pending = ByteArray(0)
     private var cseq = 0
-    private var shared: ByteArray? = null
+    var shared: ByteArray? = null
+        private set
     private val opened = ArrayList<Closeable>()
     private var eventSocket: Socket? = null
     private var eventCipher: ControlCipher? = null
@@ -79,6 +80,19 @@ internal class FakeAirPlayPhone(private val host: InetAddress, port: Int) : Clos
         return verified
     }
 
+    /** Pair-verify only (for an already-paired controller reconnecting) and switch to the control cipher. */
+    fun pairVerifyOnly(identity: AirPlayIdentity): PairingClient.Verified {
+        val post = { body: ByteArray -> request("POST", "/pair-verify", body, RtspRoutes.CONTENT_PAIRING).body }
+        val verified = client.pairVerify(post, identity.publicKey, identity.pairingId)
+        shared = verified.shared
+        val salt = "Control-Salt".toByteArray()
+        cipher = ControlCipher(
+            readKey = CarPlayCrypto.hkdfSha512(verified.shared, salt, "Control-Read-Encryption-Key".toByteArray()),
+            writeKey = CarPlayCrypto.hkdfSha512(verified.shared, salt, "Control-Write-Encryption-Key".toByteArray()),
+        )
+        return verified
+    }
+
     /** Pair-verify with no pair-setup first, so the server knows no such controller. True when it passed. */
     fun pairVerifyUnknown(identity: AirPlayIdentity): Boolean = runCatching {
         val post = { body: ByteArray -> request("POST", "/pair-verify", body, RtspRoutes.CONTENT_PAIRING).body }
@@ -94,16 +108,18 @@ internal class FakeAirPlayPhone(private val host: InetAddress, port: Int) : Clos
     class Ports(val timing: Int, val event: Int, val keepAlive: Int?)
 
     /** The session SETUP. [timingPort] is the UDP port of [timingSocket], so the server can ask for the clock. */
-    fun setupSession(timingSocket: DatagramSocket?, keepAlive: Boolean = true): Ports {
+    var negotiated = emptyList<String>()
+    fun setupSession(timingSocket: DatagramSocket?, keepAlive: Boolean = true, offerTunnel: Boolean = true): Ports {
         val entries = mutableListOf<Pair<String, PlistValue>>(
             "name" to PlistValue.Text("Phone"), "model" to PlistValue.Text("iPhone1,1"),
-            "features" to PlistValue.Items(listOf(PlistValue.Text("viewAreas"), PlistValue.Text("iAPChannel"))),
+            "features" to PlistValue.Items(if (offerTunnel) listOf(PlistValue.Text("viewAreas"), PlistValue.Text("iAPChannel")) else listOf(PlistValue.Text("viewAreas"))),
             "keepAliveLowPower" to PlistValue.Bool(keepAlive),
         )
         if (timingSocket != null) entries += "timingPort" to PlistValue.Integer(timingSocket.localPort.toLong())
         val reply = request("SETUP", "/s", setupBody(*entries.toTypedArray()), RtspRoutes.CONTENT_PLIST)
         check(reply.status == 200) { "session SETUP answered ${reply.status}" }
         val dict = BinaryPlist.decode(reply.body) as PlistValue.Dict
+        negotiated = enabledFeatures(dict)
         return Ports((dict["timingPort"]!!.asLong!!).toInt(), (dict["eventPort"]!!.asLong!!).toInt(), dict["keepAlivePort"]?.asLong?.toInt())
     }
 

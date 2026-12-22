@@ -62,6 +62,12 @@ object NativeGroupBandPolicy {
     /** Below this, a P2P group is on 2.4 GHz. The 5 GHz band starts at 5170 MHz. */
     private const val MAX_24GHZ_FREQUENCY_MHZ = 4000
 
+    /** Non-DFS 5 GHz UNII-1 and UNII-3 primary channels safe for a P2P group owner (single-channel concurrency). */
+    private val SCC_FIVE_GHZ_FREQUENCIES = setOf(
+        5180, 5200, 5220, 5240,
+        5745, 5765, 5785, 5805, 5825,
+    )
+
     /**
      * The band to request for [preference].
      *
@@ -131,6 +137,37 @@ object NativeGroupBandPolicy {
         val channel = FiveGhzChannelPolicy.pinnedChannel(chosenChannel)
         if (channel == FiveGhzChannelPolicy.AUTOMATIC) return 0
         return WifiP2pOperatingChannelPolicy.frequencyMhzFor(channel)
+    }
+
+    /**
+     * When the user left 5 GHz channel selection on automatic and the unit's Wi-Fi station is
+     * actively associated on a non-DFS 5 GHz channel, return that exact frequency so the single
+     * radio runs Single-Channel Concurrency instead of hopping between two 5 GHz channels.
+     * Returns 0 whenever a channel is already pinned, the band is not 5 GHz, or the station is
+     * not on a non-DFS 5 GHz channel.
+     */
+    fun stationMatchedFrequencyMhz(band: Band, chosenChannel: Int, stationFrequencyMhz: Int): Int {
+        if (band != Band.GHZ_5) return 0
+        if (FiveGhzChannelPolicy.pinnedChannel(chosenChannel) != FiveGhzChannelPolicy.AUTOMATIC) return 0
+        return if (stationFrequencyMhz in SCC_FIVE_GHZ_FREQUENCIES) stationFrequencyMhz else 0
+    }
+
+    /**
+     * True when an existing idle 5 GHz P2P group is parked on a different channel than the
+     * unit's currently associated non-DFS 5 GHz Wi-Fi station, so replacing it avoids single-radio
+     * multi-channel concurrency (MCC) audio drops. Never replaces a group that has connected clients.
+     */
+    fun shouldReplaceIdleGroupForScc(
+        preference: P2pBandPreference,
+        chosenChannel: Int,
+        survivorFrequencyMhz: Int,
+        stationFrequencyMhz: Int,
+        hasClients: Boolean,
+    ): Boolean {
+        if (hasClients || preference == P2pBandPreference.FORCE_2_4GHZ) return false
+        if (survivorFrequencyMhz !in 5000..5999) return false
+        val target = stationMatchedFrequencyMhz(Band.GHZ_5, chosenChannel, stationFrequencyMhz)
+        return target != 0 && survivorFrequencyMhz != target
     }
 
     /**

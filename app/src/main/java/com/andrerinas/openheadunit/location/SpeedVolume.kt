@@ -6,7 +6,6 @@ import android.media.AudioManager
 import android.view.KeyEvent
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.connection.CommManager
-import com.andrerinas.openheadunit.decoder.audio.AudioRoutingPolicy
 import com.andrerinas.openheadunit.utils.AppLog
 
 /**
@@ -63,10 +62,7 @@ class SpeedVolume(private val context: Context) {
             return true
         }
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        // The stream the media channel actually plays on: with car audio usages that is
-        // STREAM_MUSIC, whatever Audio Streams says. See AudioRoutingPolicy.
-        val settings = component.settings
-        val stream = AudioRoutingPolicy.mediaVolumeStream(settings.usesCarAudioUsages, settings.mediaAudioStream)
+        val stream = component.settings.mediaAudioStream
         return try {
             val before = audioManager.getStreamVolume(stream)
             audioManager.adjustStreamVolume(stream, if (raise) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)

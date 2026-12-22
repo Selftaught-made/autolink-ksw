@@ -35,6 +35,13 @@ object BootLoopPolicy {
     /** The strike count after another boot-started run begins. */
     fun nextStrikes(current: Int): Int = if (current < 0) 1 else current + 1
 
+    /**
+     * The strike count after a boot broadcast. A unit may send several per start, so a start whose number [boot] is
+     * already the [counted] one leaves the count alone. Without a number every broadcast counts.
+     */
+    fun strikesAfterStart(current: Int, boot: Int?, counted: Int?): Int =
+        if (boot != null && boot == counted) current else nextStrikes(current)
+
     /** Whether to skip wireless bring-up on this run. */
     fun shouldPauseWireless(strikes: Int): Boolean = strikes >= STRIKES_BEFORE_PAUSE
 

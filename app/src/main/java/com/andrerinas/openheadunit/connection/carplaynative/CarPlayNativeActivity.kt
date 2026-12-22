@@ -18,13 +18,19 @@ import androidx.lifecycle.lifecycleScope
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.R
 import com.andrerinas.openheadunit.aap.AapService
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallCover
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswIdriveReturn
 import com.andrerinas.openheadunit.app.SurfaceActivity
 import com.andrerinas.openheadunit.connection.carplaybox.CarPlayBoxViewFit
 import com.andrerinas.openheadunit.connection.carplaynative.airplay.CarPlayHidInput
+import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.ExternalBtTransportPolicy
+import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeAaHandshakeManager
 import com.andrerinas.openheadunit.contract.KeyIntent
 import com.andrerinas.openheadunit.decoder.video.DecoderStopPolicy
 import com.andrerinas.openheadunit.decoder.video.VideoSurfaceKind
 import com.andrerinas.openheadunit.utils.AppLog
+import com.andrerinas.openheadunit.utils.CarLauncherManager
 import com.andrerinas.openheadunit.utils.IntentFilters
 import com.andrerinas.openheadunit.utils.Settings
 import com.andrerinas.openheadunit.utils.SystemUI
@@ -47,12 +53,18 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
     private var loadingOverlay: android.view.View? = null
     private var ownedSurface: Surface? = null
     private var isKeyEventReceiverRegistered = false
+    private var callCover: KswCallCover? = null
+    private var idriveReturn: KswIdriveReturn? = null
+    private var leavingOnPurpose = false
+    private val stopDispatched = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val isKsw by lazy { KswCarPlay.available(this) }
+    private val loggedKeys = HashSet<Int>()
 
     private val keyEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val event = IntentCompat.getParcelableExtra(intent, KeyIntent.extraEvent, KeyEvent::class.java) ?: return
             if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
-                dispatchCarPlayKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN)
+                dispatchCarPlayKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN, "broadcast")
             }
         }
     }
@@ -71,12 +83,24 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
         projectionView = findViewById(R.id.carplay_box_view)
         loadingOverlay = findViewById(R.id.carplay_loading_overlay)
         findViewById<android.view.View>(R.id.carplay_loading_cancel)?.setOnClickListener {
-            if (usingWireless) {
-                wirelessManager?.stopSession(CarPlayNativeManager.USER_EXIT)
-            } else {
-                wiredManager?.stop(CarPlayNativeManager.USER_EXIT)
+            stopSessionAsync(CarPlayNativeManager.USER_EXIT)
+            finishSafely()
+        }
+        if (KswCarPlay.wanted(this)) {
+            // Checked when it acts: only a session that still runs is brought back.
+            // The session is named by how many had ended: one that ended and another that began is not raised for the first.
+            callCover = KswCallCover(
+                applicationContext.contentResolver,
+                { settings.raiseProjectionDuringCall && (wirelessManager?.isLive == true || wiredManager?.isLive == true) },
+                { wirelessManager?.ends?.value to wiredManager?.ends?.value },
+            ) {
+                AapService.instance?.raiseCarPlayNative()
+            }.also { it.start() }
+            idriveReturn = KswIdriveReturn(
+                session = { wirelessManager?.ends?.value },
+            ) {
+                if (wirelessManager?.isLive == true) AapService.instance?.raiseCarPlayNative()
             }
-            finish()
         }
         projectionView.appliesProjectionScale = false
         SystemUI.apply(window, container, settings.fullscreenMode, notesCanvas = false)
@@ -96,7 +120,7 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
         val live = if (usingWireless) wireless?.isLive == true else wired?.isLive == true
         if (!live) {
             AppLog.i("CarPlayNativeActivity: no live native session, closing")
-            finish()
+            finishSafely()
             return
         }
         val initialSize = if (usingWireless) wireless?.videoSize?.value else wired?.videoSize?.value
@@ -112,10 +136,10 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
 
         if (usingWireless && wireless != null) {
             lifecycleScope.launch {
-                wireless.phase.collect { if (CarPlayNativeScreenPolicy.finish(it, wireless.isLive)) finish() }
+                wireless.phase.collect { if (CarPlayNativeScreenPolicy.finish(it, wireless.isLive)) finishSafely() }
             }
             lifecycleScope.launch {
-                wireless.ends.collect { if (CarPlayNativeScreenPolicy.finishOnEnds(startEnds, it)) finish() }
+                wireless.ends.collect { if (CarPlayNativeScreenPolicy.finishOnEnds(startEnds, it)) finishSafely() }
             }
             lifecycleScope.launch {
                 wireless.hostUiRequests.collect { if (it > startUiRequests) handleOemReturn() }
@@ -130,10 +154,10 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
             }
         } else if (wired != null) {
             lifecycleScope.launch {
-                wired.phase.collect { if (CarPlayNativeScreenPolicy.finish(it, wired.isLive)) finish() }
+                wired.phase.collect { if (CarPlayNativeScreenPolicy.finish(it, wired.isLive)) finishSafely() }
             }
             lifecycleScope.launch {
-                wired.ends.collect { if (CarPlayNativeScreenPolicy.finishOnEnds(startEnds, it)) finish() }
+                wired.ends.collect { if (CarPlayNativeScreenPolicy.finishOnEnds(startEnds, it)) finishSafely() }
             }
             lifecycleScope.launch {
                 wired.hostUiRequests.collect { if (it > startUiRequests) handleOemReturn() }
@@ -152,9 +176,22 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
     private data class ExitOption(val titleResId: Int, val iconResId: Int, val iconColor: Int)
 
     private fun handleOemReturn() {
+        leavingOnPurpose = true
         when (settings.aaExitAction) {
             com.andrerinas.openheadunit.utils.Settings.ExitAction.OEM_LAUNCHER -> {
                 AppLog.i("CarPlayNativeActivity: OEM return -> OEM launcher (keeping CarPlay alive)")
+                if (isKsw && CarLauncherManager.isDefaultLauncher(this)) {
+                    val kswIntent = packageManager.getLaunchIntentForPackage(KSW_LAUNCHER_PACKAGE)
+                        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (kswIntent != null) {
+                        try {
+                            startActivity(kswIntent)
+                            return
+                        } catch (_: Exception) {
+                            // Fall through to CATEGORY_HOME / moveTaskToBack(true).
+                        }
+                    }
+                }
                 try {
                     startActivity(
                         Intent(Intent.ACTION_MAIN)
@@ -174,12 +211,8 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
             }
             com.andrerinas.openheadunit.utils.Settings.ExitAction.DISCONNECT -> {
                 AppLog.i("CarPlayNativeActivity: OEM return -> disconnecting CarPlay session")
-                if (usingWireless) {
-                    wirelessManager?.stopSession(CarPlayNativeManager.USER_EXIT)
-                } else {
-                    wiredManager?.stop(CarPlayNativeManager.USER_EXIT)
-                }
-                finish()
+                stopSessionAsync(CarPlayNativeManager.USER_EXIT)
+                finishSafely()
             }
         }
     }
@@ -199,7 +232,10 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
         val dialogInflater = android.view.LayoutInflater.from(builder.context)
         val options = buildList {
             add(ExitOption(R.string.exit_dialog_stop, R.drawable.ic_stop, android.graphics.Color.RED))
-            if (usingWireless && settings.showsWifi()) {
+            // As in Android Auto's menu: with an external Bluetooth module there is nothing that this could switch.
+            if (usingWireless && settings.showsWifi() &&
+                !ExternalBtTransportPolicy.usesExternalModule(NativeAaHandshakeManager.transportRoute(this@CarPlayNativeActivity))
+            ) {
                 add(ExitOption(R.string.switch_driver, R.drawable.ic_phone, android.graphics.Color.LTGRAY))
             }
             add(ExitOption(R.string.exit_dialog_background, R.drawable.ic_home, android.graphics.Color.LTGRAY))
@@ -224,33 +260,49 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
             .setAdapter(adapter) { _, which ->
                 when (options[which].titleResId) {
                     R.string.exit_dialog_stop -> {
-                        if (usingWireless) {
-                            wirelessManager?.stopSession(CarPlayNativeManager.USER_EXIT)
-                        } else {
-                            wiredManager?.stop(CarPlayNativeManager.USER_EXIT)
-                        }
+                        stopSessionAsync(CarPlayNativeManager.USER_EXIT)
                         if (ExitActionPolicy.dialogStop(settings.exitStopsEverything) == ExitActionPolicy.Action.STOP_SERVICE) {
                             ContextCompat.startForegroundService(this, Intent(this, AapService::class.java).apply {
                                 action = AapService.ACTION_STOP_SERVICE
                             })
                         }
-                        finish()
+                        finishSafely()
                     }
                     R.string.switch_driver -> {
                         val switchIntent = Intent(this, AapService::class.java).apply {
                             action = AapService.ACTION_NATIVE_AA_SWITCH_DEVICE
                         }
                         androidx.core.content.ContextCompat.startForegroundService(this, switchIntent)
-                        finish()
+                        finishSafely()
                     }
                     R.string.exit_dialog_background -> {
                         // Leave the session running and return to the app home screen.
-                        finish()
+                        finishSafely()
                     }
                 }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    private fun finishSafely() {
+        if (!isFinishing && !isDestroyed) finish()
+    }
+
+    private fun stopSessionAsync(reason: String) {
+        leavingOnPurpose = true
+        // Guard Mockito CALLS_REAL_METHODS unit tests where Kotlin field initializers do not run.
+        val guard: java.util.concurrent.atomic.AtomicBoolean? = stopDispatched
+        if (guard != null && !guard.compareAndSet(false, true)) return
+        val wireless = if (usingWireless) wirelessManager else null
+        val wired = if (!usingWireless) wiredManager else null
+        if (wireless == null && wired == null) return
+        // CR1-12: Always dispatch off Main outside AapService.serviceScope so an immediate
+        // ACTION_STOP_SERVICE (cancelling serviceScope) can never abort stopSession(USER_EXIT)
+        // before the user-exit hold is recorded.
+        Thread({ runCatching { wireless?.stopSession(reason) ?: wired?.stop(reason) } }, "carplay-stop").apply {
+            isDaemon = true
+        }.start()
     }
 
     private fun hideLoadingOverlay() {
@@ -309,27 +361,35 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if ((event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) &&
-            dispatchCarPlayKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN)
+            dispatchCarPlayKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN, "activity")
         ) {
             return true
         }
         return super.dispatchKeyEvent(event)
     }
 
-    private fun dispatchCarPlayKey(keyCode: Int, isDown: Boolean): Boolean {
+    private fun dispatchCarPlayKey(keyCode: Int, isDown: Boolean, origin: String): Boolean {
         val btLink = App.provide(this).commManager.btMediaLinkForKeys()
         val report = CarPlayHidInput.reportForKey(
             keyCode, isDown, settings.mediaKeyRouting, btLink, settings.keyBindings,
+            knobTurnsAsUpDown = isKsw,
         ) ?: return false
-        return if (usingWireless) {
+        val sent = if (usingWireless) {
             wirelessManager?.sendHidReport(report.uid, report.bytes) == true
         } else {
             wiredManager?.sendHidReport(report.uid, report.bytes) == true
         }
+        if (isDown && loggedKeys.add(keyCode)) {
+            AppLog.i("CarPlayNative: key $keyCode goes to the iPhone as ${report.bytes.joinToString(",")}, sent=$sent")
+        }
+        return sent
     }
 
     override fun onResume() {
         super.onResume()
+        callCover?.onUncovered()
+        leavingOnPurpose = false
+        idriveReturn?.onResumed()
         if (::container.isInitialized) {
             SystemUI.apply(window, container, settings.fullscreenMode, notesCanvas = false)
         }
@@ -346,17 +406,22 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
             isKeyEventReceiverRegistered = false
         }
         App.provide(this).carKeysManager.onSessionEnded()
+        if (!isFinishing) callCover?.onCovered()
+        idriveReturn?.onPaused(onPurpose = isFinishing || leavingOnPurpose)
         super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        idriveReturn?.onFocus(hasFocus)
         if (hasFocus && ::container.isInitialized) {
             SystemUI.apply(window, container, settings.fullscreenMode, notesCanvas = false)
         }
     }
 
     override fun onDestroy() {
+        callCover?.stop()
+        idriveReturn?.stop()
         ownedSurface?.let { videoDecoder.detachSurfaceIfCurrent(it, DecoderStopPolicy.REASON_SURFACE_DESTROYED) }
         ownedSurface = null
         projectionView.removeCallback(this)
@@ -364,6 +429,8 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
     }
 
     companion object {
+        private const val KSW_LAUNCHER_PACKAGE = "com.wits.ksw"
+
         fun intent(context: Context): Intent =
             Intent(context, CarPlayNativeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }

@@ -2,6 +2,7 @@ package com.andrerinas.openheadunit.utils.adb;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.Charset;
@@ -26,6 +27,8 @@ public class AdbProtocol {
 
     public static final int CONNECT_VERSION = 0x01000000;
     public static final int CONNECT_MAXDATA = 4096;
+    /** Hard cap on incoming ADB message payloads before allocating a buffer (ADB v2 max is 1 MiB). */
+    public static final int MAX_PAYLOAD_LENGTH = 1024 * 1024;
     public static final byte[] CONNECT_PAYLOAD = "host::\u0000".getBytes(UTF_8);
 
     public static final class AdbMessage {
@@ -56,6 +59,12 @@ public class AdbProtocol {
             adbMessage.checksum = header.getInt();
             adbMessage.magic = header.getInt();
 
+            if (adbMessage.magic != ~adbMessage.command) {
+                throw new IOException("Invalid ADB message magic");
+            }
+            if (adbMessage.payloadLength < 0 || adbMessage.payloadLength > MAX_PAYLOAD_LENGTH) {
+                throw new IOException("ADB payload length out of bounds: " + adbMessage.payloadLength);
+            }
             if (adbMessage.payloadLength > 0) {
                 adbMessage.payload = new byte[adbMessage.payloadLength];
                 int payloadRead = 0;
@@ -68,6 +77,64 @@ public class AdbProtocol {
                 }
             }
             return adbMessage;
+        }
+
+        /**
+         * Parses one ADB message while enforcing an absolute monotonic [deadlineNs] across every read call so a
+         * trickling peer cannot keep resetting the per-read socket timeout past the caller's deadline.
+         */
+        public static AdbMessage parseAdbMessage(Socket socket, long deadlineNs, int stepCapMs) throws IOException {
+            InputStream inputStream = socket.getInputStream();
+            AdbMessage adbMessage = new AdbMessage();
+            ByteBuffer header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
+            readFullyBounded(socket, inputStream, header.array(), 24, deadlineNs, stepCapMs);
+
+            adbMessage.command = header.getInt();
+            adbMessage.arg0 = header.getInt();
+            adbMessage.arg1 = header.getInt();
+            adbMessage.payloadLength = header.getInt();
+            adbMessage.checksum = header.getInt();
+            adbMessage.magic = header.getInt();
+
+            if (adbMessage.magic != ~adbMessage.command) {
+                throw new IOException("Invalid ADB message magic");
+            }
+            if (adbMessage.payloadLength < 0 || adbMessage.payloadLength > MAX_PAYLOAD_LENGTH) {
+                throw new IOException("ADB payload length out of bounds: " + adbMessage.payloadLength);
+            }
+            if (adbMessage.payloadLength > 0) {
+                adbMessage.payload = new byte[adbMessage.payloadLength];
+                readFullyBounded(socket, inputStream, adbMessage.payload, adbMessage.payloadLength, deadlineNs, stepCapMs);
+            }
+            return adbMessage;
+        }
+
+        private static void readFullyBounded(
+                Socket socket,
+                InputStream inputStream,
+                byte[] buffer,
+                int length,
+                long deadlineNs,
+                int stepCapMs
+        ) throws IOException {
+            int offset = 0;
+            while (offset < length) {
+                long remainingNs = deadlineNs - System.nanoTime();
+                if (remainingNs <= 0L) {
+                    throw new IOException("adbd operation timed out");
+                }
+                long remainingMs = (remainingNs + 999_999L) / 1_000_000L;
+                int timeoutMs = (int) Math.max(1L, Math.min(remainingMs, Math.max(1, stepCapMs)));
+                socket.setSoTimeout(timeoutMs);
+                int count = inputStream.read(buffer, offset, length - offset);
+                if (count < 0) {
+                    throw new IOException("Stream closed");
+                }
+                offset += count;
+            }
+            if (System.nanoTime() > deadlineNs) {
+                throw new IOException("adbd operation timed out");
+            }
         }
     }
 

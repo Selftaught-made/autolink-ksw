@@ -283,4 +283,31 @@ class NativeGroupBandPolicyTest {
         assertFalse(NativeGroupBandPolicy.storesBandedRefusalAt(2437))
         assertFalse(NativeGroupBandPolicy.storesBandedRefusalAt(0))
     }
+
+    @Test
+    fun `automatic 5GHz matches joined non-DFS 5GHz station frequency for single-channel concurrency`() {
+        assertEquals(5240, NativeGroupBandPolicy.stationMatchedFrequencyMhz(Band.GHZ_5, chosenChannel = 0, stationFrequencyMhz = 5240))
+        assertEquals(5180, NativeGroupBandPolicy.stationMatchedFrequencyMhz(Band.GHZ_5, chosenChannel = 0, stationFrequencyMhz = 5180))
+        assertEquals(5745, NativeGroupBandPolicy.stationMatchedFrequencyMhz(Band.GHZ_5, chosenChannel = 0, stationFrequencyMhz = 5745))
+    }
+
+    @Test
+    fun `station frequency matching never overrides a pinned channel, 2_4GHz band, DFS channel, or unassociated station`() {
+        assertEquals(0, NativeGroupBandPolicy.stationMatchedFrequencyMhz(Band.GHZ_5, chosenChannel = 36, stationFrequencyMhz = 5240))
+        assertEquals(0, NativeGroupBandPolicy.stationMatchedFrequencyMhz(Band.GHZ_2_4, chosenChannel = 0, stationFrequencyMhz = 5240))
+        assertEquals(0, NativeGroupBandPolicy.stationMatchedFrequencyMhz(Band.GHZ_5, chosenChannel = 0, stationFrequencyMhz = 5260))
+        assertEquals(0, NativeGroupBandPolicy.stationMatchedFrequencyMhz(Band.GHZ_5, chosenChannel = 0, stationFrequencyMhz = 2437))
+        assertEquals(0, NativeGroupBandPolicy.stationMatchedFrequencyMhz(Band.GHZ_5, chosenChannel = 0, stationFrequencyMhz = 0))
+    }
+
+    @Test
+    fun `idle 5GHz group on a different channel than joined 5GHz station is replaced for SCC, but never when occupied`() {
+        assertTrue(NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(P2pBandPreference.AUTO, 0, 5220, 5240, hasClients = false))
+        assertFalse(NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(P2pBandPreference.AUTO, 0, 5240, 5240, hasClients = false))
+        assertFalse(NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(P2pBandPreference.AUTO, 0, 5220, 5240, hasClients = true))
+        assertFalse(NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(P2pBandPreference.AUTO, 36, 5220, 5240, hasClients = false))
+        assertFalse(NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(P2pBandPreference.FORCE_2_4GHZ, 0, 5220, 5240, hasClients = false))
+        assertFalse(NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(P2pBandPreference.AUTO, 0, 5220, 0, hasClients = false))
+        assertFalse(NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(P2pBandPreference.AUTO, 0, 5220, 2437, hasClients = false))
+    }
 }

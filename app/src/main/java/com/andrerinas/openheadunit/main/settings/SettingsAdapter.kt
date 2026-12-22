@@ -57,8 +57,6 @@ sealed class SettingItem {
         /** The text the (?) opens. */
         @StringRes val helpResId: Int? = null,
         val searchKeywords: String? = null,
-        /** False greys the row out and ignores its picker and test button, as on [SettingEntry]. */
-        val isEnabled: Boolean = true,
         val onClick: (settingId: String) -> Unit,
         val onTest: () -> Unit
     ) : SettingItem()
@@ -341,11 +339,8 @@ class SettingsAdapter : ListAdapter<SettingItem, RecyclerView.ViewHolder>(Settin
             } else {
                 settingDescription.visibility = View.GONE
             }
-            itemView.alpha = if (setting.isEnabled) 1.0f else 0.5f
-            itemView.isClickable = setting.isEnabled
-            testButton.isEnabled = setting.isEnabled
-            itemView.setOnClickListener { if (setting.isEnabled) setting.onClick(setting.stableId) }
-            testButton.setOnClickListener { if (setting.isEnabled) setting.onTest() }
+            itemView.setOnClickListener { setting.onClick(setting.stableId) }
+            testButton.setOnClickListener { setting.onTest() }
         }
     }
 
@@ -569,8 +564,7 @@ class SettingsAdapter : ListAdapter<SettingItem, RecyclerView.ViewHolder>(Settin
                     oldItem.textResId == newItem.textResId && oldItem.isEnabled == newItem.isEnabled
                 oldItem is SettingItem.StreamSettingEntry && newItem is SettingItem.StreamSettingEntry ->
                     oldItem.nameResId == newItem.nameResId && oldItem.value == newItem.value &&
-                        oldItem.descriptionResId == newItem.descriptionResId && oldItem.helpResId == newItem.helpResId &&
-                        oldItem.isEnabled == newItem.isEnabled
+                        oldItem.descriptionResId == newItem.descriptionResId && oldItem.helpResId == newItem.helpResId
                 oldItem is SettingItem.SegmentedButtonSettingEntry && newItem is SettingItem.SegmentedButtonSettingEntry ->
                     oldItem.nameResId == newItem.nameResId && oldItem.options == newItem.options && oldItem.selectedIndex == newItem.selectedIndex &&
                         oldItem.helpResId == newItem.helpResId

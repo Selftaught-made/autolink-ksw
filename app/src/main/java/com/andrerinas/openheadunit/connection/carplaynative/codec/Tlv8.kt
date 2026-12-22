@@ -8,6 +8,7 @@ package com.andrerinas.openheadunit.connection.carplaynative.codec
 object Tlv8 {
     private const val SEPARATOR = 0xff
     private const val MAX_FRAGMENT = 255
+    internal const val MAX_ITEM_BYTES = 64 * 1024
 
     class Item(val type: Int, val value: ByteArray)
 
@@ -33,21 +34,41 @@ object Tlv8 {
     }
 
     /** A later item of one type replaces an earlier one, unless the earlier one ended on a full fragment. */
-    fun decode(buf: ByteArray): Map<Int, ByteArray> {
-        val out = LinkedHashMap<Int, ByteArray>()
+    fun decode(buf: ByteArray, maxItemBytes: Int = MAX_ITEM_BYTES, strict: Boolean = false): Map<Int, ByteArray> {
+        val builders = LinkedHashMap<Int, java.io.ByteArrayOutputStream>()
         var p = 0
         var lastType = -1
         var lastLength = -1
         while (p + 2 <= buf.size) {
             val type = buf[p].toInt() and 0xff
             val length = buf[p + 1].toInt() and 0xff
-            val value = buf.copyOfRange(p + 2, minOf(p + 2 + length, buf.size))
+            if (strict && type == SEPARATOR && length != 0) {
+                throw IllegalArgumentException("tlv8: separator must have zero length")
+            }
+            if (strict && p + 2 + length > buf.size) {
+                throw IllegalArgumentException("tlv8: truncated item 0x${type.toString(16)}")
+            }
+            val avail = minOf(length, buf.size - (p + 2))
+            val start = p + 2
             p += 2 + length
-            val previous = out[type]
-            out[type] = if (type == lastType && lastLength == MAX_FRAGMENT && previous != null) previous + value else value
+            val continuing = type == lastType && lastLength == MAX_FRAGMENT
+            val stream = if (continuing) {
+                builders[type] ?: java.io.ByteArrayOutputStream(avail).also { builders[type] = it }
+            } else {
+                java.io.ByteArrayOutputStream(avail).also { builders[type] = it }
+            }
+            if (stream.size() + avail > maxItemBytes) {
+                throw IllegalArgumentException("tlv8: item 0x${type.toString(16)} exceeds $maxItemBytes bytes")
+            }
+            stream.write(buf, start, avail)
             lastType = type
             lastLength = length
         }
+        if (strict && p != buf.size) {
+            throw IllegalArgumentException("tlv8: trailing truncated header")
+        }
+        val out = LinkedHashMap<Int, ByteArray>(builders.size)
+        for ((k, v) in builders) out[k] = v.toByteArray()
         return out
     }
 }

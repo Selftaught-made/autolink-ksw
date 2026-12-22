@@ -162,6 +162,9 @@ class CommManager(
             val reachedSsl: Boolean = false,
             val endedBy: EndCause = EndCause.APP,
             val transport: ProjectionConnection.Type? = null,
+            /** Originating connectedSerial of the session this terminal ended (R8). */
+            val endedSerial: Long = 0L,
+            internal val endedSocketTag: Any? = null,
         ) : ConnectionState() {
             override fun toString() = "Disconnected(isClean=$isClean, isUserExit=$isUserExit, " +
                 "reason=$reason, restartEndpoint=$restartEndpoint, settingsRestartUntilMs=$settingsRestartUntilMs, " +
@@ -278,6 +281,8 @@ class CommManager(
     var onAaPlaybackStatus: ((MediaPlayback.MediaPlaybackStatus, AaPresentationSession) -> Unit)? = null
     /** Runs on Main after the retired transport's final claimed display callback. */
     var onAaPresentationClosed: ((AaPresentationSession) -> Unit)? = null
+    /** Verified phone Bluetooth MAC reported by the phone inside the authenticated AAP session (GAL 0x8001), tagged with its originating [connectedSerial]. */
+    var onAaPeerBluetoothAddress: ((String, Long) -> Unit)? = null
 
     // Creation/publication, saved audio settings and the first disconnect decision share one
     // boundary. Network handshake and final connection teardown run outside this lock.
@@ -419,6 +424,9 @@ class CommManager(
     /** The totals at the last inbound window close; see [InboundRateMonitor.windowEdge]. */
     val inboundWindowEdge: InboundRateMonitor.Totals? get() = _transport?.inboundWindowEdge
 
+    /** Names the connection that runs now: a new connection is never the same. Only compared, never used. */
+    internal val sessionToken: Any? get() = _transport
+
     internal fun usbIdleProbeTimedOut(): Boolean = _transport?.usbIdleProbeTimedOut() == true
 
     /**
@@ -468,6 +476,14 @@ class CommManager(
             val state = _connectionState.value
             if ((state is ConnectionState.HandshakeComplete || state is ConnectionState.TransportStarted) &&
                 _transport?.aapAudio?.sessionConfig?.enabled == true) acceptedWirelessSession else null
+        }
+
+    /** Remote host IP of the active non-loopback wireless projection socket, for correlating WPP-over-TCP candidates only. */
+    internal val activeWirelessPeerHost: String?
+        get() = synchronized(transportLifecycleLock) {
+            (_connection as? SocketProjectionConnection)
+                ?.takeIf { !it.isLoopbackPeer && !it.isSingleMessage && !disconnectRequested }
+                ?.remoteHostAddress
         }
 
     /** `true` when this session, or the attempt in flight, runs over a USB cable. */
@@ -746,8 +762,11 @@ class CommManager(
         restartEndpoint: Pair<String, Int>? = null,
         expectedState: ConnectionState.Disconnected? = null,
         admission: ConnectionAdmission = ConnectionAdmission.UNRESTRICTED,
+        socketTag: Any? = null,
+        onRejectedOrFailed: (() -> Unit)? = null,
     ) = withContext(Dispatchers.IO) {
         var claim: ConnectionArbiter.Claim? = null
+        var publishedTag = false
         // Match publication's lock order: lifecycle, producer, then arbiter. Save admission
         // also takes the lifecycle lock before the arbiter; reversing it can deadlock.
         synchronized(transportLifecycleLock) {
@@ -762,15 +781,62 @@ class CommManager(
         if (ownedClaim == null) {
             HeldServerSocket.abandon(socket)
             try { socket.close() } catch (_: Exception) {}
+            onRejectedOrFailed?.invoke()
             if (admission !== ConnectionAdmission.UNRESTRICTED) throw ConnectionAdmissionRejectedException()
             return@withContext
         }
         noteClaimedEndpoint(ownedClaim, socketEndpoint(socket))
         HeldServerSocket.settle(socket)
         try {
-            if (admission === ConnectionAdmission.UNRESTRICTED) connectSocket(socket, restartEndpoint, expectedState)
-            else connectAdmittedSocket(socket, admission.withClaim(ownedClaim), restartEndpoint, expectedState)
-        } finally { releaseClaim(ownedClaim) }
+            publishedTag = if (admission === ConnectionAdmission.UNRESTRICTED) {
+                connectSocket(socket, restartEndpoint, expectedState, socketTag)
+            } else {
+                connectAdmittedSocket(socket, admission.withClaim(ownedClaim), restartEndpoint, expectedState, socketTag)
+                true
+            }
+        } finally {
+            releaseClaim(ownedClaim)
+            if (!publishedTag) onRejectedOrFailed?.invoke()
+        }
+    }
+
+    /** N1: immutable owner tag bound 1-to-1 to the winning connected socket inside [transportLifecycleLock]. */
+    @Volatile
+    private var activeSocketTag: Any? = null
+    val currentConnectedSocketTag: Any?
+        get() = synchronized(transportLifecycleLock) { activeSocketTag }
+
+    /** N6: scoped disconnect that only tears down the connection matching [expectedSerial]. */
+    fun disconnectIfSerial(
+        expectedSerial: Long,
+        sendByeBye: Boolean = true,
+        isUserExit: Boolean = false,
+        honorKillOnDisconnect: Boolean = false,
+    ): Boolean {
+        return synchronized(transportLifecycleLock) {
+            if (expectedSerial <= 0L || connectedSerial != expectedSerial ||
+                (_connection == null && _transport == null)
+            ) return@synchronized false
+            disconnect(sendByeBye = sendByeBye, isUserExit = isUserExit, honorKillOnDisconnect = honorKillOnDisconnect)
+            true
+        }
+    }
+
+    /** N6 / N7: scoped disconnect that only tears down the connection owning [tag]. */
+    fun disconnectIfSocketTag(
+        tag: Any?,
+        sendByeBye: Boolean = false,
+        isUserExit: Boolean = false,
+        honorKillOnDisconnect: Boolean = false,
+    ): Boolean {
+        if (tag == null) return false
+        return synchronized(transportLifecycleLock) {
+            if (activeSocketTag !== tag ||
+                (_connection == null && _transport == null && _connectionState.value !is ConnectionState.Connecting)
+            ) return@synchronized false
+            disconnect(sendByeBye = sendByeBye, isUserExit = isUserExit, honorKillOnDisconnect = honorKillOnDisconnect)
+            true
+        }
     }
 
     private suspend fun connectAdmittedSocket(
@@ -778,6 +844,7 @@ class CommManager(
         admission: ConnectionAdmission,
         restartEndpoint: Pair<String, Int>?,
         expectedState: ConnectionState.Disconnected?,
+        socketTag: Any? = null,
     ) {
         var transferred = false
         var terminal: ConnectionState? = null
@@ -812,6 +879,10 @@ class CommManager(
                         physicalConnectionReached = true
                         disconnectRequested = false
                         _connection = candidate
+                        activeSocketTag = socketTag
+                        if (socketTag != null && socket !is NearbySocket) {
+                            settings.saveLastConnection(type = Settings.CONNECTION_TYPE_WIFI, ip = socket.inetAddress?.hostAddress ?: "")
+                        }
                         markConnected()
                         true
                     }
@@ -834,7 +905,8 @@ class CommManager(
         socket: Socket,
         restartEndpoint: Pair<String, Int>?,
         expectedState: ConnectionState.Disconnected?,
-    ) {
+        socketTag: Any? = null,
+    ): Boolean {
         // Another caller already started the connection — do nothing.
         if (_connectionState.value is ConnectionState.Connecting) {
             // [BUG_FIX] But close what we are refusing. A socket handed to connect() has no
@@ -850,16 +922,17 @@ class CommManager(
             // the user restarts it by hand.
             AppLog.i("CommManager: Connect already in progress; closing the handed-over socket")
             try { socket.close() } catch (e: Exception) {}
-            return
+            return false
         }
 
         _disconnectJob?.join()
 
         var conn: ProjectionConnection? = null
+        var published = false
         val (attempt, previous) = synchronized(transportLifecycleLock) {
             if (expectedState != null && !expectedState.acceptsSettingsRestart(_connectionState.value)) {
                 try { socket.close() } catch (_: Exception) {}
-                return
+                return false
             }
             lastAttemptedEndpoint = socketEndpoint(socket)
             outgoingEndpoint = restartEndpoint
@@ -868,6 +941,7 @@ class CommManager(
             physicalConnectionReached = false
             usbSaveOwner = null
             disconnectRequested = false
+            activeSocketTag = socketTag
             _connectionState.value = ConnectionState.Connecting
             val previous = _connection
             _connection = null
@@ -881,7 +955,7 @@ class CommManager(
                 if (connectionAttempt !== attempt || disconnectRequested) false
                 else { _connection = candidate; true }
             }
-            if (!registered) return
+            if (!registered) return false
 
             val opened = candidate.connect()
             synchronized(transportLifecycleLock) {
@@ -895,24 +969,30 @@ class CommManager(
                     if (socket !is NearbySocket) {
                         settings.saveLastConnection(type = Settings.CONNECTION_TYPE_WIFI, ip = socket.inetAddress?.hostAddress ?: "")
                     }
+                    activeSocketTag = socketTag
+                    published = true
                     markConnected()
                 } else {
+                    if (activeSocketTag === socketTag) activeSocketTag = null
                     disconnect(sendByeBye = false, isUserExit = false, honorKillOnDisconnect = false)
                 }
             }
         } catch (e: Exception) {
             synchronized(transportLifecycleLock) {
-                if (connectionAttempt !== attempt || disconnectRequested) return
+                if (connectionAttempt !== attempt || disconnectRequested) return false
+                if (activeSocketTag === socketTag) activeSocketTag = null
                 onSessionFailure?.invoke("connect_failed")
                 _connectionState.value = ConnectionState.Error("Connection failed: ${e.message}")
                 disconnect(sendByeBye = false, isUserExit = false, honorKillOnDisconnect = false)
             }
         } finally {
             val retired = synchronized(transportLifecycleLock) {
+                if (!published && activeSocketTag === socketTag) activeSocketTag = null
                 connectionAttempt !== attempt || disconnectRequested || _connection !== conn
             }
             if (retired) conn?.disconnect()
         }
+        return published
     }
 
     /**
@@ -1118,14 +1198,23 @@ class CommManager(
                     _connectionState.value = ConnectionState.StartingTransport
                     if (_transport == null) {
                         val audioManager = context.getSystemService(Application.AUDIO_SERVICE) as AudioManager
+                        val owningSerial = connectedSerial
+                        var createdTransport: AapTransport? = null
                         val candidate = AapTransport(
                             audioDecoder, videoDecoder, audioManager, settings, _backgroundNotification,
                             context, externalSsl = aapSslContext,
                             onAaMediaMetadata = { meta, session -> onAaMediaMetadata?.invoke(meta, session) },
                             onAaPlaybackStatus = { status, session -> onAaPlaybackStatus?.invoke(status, session) },
                             onAaPresentationClosed = { session -> onAaPresentationClosed?.invoke(session) },
+                            onAaPeerBluetoothAddress = { mac ->
+                                val live = synchronized(transportLifecycleLock) {
+                                    !disconnectRequested && _transport === createdTransport && connectedSerial == owningSerial
+                                }
+                                if (live) onAaPeerBluetoothAddress?.invoke(mac, owningSerial)
+                            },
                             nightOverlayState = com.andrerinas.openheadunit.App.provide(context).nightOverlayState
                         )
+                        createdTransport = candidate
                         candidate.setProjectionVideoFocusSuppressed(projectionVideoFocusSuppressed)
                         // A late quit belongs only to the transport that installed this callback.
                         candidate.onQuit = { isClean -> transportedQuited(candidate, isClean) }
@@ -1394,7 +1483,7 @@ class CommManager(
         _disconnectJob = _scope.launch { doDisconnect(sendByeBye = false) }
         source.retirePresentation()
         _connectionState.value = ConnectionState.Disconnected(isClean, isUserExit = wasUserExit, wasLoopbackSession = isLoopbackSession, hadPhysicalConnection = physicalConnectionReached, settingsRetryOwner = save, endedAttempt = connectionAttempt,
-            reachedSsl = endedSsl, endedBy = EndCausePolicy.ofTransportQuit(isClean, wasUserExit), transport = endedType)
+            reachedSsl = endedSsl, endedBy = EndCausePolicy.ofTransportQuit(isClean, wasUserExit), transport = endedType, endedSerial = connectedSerial, endedSocketTag = activeSocketTag)
         if (settings.killOnDisconnect) {
             context.sendBroadcast(android.content.Intent("com.andrerinas.openheadunit.ACTION_FINISH_ACTIVITIES").apply {
                 setPackage(context.packageName)
@@ -1403,6 +1492,7 @@ class CommManager(
                 // Stop the foreground service first to remove the notification
                 val stopIntent = android.content.Intent(context, com.andrerinas.openheadunit.aap.AapService::class.java).apply {
                     action = com.andrerinas.openheadunit.aap.AapService.ACTION_STOP_SERVICE
+                    putExtra(com.andrerinas.openheadunit.aap.AapService.EXTRA_INTERNAL_PROJECTION_STOP, !wasUserExit)
                 }
                 com.andrerinas.openheadunit.aap.AapService.killProcessOnDestroy = true
                 com.andrerinas.openheadunit.aap.AapService.destroyIsUserStop = wasUserExit
@@ -1866,6 +1956,8 @@ class CommManager(
                 SystemClock.elapsedRealtime() + SettingsRestartRecovery.WINDOW_MS else 0L,
             endedAttempt = connectionAttempt,
             reachedSsl = endedSsl, endedBy = EndCausePolicy.ofDisconnect(isUserExit, endedBy), transport = endedType,
+            endedSerial = connectedSerial,
+            endedSocketTag = activeSocketTag,
         )
         if (settings.killOnDisconnect && honorKillOnDisconnect) {
             context.sendBroadcast(android.content.Intent("com.andrerinas.openheadunit.ACTION_FINISH_ACTIVITIES").apply {
@@ -1875,6 +1967,7 @@ class CommManager(
                 // Stop the foreground service first to remove the notification
                 val stopIntent = android.content.Intent(context, com.andrerinas.openheadunit.aap.AapService::class.java).apply {
                     action = com.andrerinas.openheadunit.aap.AapService.ACTION_STOP_SERVICE
+                    putExtra(com.andrerinas.openheadunit.aap.AapService.EXTRA_INTERNAL_PROJECTION_STOP, !isUserExit)
                 }
                 com.andrerinas.openheadunit.aap.AapService.killProcessOnDestroy = true
                 com.andrerinas.openheadunit.aap.AapService.destroyIsUserStop = isUserExit
@@ -1928,8 +2021,9 @@ class CommManager(
             if (_connectionState.value !is ConnectionState.Disconnected) {
                 _transport?.retirePresentation()
                 _connectionState.value = ConnectionState.Disconnected(wasLoopbackSession = isLoopbackSession, hadPhysicalConnection = physicalConnectionReached, endedAttempt = endedAttempt,
-                    reachedSsl = reachedSsl(), transport = _connection?.type)
+                    reachedSsl = reachedSsl(), transport = _connection?.type, endedSerial = connectedSerial, endedSocketTag = activeSocketTag)
             }
+            activeSocketTag = null
             val transport = _transport
             val connection = _connection
             if (transport == null && connection == null) return
@@ -2092,7 +2186,7 @@ class CommManager(
             _disconnectJob = cleanup
             _transport?.retirePresentation()
             _connectionState.value = ConnectionState.Disconnected(isClean = false, isUserExit = false, wasLoopbackSession = isLoopbackSession, hadPhysicalConnection = physicalConnectionReached, endedAttempt = connectionAttempt,
-                reachedSsl = reachedSsl(), endedBy = EndCause.LINK_GOING_DOWN, transport = _connection?.type)
+                reachedSsl = reachedSsl(), endedBy = EndCause.LINK_GOING_DOWN, transport = _connection?.type, endedSerial = connectedSerial, endedSocketTag = activeSocketTag)
             cleanup
         }
         runBlocking { withTimeoutOrNull(timeoutMs) { job.join() } }

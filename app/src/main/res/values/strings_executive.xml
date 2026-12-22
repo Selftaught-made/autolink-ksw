@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="executive_launcher_setting_title">Executive multi-driver launcher</string>
+    <string name="executive_launcher_setting_desc">Use driver tiles and multi-driver connection settings.</string>
+    <string name="executive_brand_open">BMW</string>
+    <string name="executive_brand_hu">X5</string>
+    <string name="executive_subtitle">Wireless projection</string>
+    <string name="executive_select_driver">SELECT DRIVER</string>
+    <string name="executive_add_device">＋ Add device</string>
+    <string name="executive_cancel">Cancel</string>
+    <string name="executive_disconnect">Disconnect</string>
+    <string name="executive_settings_title">Connection settings</string>
+    <string name="executive_settings_save">Save &amp; return</string>
+    <string name="executive_open_app_settings">OpenHU Settings</string>
+    <string name="executive_preferred_driver">Preferred driver</string>
+    <string name="executive_profile_add_title">Add driver profile</string>
+    <string name="executive_profile_edit_title">Edit driver profile</string>
+    <string name="executive_choose_photo">Choose photo</string>
+    <string name="executive_remove_photo">Remove photo</string>
+    <string name="executive_driver_name_hint">Driver name</string>
+    <string name="executive_device_label_hint">Phone / device label</string>
+    <string name="executive_save_profile">Save profile</string>
+    <string name="executive_remove_profile">Remove profile</string>
+    <string name="executive_empty_title">No driver profiles yet</string>
+    <string name="executive_empty_body">Add up to 8 Android Auto or CarPlay driver profiles to manage wireless connections cleanly.</string>
+    <string name="executive_edit_profile_cd">Edit driver profile</string>
+    <string name="executive_settings_cd">Connection settings</string>
+</resources>

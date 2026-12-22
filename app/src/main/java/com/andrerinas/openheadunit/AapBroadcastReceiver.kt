@@ -78,13 +78,24 @@ class AapBroadcastReceiver : BroadcastReceiver() {
                 com.andrerinas.openheadunit.utils.AppLog.i("AapBroadcastReceiver: not raising the projection, this session was asked for with no_ui")
             }
             if (com.andrerinas.openheadunit.aap.ScreenlessSessionPolicy.followsProjectionRequest(
-                    screenless, component.commManager.connectionState.value is CommManager.ConnectionState.TransportStarted) &&
-                ProjectionRaiseGate.allows(SelfModeCallRaisePolicy.Trigger.SINK_SETUP, opensProjection = true)
+                    screenless, component.commManager.connectionState.value is CommManager.ConnectionState.TransportStarted)
             ) {
-                val aapIntent = Intent(context, AapProjectionActivity::class.java)
-                aapIntent.putExtra(AapProjectionActivity.EXTRA_FOCUS, true)
-                aapIntent.flags = FLAG_ACTIVITY_NEW_TASK
-                context.startActivity(aapIntent)
+                val alreadyFront = AapProjectionActivity.isActivelyFrontForRaiseDedup()
+                if (ProjectionRaiseGate.allows(
+                        SelfModeCallRaisePolicy.Trigger.SINK_SETUP,
+                        opensProjection = true,
+                        recordAutoRaise = !alreadyFront,
+                    )
+                ) {
+                    if (alreadyFront) {
+                        com.andrerinas.openheadunit.utils.AppLog.d("AapBroadcastReceiver: projection already front, skipping redundant raise")
+                    } else {
+                        val aapIntent = Intent(context, AapProjectionActivity::class.java)
+                        aapIntent.putExtra(AapProjectionActivity.EXTRA_FOCUS, true)
+                        aapIntent.flags = FLAG_ACTIVITY_NEW_TASK
+                        context.startActivity(aapIntent)
+                    }
+                }
             }
         }
     }

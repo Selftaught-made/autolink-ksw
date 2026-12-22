@@ -94,4 +94,82 @@ class GalBluetoothControlTest {
         assertFalse(f.replies.single().second())
         verify(f.worker).shutdownNow()
     }
+
+    @Test fun `valid phoneAddress is forwarded ONLY after bonded lookup succeeds while unbonded or placeholder is ignored (E01)`() {
+        val reported = mutableListOf<String>()
+        val jobs = mutableListOf<Runnable>()
+        val worker = mock<ExecutorService>()
+        doAnswer { jobs += it.getArgument<Runnable>(0); null }.whenever(worker).execute(any())
+        var lookupResult = GalBluetoothPairing.Result(MessageStatus.STATUS_SUCCESS, alreadyPaired = true)
+        val control = AapControlBluetooth(
+            mock(),
+            send = { _, _ -> },
+            worker = worker,
+            onPeerBluetoothAddress = { reported += it },
+            lookup = { _, _ -> lookupResult },
+        )
+        control.advertise("AA:BB:CC:DD:EE:01")
+        control.execute(request)
+        // E01: must NOT emit before lookup confirms bond!
+        assertTrue("must not emit before OS bond lookup completes", reported.isEmpty())
+        while (jobs.isNotEmpty()) jobs.removeAt(0).run()
+        assertEquals(listOf("AA:BB:CC:DD:EE:02"), reported)
+
+        // Unbonded lookup (alreadyPaired = false) must NOT emit verified peer address.
+        lookupResult = GalBluetoothPairing.Result(MessageStatus.STATUS_SUCCESS, alreadyPaired = false)
+        val unbondedReq = AapMessage(
+            Channel.ID_BTH,
+            0x8001,
+            Bluetooth.BluetoothPairingRequest.newBuilder()
+                .setPhoneAddress("AA:BB:CC:DD:EE:03")
+                .setPairingMethod(BluetoothPairingMethod.BLUETOOTH_PAIRING_PIN)
+                .build(),
+        )
+        control.execute(unbondedReq)
+        while (jobs.isNotEmpty()) jobs.removeAt(0).run()
+        assertEquals("unbonded phone must never be emitted as corroborated peer", listOf("AA:BB:CC:DD:EE:02"), reported)
+
+        // Placeholder MAC must never be forwarded even when lookup succeeds.
+        lookupResult = GalBluetoothPairing.Result(MessageStatus.STATUS_SUCCESS, alreadyPaired = true)
+        val placeholderReq = AapMessage(
+            Channel.ID_BTH,
+            0x8001,
+            Bluetooth.BluetoothPairingRequest.newBuilder()
+                .setPhoneAddress("02:00:00:00:00:00")
+                .setPairingMethod(BluetoothPairingMethod.BLUETOOTH_PAIRING_PIN)
+                .build(),
+        )
+        control.execute(placeholderReq)
+        while (jobs.isNotEmpty()) jobs.removeAt(0).run()
+        assertEquals("placeholder MAC must never be forwarded", listOf("AA:BB:CC:DD:EE:02"), reported)
+    }
+
+    @Test fun `rejected duplicate pairing request does not emit peer address before admission (RC10-03)`() {
+        val reported = mutableListOf<String>()
+        val jobs = mutableListOf<Runnable>()
+        val worker = mock<ExecutorService>()
+        doAnswer { jobs += it.getArgument<Runnable>(0); null }.whenever(worker).execute(any())
+        val control = AapControlBluetooth(
+            mock(),
+            send = { _, _ -> },
+            worker = worker,
+            onPeerBluetoothAddress = { reported += it },
+            lookup = { _, _ -> GalBluetoothPairing.Result(MessageStatus.STATUS_SUCCESS, true) },
+        )
+        control.advertise("AA:BB:CC:DD:EE:01")
+        control.execute(request)
+
+        // Duplicate concurrent request with a DIFFERENT MAC is rejected by admit() and must NOT emit.
+        val duplicateWithDifferentMac = AapMessage(
+            Channel.ID_BTH,
+            0x8001,
+            Bluetooth.BluetoothPairingRequest.newBuilder()
+                .setPhoneAddress("AA:BB:CC:DD:EE:99")
+                .setPairingMethod(BluetoothPairingMethod.BLUETOOTH_PAIRING_PIN)
+                .build(),
+        )
+        control.execute(duplicateWithDifferentMac)
+        while (jobs.isNotEmpty()) jobs.removeAt(0).run()
+        assertEquals("unadmitted duplicate must never emit peer address", listOf("AA:BB:CC:DD:EE:02"), reported)
+    }
 }

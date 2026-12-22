@@ -88,6 +88,7 @@ class AapTransport(
         private val onAaMediaMetadata: ((MediaPlayback.MediaMetaData, AaPresentationSession) -> Unit)? = null,
         private val onAaPlaybackStatus: ((MediaPlayback.MediaPlaybackStatus, AaPresentationSession) -> Unit)? = null,
         private val onAaPresentationClosed: ((AaPresentationSession) -> Unit)? = null,
+        private val onAaPeerBluetoothAddress: ((String) -> Unit)? = null,
         private val externalSsl: AapSslContext? = null,
         private val nightOverlayState: NightOverlayState? = null) {
 
@@ -141,9 +142,13 @@ class AapTransport(
     private var retiringWorkers: List<Thread> = emptyList()
 
     private val micRecorder: MicRecorder = MicRecorder(context)
-    internal val bluetoothControl = AapControlBluetooth(context, send = { reply, current ->
-        sendIfCurrent({ if (current()) reply else null })
-    })
+    internal val bluetoothControl = AapControlBluetooth(
+        context,
+        send = { reply, current ->
+            sendIfCurrent({ if (current()) reply else null })
+        },
+        onPeerBluetoothAddress = { mac -> onAaPeerBluetoothAddress?.invoke(mac) },
+    )
     internal val sensorSubscriptions = GalSensorSubscriptions<SensorEvent>()
     private val droppedSensorEvents = HashMap<Int, Int>(4)
     private var lastSensorDropLogMs = 0L

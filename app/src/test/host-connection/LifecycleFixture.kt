@@ -40,7 +40,7 @@ private class QueuedCleanup : CoroutineDispatcher() {
 private class AapTransport(
     decoder: AudioDecoder, video: Any, manager: AudioManager, settings: Settings, notification: Any,
     context: Context, externalSsl: Any, onAaMediaMetadata: (Any, Any) -> Unit, onAaPlaybackStatus: (Any, Any) -> Unit,
-    onAaPresentationClosed: (Any) -> Unit, nightOverlayState: Any? = null
+    onAaPresentationClosed: (Any) -> Unit, onAaPeerBluetoothAddress: ((String) -> Unit)? = null, nightOverlayState: Any? = null
 ) {
     fun retirePresentation() {}
     val aapAudio = AapAudio(decoder, manager, settings)
@@ -84,6 +84,9 @@ private class ConnectionFixture(val settings: Settings = Settings()) {
     private var onAaMediaMetadata: ((Any, Any) -> Unit)? = null
     private var onAaPlaybackStatus: ((Any, Any) -> Unit)? = null
     private var onAaPresentationClosed: ((Any) -> Unit)? = null
+    private var onAaPeerBluetoothAddress: ((String, Long) -> Unit)? = null
+    @Volatile var connectedSerial = 0L
+    private var activeSocketTag: Any? = null
     private var onAudioFocusStateChanged: ((Boolean) -> Unit)? = null
     private var onUpdateUiConfigReplyReceived: (() -> Unit)? = null
     val disconnected get() = _connectionState.value is ConnectionState.Disconnected
@@ -172,6 +175,7 @@ private class ObserverFixture(
     private var projectionRaisesThisSession = 0
     private var unprojectedEndsInARow = 0
     private var sessionEndedByHand = false
+    private var kswEndedByHand = false
     private val packageName = "test"
     private val ACTION_REQUEST_NIGHT_MODE_UPDATE = "night"
     var resourcesHeld = false
@@ -191,7 +195,10 @@ private class ObserverFixture(
     // Records each call the production observer makes; the hold's own rules are unit-tested.
     class HoldStub { val calls = mutableListOf<String>(); fun begin(peer: String?) { calls.add("begin") }; fun end(reason: String, afterSsl: Boolean?) { calls.add("end:$afterSsl") } }
     val handsFreeHold = HoldStub()
-    private fun beginHandsFreeHold() { handsFreeHold.begin(null) }
+    private fun beginHandsFreeHold(commitProjection: Boolean): Boolean {
+        handsFreeHold.begin(null)
+        return true
+    }
     private fun endHandsFreeHold(reason: String, disconnectReachedSsl: Boolean? = null) { handsFreeHold.end(reason, disconnectReachedSsl) }
     fun start() { observeConnectionState() }
     fun connected() { transition(ConnectionState.Connected) }

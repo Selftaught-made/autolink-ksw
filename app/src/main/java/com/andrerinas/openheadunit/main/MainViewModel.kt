@@ -6,12 +6,19 @@ import android.hardware.usb.UsbManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.viewModelScope
 import com.andrerinas.openheadunit.App
 import com.andrerinas.openheadunit.connection.usb.UsbDeviceCompat
 import com.andrerinas.openheadunit.connection.usb.UsbDeviceDiagnostics
 import com.andrerinas.openheadunit.connection.usb.UsbReceiver
 import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.Settings
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 class MainViewModel(application: Application): AndroidViewModel(application), UsbReceiver.Listener {
 
@@ -35,6 +42,11 @@ class MainViewModel(application: Application): AndroidViewModel(application), Us
     private val settings = Settings(application)
     private val usbReceiver = UsbReceiver(this)
     private var isRegistered = false
+    private var refreshJob: Job? = null
+    private val refreshGeneration = AtomicLong(0L)
+
+    /** Overrideable in unit tests for deterministic scheduling. */
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
     fun register() {
         // The model outlives a recreated MainActivity (a rotation, for one), and a second
@@ -44,30 +56,44 @@ class MainViewModel(application: Application): AndroidViewModel(application), Us
             ContextCompat.registerReceiver(app, usbReceiver, UsbReceiver.createPermissionFilter(), ContextCompat.RECEIVER_NOT_EXPORTED)
             isRegistered = true
         }
-        usbDevices.value = createDeviceList(settings.allowedDevices)
+        refreshUsbDevicesAsync()
     }
 
     // Only MainActivity registers. SettingsActivity shares the nav graph, so it briefly hosts a
     // HomeFragment that asks for this model too, and unregistering there throws.
     override fun onCleared() {
+        refreshGeneration.incrementAndGet()
+        refreshJob?.cancel()
         if (isRegistered) app.unregisterReceiver(usbReceiver)
         super.onCleared()
     }
 
     override fun onUsbDetach(device: android.hardware.usb.UsbDevice) {
-        usbDevices.value = createDeviceList(settings.allowedDevices)
+        refreshUsbDevicesAsync()
     }
 
     override fun onUsbAccessoryDetach() {
-        usbDevices.value = createDeviceList(settings.allowedDevices)
+        refreshUsbDevicesAsync()
     }
 
     override fun onUsbAttach(device: android.hardware.usb.UsbDevice) {
-        usbDevices.value = createDeviceList(settings.allowedDevices)
+        refreshUsbDevicesAsync()
     }
 
     override fun onUsbPermission(granted: Boolean, connect: Boolean, device: UsbDevice) {
-        usbDevices.value = createDeviceList(settings.allowedDevices)
+        refreshUsbDevicesAsync()
+    }
+
+    private fun refreshUsbDevicesAsync() {
+        val allowed = settings.allowedDevices
+        val gen = refreshGeneration.incrementAndGet()
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch(ioDispatcher) {
+            val list = createDeviceList(allowed)
+            if (isActive && gen == refreshGeneration.get()) {
+                usbDevices.postValue(list)
+            }
+        }
     }
 
     private fun createDeviceList(allowDevices: Set<String>): List<UsbDeviceCompat> {

@@ -147,14 +147,6 @@ class OnboardingActivity : BaseActivity() {
     private val carPlayIdentityLauncher = registerForActivityResult(OpenAnyFiles()) { uris ->
         if (uris.isNotEmpty()) importCarPlayIdentity(uris)
     }
-    private val carPlayIdentityGetContentLauncher = registerForActivityResult(OpenAnyFiles(forceGetContent = true)) { uris ->
-        if (uris.isNotEmpty()) importCarPlayIdentity(uris)
-    }
-    private val carPlayIdentityStorageLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        openLocalCarPlayIdentityPicker()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -474,7 +466,13 @@ class OnboardingActivity : BaseActivity() {
             val storable = com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityFile.storable(this@OnboardingActivity)
             isEnabled = storable
             setOnClickListener {
-                if (storable) launchCarPlayIdentityPicker()
+                if (storable) {
+                    try {
+                        carPlayIdentityLauncher.launch("*/*")
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        ToastUtils.showToast(this@OnboardingActivity, R.string.carplay_native_import_no_picker, Toast.LENGTH_LONG, force = true)
+                    }
+                }
             }
         }
         updateCarPlayStep()
@@ -1629,47 +1627,6 @@ class OnboardingActivity : BaseActivity() {
             nativeSwitch.isChecked = settings.carPlayNativeEnabled
             isBinding = false
         }
-    }
-
-    private fun launchCarPlayIdentityPicker() {
-        val strategy = com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.chooseStrategy(
-            Build.VERSION.SDK_INT,
-            com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.canResolveOpenDocument(this),
-        )
-        if (strategy == com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.PickerStrategy.OPEN_DOCUMENT) {
-            try {
-                carPlayIdentityLauncher.launch("*/*")
-                return
-            } catch (_: android.content.ActivityNotFoundException) {
-                // Fall through to local fallback below.
-            }
-        }
-        launchCarPlayIdentityLocalFallback()
-    }
-
-    private fun launchCarPlayIdentityLocalFallback() {
-        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.S_V2 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-        ) {
-            carPlayIdentityStorageLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
-        } else {
-            openLocalCarPlayIdentityPicker()
-        }
-    }
-
-    private fun openLocalCarPlayIdentityPicker() {
-        if (isFinishing) return
-        com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalPickerDialog.show(
-            context = this,
-            onFilesSelected = { uris -> importCarPlayIdentity(uris) },
-            onTryGetContent = {
-                try {
-                    carPlayIdentityGetContentLauncher.launch("*/*")
-                } catch (_: android.content.ActivityNotFoundException) {
-                    ToastUtils.showToast(this, R.string.carplay_native_import_no_picker, Toast.LENGTH_LONG, force = true)
-                }
-            },
-        )
     }
 
     private fun importCarPlayIdentity(uris: List<android.net.Uri>) {

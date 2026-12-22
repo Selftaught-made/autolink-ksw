@@ -168,6 +168,7 @@ class MainActivity : BaseActivity() {
         applyTurnScreenOn(intent)
         logLaunchSource()
         clearBootLoopGuardIfOpenedByHand()
+        if (savedInstanceState == null) noteOpenedByUser(intent)
 
         // If an Android Auto session is active, bring the projection activity to front
         if (App.provide(this).commManager.isConnected && !App.isPiPActive) {
@@ -248,6 +249,26 @@ class MainActivity : BaseActivity() {
 
         val navHostFragment = supportFragmentManager.findFragmentById(R.id.main_content) as androidx.navigation.fragment.NavHostFragment
         val navController = navHostFragment.navController
+        // Reversible Executive multi-driver launcher feature gate (default OFF = classic HomeFragment).
+        // Inflate and assign nav_graph programmatically with the right startDestination BEFORE first
+        // destination creation so HomeFragment is never unnecessarily created and torn down when
+        // Executive Launcher is enabled; on config-change recreation Navigation restores saved back-stack
+        // entries as soon as setGraph() runs.
+        val desiredStartDest = if (appSettings.executiveLauncherEnabled) {
+            R.id.executiveLauncherFragment
+        } else {
+            R.id.homeFragment
+        }
+        val graph = navController.navInflater.inflate(R.navigation.nav_graph)
+        graph.setStartDestination(desiredStartDest)
+        navController.graph = graph
+        navController.currentDestination?.id?.let { syncExecutiveLauncherDestination(navController, it) }
+        navController.addOnDestinationChangedListener { _, destination, _ ->
+            settingsNavigationActive = runCatching {
+                navController.getBackStackEntry(R.id.settingsFragment)
+            }.isSuccess
+            syncExecutiveLauncherDestination(navController, destination.id)
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -282,12 +303,12 @@ class MainActivity : BaseActivity() {
             startPlainService()
         }
 
-        if (launchSource == LAUNCH_SOURCE_USB) {
+        if (launchSource == "USB auto-start") {
             findViewById<View>(R.id.splash_overlay)?.visibility = View.GONE
-            beginUsbAutoConnect()
-        } else if (launchSource == LAUNCH_SOURCE_BLUETOOTH) {
-            // The connect pill and the Self Mode launch are raised from handleLaunchIntent, so a
-            // warm activity handed the same intent behaves the same way.
+            beginAutoConnect("USB auto-start", ConnectionUiMode.OVERLAY)
+        } else if (shouldSkipSplashOverlay(launchSource, appSettings.executiveLauncherEnabled)) {
+            // Bluetooth wake (handled in handleLaunchIntent) and Executive Launcher mode open
+            // straight into the driver screen with zero OpenHU splash overlay delay.
             findViewById<View>(R.id.splash_overlay)?.visibility = View.GONE
         } else if (savedInstanceState == null) {
             val elapsedSinceStart = SystemClock.elapsedRealtime() - App.appStartTime
@@ -384,22 +405,6 @@ class MainActivity : BaseActivity() {
         // null) so a stale value from a prior attempt can't leak across.
         AapProjectionActivity.pendingStatusText = customStatusText
         showAutoConnectUi()
-    }
-
-    /**
-     * A plugged-in phone opened the app: the loading screen goes up at once, not the home (#808).
-     *
-     * For the two places a launch arrives, not for [handleLaunchIntent]: a recreated activity runs
-     * that again with the intent it was first opened with, long after the phone was plugged in.
-     */
-    private fun beginUsbAutoConnect() {
-        if (autoConnectInProgress && !App.provide(this).commManager.isConnected &&
-            AutoConnectAttemptPolicy.usbLaunchReplaces(autoConnectMode)
-        ) {
-            AppLog.i("Auto-connect: a phone was plugged in, replacing the attempt in the status pill")
-            endAutoConnect(success = false)
-        }
-        beginAutoConnect(LAUNCH_SOURCE_USB, ConnectionUiMode.OVERLAY)
     }
 
     /**
@@ -1156,7 +1161,16 @@ class MainActivity : BaseActivity() {
         }
         applyTurnScreenOn(intent)
         handleLaunchIntent(intent)
-        if (intent.getStringExtra(EXTRA_LAUNCH_SOURCE) == LAUNCH_SOURCE_USB) beginUsbAutoConnect()
+        noteOpenedByUser(intent)
+    }
+
+    /** Only a tap on the app's icon brings this intent; the app's own starts name the activity alone. */
+    private fun noteOpenedByUser(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            // The service may not be there yet: then it takes this tap when it is.
+            AapService.instance?.onOpenedByUser()
+                ?: com.andrerinas.openheadunit.connection.carplaynative.ksw.OpenedByUser.note(SystemClock.elapsedRealtime())
+        }
     }
 
     /**
@@ -1168,12 +1182,14 @@ class MainActivity : BaseActivity() {
             as? androidx.navigation.fragment.NavHostFragment ?: return
         val navController = navHost.navController
         val current = navController.currentDestination?.id ?: return
-        if (current == R.id.homeFragment) return
+        @Suppress("DEPRECATION")
+        val rootId = navController.graph.startDestination
+        if (current == rootId) return
         if (supportFragmentManager.isStateSaved) {
             AppLog.w("MainActivity: Home key on an inner screen with the fragment state saved, not popping")
             return
         }
-        if (navController.popBackStack(R.id.homeFragment, false)) {
+        if (navController.popBackStack(rootId, false)) {
             AppLog.i("MainActivity: Home key, back to the home from ${runCatching { resources.getResourceEntryName(current) }.getOrDefault(current.toString())}")
         } else {
             AppLog.w("MainActivity: Home key, the home is not on the back stack")
@@ -1318,8 +1334,9 @@ class MainActivity : BaseActivity() {
 
     private fun requestPermissions() {
         if (hasRequestedPermissionsThisSession) return
-        // Single source of truth: the same registry the wizard/Settings permissions screen use.
-        val permissionsToRequest = AppPermissions.missingNormalPermissions(this)
+        // Startup only requests required permissions; optional legacy storage is requested on-demand
+        // (e.g. when picking a local avatar with no system picker) or via Settings > Permissions.
+        val permissionsToRequest = AppPermissions.missingNormalPermissions(this, includeOptional = false)
 
         if (permissionsToRequest.isNotEmpty()) {
             hasRequestedPermissionsThisSession = true
@@ -1353,9 +1370,25 @@ class MainActivity : BaseActivity() {
         SystemUI.keepLegacyBarsHidden(window, appSettings.fullscreenMode)
     }
 
+    internal fun syncExecutiveLauncherDestination(navController: androidx.navigation.NavController, destinationId: Int) {
+        if (supportFragmentManager.isStateSaved) return
+        val wantExec = Settings(this).executiveLauncherEnabled
+        val desired = when {
+            wantExec && destinationId == R.id.homeFragment -> R.id.executiveLauncherFragment
+            !wantExec && destinationId == R.id.executiveLauncherFragment -> R.id.homeFragment
+            else -> return
+        }
+        val graph = navController.navInflater.inflate(R.navigation.nav_graph)
+        graph.setStartDestination(desired)
+        navController.graph = graph
+    }
+
     override fun onResume() {
         super.onResume()
         isForeground = true
+        AapService.instance?.onMainActivityResumed()
+        val navController = (supportFragmentManager.findFragmentById(R.id.main_content) as? androidx.navigation.fragment.NavHostFragment)?.navController
+        navController?.currentDestination?.id?.let { syncExecutiveLauncherDestination(navController, it) }
         ProjectionRaiseGate.noteOurScreenInFront()
         userLeftDeliberately = false
         SettingsActivity.onMainScreenResumed()
@@ -1754,12 +1787,11 @@ class MainActivity : BaseActivity() {
         const val EXTRA_LAUNCH_SOURCE = "launch_source"
         const val EXTRA_TURN_SCREEN_ON = "turn_screen_on"
         const val LAUNCH_SOURCE_BLUETOOTH = "Bluetooth auto-start"
-        const val LAUNCH_SOURCE_USB = "USB auto-start"
         const val EXTRA_SHOW_DRIVER_SELECTOR = "show_driver_selector"
 
         /** Launch sources that mean the app opened itself, with nobody necessarily watching. */
         private val AUTOMATIC_LAUNCH_SOURCES = setOf(
-            "Boot auto-start", LAUNCH_SOURCE_USB, "WiFi auto-start", LAUNCH_SOURCE_BLUETOOTH
+            "Boot auto-start", "USB auto-start", "WiFi auto-start", LAUNCH_SOURCE_BLUETOOTH
         )
 
         private const val STAGE_TEXT_ALPHA = 0.8f
@@ -1819,6 +1851,19 @@ class MainActivity : BaseActivity() {
         @Volatile var hasAdvancedToActiveState: Boolean = false
 
         @Volatile var isForeground: Boolean = false
+        @Volatile var settingsNavigationActive: Boolean = false
+
+        /**
+         * Returns true when MainActivity should bypass the 1.2s OpenHU branding splash overlay
+         * (Bluetooth auto-wake or Executive Launcher mode, which transitions directly from the
+         * BMW X5 boot animation into the unbranded Driver Screen).
+         */
+        @JvmStatic
+        internal fun shouldSkipSplashOverlay(
+            launchSource: String?,
+            executiveLauncherEnabled: Boolean,
+        ): Boolean =
+            launchSource == LAUNCH_SOURCE_BLUETOOTH || executiveLauncherEnabled
 
         const val ACTION_RECREATE_MAIN = "com.andrerinas.openheadunit.ACTION_RECREATE_MAIN"
     }

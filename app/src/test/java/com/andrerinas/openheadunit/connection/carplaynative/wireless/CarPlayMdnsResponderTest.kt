@@ -71,6 +71,19 @@ class CarPlayMdnsResponderTest {
         assertEquals("192.168.43.1", InetAddress.getByAddress(aIp!!).hostAddress)
     }
 
+    @Test fun protocolVersionCanBeAdvertisedAs11ForLiviHandshake() {
+        val defaultTxt = String(CarPlayMdnsResponder(config, ip).buildAnnouncement(120), Charsets.ISO_8859_1)
+        assertTrue(defaultTxt.contains("protovers=1.0"))
+        val liviTxt = String(
+            CarPlayMdnsResponder(config.copy(protocolVersion = "1.1", sourceVersion = "950.7.1", features = "0x44540380,0x61"), ip)
+                .buildAnnouncement(120),
+            Charsets.ISO_8859_1,
+        )
+        assertTrue(liviTxt.contains("protovers=1.1"))
+        assertTrue(liviTxt.contains("srcvers=950.7.1"))
+        assertTrue(liviTxt.contains("features=0x44540380,0x61"))
+    }
+
     @Test fun matchesQueriesForAirPlayServiceAndHostOnly() {
         val responder = CarPlayMdnsResponder(config, ip)
         assertTrue(responder.handleDatagram(buildQuery("_airplay._tcp.local")))
@@ -109,6 +122,8 @@ class CarPlayMdnsResponderTest {
         assertEquals(phoneHost, found!!.hostName)
         assertEquals(49152, found!!.port)
         assertEquals("192.168.43.42", found!!.address.hostAddress)
+        responder.resetDiscovery()
+        assertEquals(null, responder.discoveredPhone)
     }
 
     @Test fun wirelessIap2MessagesEncodeAndDecodeCleanly() {

@@ -104,6 +104,17 @@ class WppTcpServer(
 
         /** An endpoint went out on a served dial, so the phone now stores this network. */
         fun noteEndpointAdvertised(credentials: NativeNetworkCredentials)
+
+        /** Peer identity admitted by [WppHandshakeSession] from Type 5 ([Wireless.WifiVersionResponse]). */
+        fun onPeerVersionResponse(identity: WppPeerIdentity) {}
+
+        /** Peer-scoped callback carrying the TCP peer host and monotonic exchange id (RC10-02). */
+        fun onPeerVersionResponse(peerHost: String?, exchangeId: Long, identity: WppPeerIdentity) {
+            onPeerVersionResponse(identity)
+        }
+
+        /** Called when a TCP WPP exchange finishes so failed/aborted candidates can be retired immediately. */
+        fun onPeerExchangeEnded(peerHost: String?, exchangeId: Long, succeeded: Boolean) {}
     }
 
     companion object {
@@ -149,8 +160,178 @@ class WppTcpServer(
     @Volatile private var acceptJob: Job? = null
     @Volatile private var running = false
     @Volatile private var runGeneration = 0L
+    private val nextExchangeId = java.util.concurrent.atomic.AtomicLong(0L)
+    private enum class ExchangeState { PRE_TLS, PENDING, RESERVED, LIVE, RETIRING }
     // Reserve before TLS: repeated dials must not create parallel handshakes for one phone.
-    private val connections = mutableMapOf<InetAddress, Socket>()
+    private val connections = mutableMapOf<InetAddress, ActiveExchange>()
+    private class ActiveExchange(
+        val exchangeId: Long,
+        val peer: InetAddress?,
+        val peerHost: String?,
+        val raw: Socket?,
+        @Volatile var tls: SSLSocket? = null,
+        var state: ExchangeState = ExchangeState.PRE_TLS,
+        var externalAbortReason: String? = null,
+        var attachedReservationId: Long? = null,
+        var pendingEnrollment: Boolean = false,
+        var verifiedMac: String? = null,
+    )
+    // Guarded by [connections]: tracks active pre-TLS & pre-session WPP exchanges so an Executive rejection
+    // or explicit driver tap can close a stale socket immediately without ever racing promotion to LIVE.
+    private val activeExchanges = mutableMapOf<Long, ActiveExchange>()
+    // Guarded by [connections]: when a specific 5288 reservation promotes to LIVE, bind session completion to it.
+    private var liveProjectionExchangeId: Long? = null
+
+    /**
+     * Marks [exchangeId] as owned by an admitted (connecting) 5288 reservation so duplicate dials
+     * or broad pending cleanup cannot abort the winning exchange before CommManager connects.
+     */
+    fun attachReservationToExchange(exchangeId: Long, reservationId: Long): Boolean = synchronized(connections) {
+        val ex = activeExchanges[exchangeId] ?: return@synchronized false
+        if (ex.state == ExchangeState.RETIRING) return@synchronized false
+        if (ex.state == ExchangeState.PRE_TLS || ex.state == ExchangeState.PENDING) {
+            ex.state = ExchangeState.RESERVED
+        }
+        ex.attachedReservationId = reservationId
+        true
+    }
+
+    /** Releases a reservation attachment if the 5288 socket fails before connecting. */
+    fun releaseReservationFromExchange(exchangeId: Long, reservationId: Long) = synchronized(connections) {
+        val ex = activeExchanges[exchangeId] ?: return@synchronized
+        if (ex.attachedReservationId == reservationId) {
+            ex.attachedReservationId = null
+            if (ex.state == ExchangeState.RESERVED) {
+                ex.state = ExchangeState.PENDING
+            }
+        }
+    }
+
+    /**
+     * Atomically promotes [exchangeId] to LIVE (mutually exclusive with cancellation) and binds
+     * session-up completion to that winning exchange.
+     */
+    fun promoteExchangeToLive(exchangeId: Long): Boolean = synchronized(connections) {
+        val ex = activeExchanges[exchangeId]
+        if (ex != null && ex.state == ExchangeState.RETIRING) return@synchronized false
+        if (ex != null) {
+            ex.state = ExchangeState.LIVE
+        }
+        liveProjectionExchangeId = exchangeId
+        true
+    }
+
+    /** Clears the live exchange binding when the projection session disconnects. */
+    fun clearLiveExchange(exchangeId: Long? = null) = synchronized(connections) {
+        if (exchangeId == null || liveProjectionExchangeId == exchangeId) {
+            liveProjectionExchangeId = null
+        }
+    }
+
+    /** Records a verified MAC against an active exchange so targeted taps preserve matching in-progress peers. */
+    fun noteExchangeVerifiedMac(exchangeId: Long, mac: String?) = synchronized(connections) {
+        activeExchanges[exchangeId]?.verifiedMac = mac
+    }
+
+    /** Marks an exchange as awaiting user enrollment confirmation so unrelated drops do not silently kill it. */
+    fun markExchangePendingEnrollment(exchangeId: Long) = synchronized(connections) {
+        activeExchanges[exchangeId]?.pendingEnrollment = true
+    }
+
+    /**
+     * Closes only the exact pending/pre-TLS exchange identified by [exchangeId].
+     * Never aborts a RESERVED or LIVE exchange.
+     */
+    fun dropPendingExchangeById(exchangeId: Long, reason: String): Int {
+        if (exchangeId <= 0L) return 0
+        val target = synchronized(connections) {
+            val ex = activeExchanges[exchangeId] ?: return@synchronized null
+            if (ex.state != ExchangeState.PRE_TLS && ex.state != ExchangeState.PENDING) return@synchronized null
+            if (liveProjectionExchangeId == exchangeId) return@synchronized null
+            ex.state = ExchangeState.RETIRING
+            ex.externalAbortReason = reason
+            activeExchanges.remove(exchangeId)
+            ex
+        } ?: return 0
+        closeRetiredExchanges(listOf(target), reason)
+        return 1
+    }
+
+    /**
+     * Closes active non-live, non-reserved WPP exchanges for [peerHost] (including pre-TLS stalls)
+     * so a rejected phone does not stay parked answering 1Hz pings until SettleTimeout.
+     * Mutually exclusive with promotion to RESERVED/LIVE under [connections].
+     */
+    fun dropPendingExchangeForHost(peerHost: String?, reason: String): Int {
+        if (peerHost.isNullOrBlank()) return 0
+        val retired = synchronized(connections) {
+            // If a projection is already up and not scoped to another exchange, do not disturb pending control channels.
+            if (liveProjectionExchangeId == null && callbacks.projectionSessionUp()) return@synchronized emptyList()
+            val matches = activeExchanges.values.filter {
+                it.peerHost == peerHost &&
+                    (it.state == ExchangeState.PRE_TLS || it.state == ExchangeState.PENDING) &&
+                    !it.pendingEnrollment
+            }.toList()
+            for (ex in matches) {
+                ex.state = ExchangeState.RETIRING
+                ex.externalAbortReason = reason
+                activeExchanges.remove(ex.exchangeId)
+            }
+            matches
+        }
+        if (retired.isEmpty()) return 0
+        closeRetiredExchanges(retired, reason)
+        return retired.size
+    }
+
+    /**
+     * Closes obsolete non-live, non-reserved WPP exchanges (including stalled pre-TLS sockets).
+     * Preserves any exchange that is RESERVED/LIVE, matches [keepVerifiedMac], or awaits enrollment
+     * confirmation when [keepPendingEnrollment] is true.
+     */
+    fun dropAllPendingExchanges(
+        reason: String,
+        keepVerifiedMac: String? = null,
+        keepPendingEnrollment: Boolean = false,
+    ): Int {
+        val canonicalKeep = keepVerifiedMac?.let {
+            com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy.parse(it, allowBare = true)
+        }
+        val retired = synchronized(connections) {
+            if (liveProjectionExchangeId == null && callbacks.projectionSessionUp()) return@synchronized emptyList()
+            val matches = activeExchanges.values.filter { ex ->
+                if (ex.state != ExchangeState.PRE_TLS && ex.state != ExchangeState.PENDING) return@filter false
+                if (keepPendingEnrollment && ex.pendingEnrollment) return@filter false
+                if (canonicalKeep != null && ex.verifiedMac != null &&
+                    ex.verifiedMac.equals(canonicalKeep, ignoreCase = true)
+                ) return@filter false
+                true
+            }.toList()
+            for (ex in matches) {
+                ex.state = ExchangeState.RETIRING
+                ex.externalAbortReason = reason
+                activeExchanges.remove(ex.exchangeId)
+            }
+            matches
+        }
+        if (retired.isEmpty()) return 0
+        closeRetiredExchanges(retired, reason)
+        return retired.size
+    }
+
+    private fun closeRetiredExchanges(retired: List<ActiveExchange>, reason: String) {
+        for (ex in retired) {
+            AppLog.i("WppTcpServer: dropping pending exchange #${ex.exchangeId} for ${ex.peerHost ?: "peer"}: $reason")
+        }
+        // Close raw socket FIRST off-Main so a stalled TLS close_notify / startHandshake unblocks
+        // immediately without blocking Main or stalling closure of other targets.
+        for (ex in retired) {
+            scope.launch(Dispatchers.IO) {
+                try { ex.raw?.close() } catch (_: Exception) {}
+                try { ex.tls?.close() } catch (_: Exception) {}
+            }
+        }
+    }
 
     /**
      * The port we are actually listening on, or null when we are not.
@@ -212,15 +393,24 @@ class WppTcpServer(
                         break
                     }
                     val peer = socket.inetAddress
-                    val admitted = synchronized(connections) {
+                    val acceptedEntry = synchronized(connections) {
                         if (!isCurrentRun(generation) || connections.containsKey(peer) || connections.size >= MAX_CONTROL_PEERS) {
-                            false
+                            null
                         } else {
-                            connections[peer] = socket
-                            true
+                            val id = nextExchangeId.incrementAndGet()
+                            ActiveExchange(
+                                exchangeId = id,
+                                peer = peer,
+                                peerHost = peer?.hostAddress,
+                                raw = socket,
+                                state = ExchangeState.PRE_TLS,
+                            ).also { entry ->
+                                connections[peer] = entry
+                                activeExchanges[id] = entry
+                            }
                         }
                     }
-                    if (!admitted) {
+                    if (acceptedEntry == null) {
                         try { socket.close() } catch (_: Exception) {}
                         continue
                     }
@@ -228,12 +418,15 @@ class WppTcpServer(
                     // Whether this dial is served is decided inside the session rather than here:
                     // turning one away means telling the phone so, and that needs TLS up first.
                     scope.launch(Dispatchers.IO + CoroutineName("WppTcp-Session")) {
-                        handleConnection(socket, factory, generation)
+                        handleConnectionInternal(socket, factory, generation, acceptedEntry)
                     }.invokeOnCompletion {
                         // Also runs if the scope was cancelled before the coroutine started.
                         try { socket.close() } catch (_: Exception) {}
                         synchronized(connections) {
-                            if (connections[peer] === socket) connections.remove(peer)
+                            if (connections[peer] === acceptedEntry) connections.remove(peer)
+                            if (activeExchanges[acceptedEntry.exchangeId] === acceptedEntry) {
+                                activeExchanges.remove(acceptedEntry.exchangeId)
+                            }
                         }
                     }
                 }
@@ -260,10 +453,22 @@ class WppTcpServer(
         acceptJob?.cancel()
         acceptJob = null
         val closing = synchronized(connections) {
-            connections.values.toList().also { connections.clear() }
+            val all = (connections.values + activeExchanges.values).distinct()
+            connections.clear()
+            activeExchanges.clear()
+            liveProjectionExchangeId = null
+            for (ex in all) {
+                ex.state = ExchangeState.RETIRING
+                if (ex.externalAbortReason == null) ex.externalAbortReason = "WppTcpServer stopped"
+            }
+            all
         }
         // Cancelling a coroutine alone does not interrupt a blocking TLS read/handshake.
-        closing.forEach { try { it.close() } catch (_: Exception) {} }
+        // Close raw socket first so blocked TLS I/O unblocks promptly.
+        closing.forEach { ex ->
+            try { ex.raw?.close() } catch (_: Exception) {}
+            try { ex.tls?.close() } catch (_: Exception) {}
+        }
     }
 
     /**
@@ -272,21 +477,44 @@ class WppTcpServer(
      * The TLS handshake is forced before anything is written, so a phone that cannot agree on a
      * cipher fails here with a clear message rather than inside the first framed write.
      */
+    /** Preserves the 3-argument signature reflected by WppTcpLifecycleTest. */
     private suspend fun handleConnection(
         raw: Socket,
         factory: SSLSocketFactory,
         generation: Long
+    ) = handleConnectionInternal(raw, factory, generation, preRegistered = null)
+
+    private suspend fun handleConnectionInternal(
+        raw: Socket,
+        factory: SSLSocketFactory,
+        generation: Long,
+        preRegistered: ActiveExchange?,
     ) = withContext(Dispatchers.IO) {
         val inbound = Channel<NativeAaHandshakeManager.ProtobufMessage>(INBOUND_QUEUE_CAPACITY)
         var readerJob: Job? = null
         var socket: SSLSocket? = null
         try {
             if (!isCurrentRun(generation)) return@withContext
+            if (preRegistered != null) {
+                val retiredBeforeTls = synchronized(connections) { preRegistered.state == ExchangeState.RETIRING }
+                if (retiredBeforeTls) return@withContext
+            }
             val tls = WppTcpTls.clientSocket(factory, raw)
             socket = tls
+            if (preRegistered != null) {
+                val retired = synchronized(connections) {
+                    preRegistered.tls = tls
+                    preRegistered.state == ExchangeState.RETIRING
+                }
+                if (retired) return@withContext
+            }
             tls.soTimeout = TLS_HANDSHAKE_TIMEOUT_MS
             tls.startHandshake()
             if (!isCurrentRun(generation)) return@withContext
+            if (preRegistered != null) {
+                val retired = synchronized(connections) { preRegistered.state == ExchangeState.RETIRING }
+                if (retired) return@withContext
+            }
             tls.soTimeout = 0
             AppLog.i(
                 "WppTcpServer: TLS handshake complete with ${tls.inetAddress?.hostAddress} " +
@@ -329,12 +557,22 @@ class WppTcpServer(
             }
 
             if (servesDial && admitted != null) {
-                runExchange(output, inbound, generation, admitted)
+                runExchangeInternal(output, inbound, generation, admitted, raw.inetAddress?.hostAddress, raw, tls, preRegistered)
             } else {
                 // An active projection is not stranded on the withheld endpoint. Keep its
                 // control socket alive without sending setup or rejection messages. If the
                 // projection ended during TLS setup, holdOpen returns without starting a new
                 // handshake against an endpoint we must not advertise.
+                if (preRegistered != null) {
+                    synchronized(connections) {
+                        if (preRegistered.state != ExchangeState.RETIRING) {
+                            preRegistered.state = ExchangeState.LIVE
+                        }
+                        if (activeExchanges[preRegistered.exchangeId] === preRegistered) {
+                            activeExchanges.remove(preRegistered.exchangeId)
+                        }
+                    }
+                }
                 holdOpen(output, inbound, generation)
             }
         } catch (e: Exception) {
@@ -344,7 +582,15 @@ class WppTcpServer(
             AppLog.e("WppTcpServer: session error: ${describe(e)}", e)
         } finally {
             readerJob?.cancel()
-            try { (socket ?: raw).close() } catch (_: Exception) {}
+            if (preRegistered != null) {
+                synchronized(connections) {
+                    if (activeExchanges[preRegistered.exchangeId] === preRegistered) {
+                        activeExchanges.remove(preRegistered.exchangeId)
+                    }
+                }
+            }
+            try { raw.close() } catch (_: Exception) {}
+            try { socket?.close() } catch (_: Exception) {}
             AppLog.i("WppTcpServer: session closed")
         }
     }
@@ -437,12 +683,26 @@ class WppTcpServer(
      * [handleConnection] close the socket and the accept loop release this peer's reservation, so
      * the phone's next dial is admitted afresh.
      */
+    /** Preserves the 5-argument signature reflected by WppTcpLifecycleTest. */
     private suspend fun runExchange(
         output: OutputStream,
         inbound: Channel<NativeAaHandshakeManager.ProtobufMessage>,
         generation: Long,
         admitted: NativeNetworkCredentials,
+        peerHost: String?,
+    ) = runExchangeInternal(output, inbound, generation, admitted, peerHost, rawSocket = null, tlsSocket = null, preRegistered = null)
+
+    private suspend fun runExchangeInternal(
+        output: OutputStream,
+        inbound: Channel<NativeAaHandshakeManager.ProtobufMessage>,
+        generation: Long,
+        admitted: NativeNetworkCredentials,
+        peerHost: String?,
+        rawSocket: Socket?,
+        tlsSocket: SSLSocket?,
+        preRegistered: ActiveExchange? = null,
     ) {
+        val exchangeId = preRegistered?.exchangeId ?: nextExchangeId.incrementAndGet()
         val session = WppHandshakeSession()
         var stageEnteredAt = elapsedRealtime()
         var readerClosed = false
@@ -450,6 +710,68 @@ class WppTcpServer(
         var startedOn: NativeNetworkCredentials? = null
         // Set by an action that found the network moved under it. Ends the exchange, not just the action.
         var abortReason: String? = null
+        var publishedPeerIdentity = false
+        val activeEntry: ActiveExchange? = when {
+            preRegistered != null -> synchronized(connections) {
+                if (preRegistered.state == ExchangeState.RETIRING) {
+                    abortReason = preRegistered.externalAbortReason ?: "dropped before exchange start"
+                } else {
+                    if (preRegistered.state == ExchangeState.PRE_TLS) {
+                        preRegistered.state = ExchangeState.PENDING
+                    }
+                    activeExchanges[exchangeId] = preRegistered
+                }
+                preRegistered
+            }
+            rawSocket != null && tlsSocket != null -> {
+                ActiveExchange(
+                    exchangeId = exchangeId,
+                    peer = rawSocket.inetAddress,
+                    peerHost = peerHost,
+                    raw = rawSocket,
+                    tls = tlsSocket,
+                    state = ExchangeState.PENDING,
+                ).also { entry ->
+                    synchronized(connections) { activeExchanges[exchangeId] = entry }
+                }
+            }
+            else -> null
+        }
+
+        /**
+         * Atomically resolves promotion vs cancellation under [connections]:
+         * - Returns +1 if this exchange is promoted to LIVE (mutually exclusive with cancellation).
+         * - Returns -1 if this exchange was cancelled/retired (setting [abortReason]).
+         * - Returns 0 if still pending.
+         */
+        fun checkOwnershipState(): Int {
+            val globalSessionUp = callbacks.projectionSessionUp()
+            val entry = activeEntry ?: return if (globalSessionUp) 1 else 0
+            return synchronized(connections) {
+                if (entry.state == ExchangeState.RETIRING) {
+                    abortReason = entry.externalAbortReason ?: "dropped"
+                    return@synchronized -1
+                }
+                val liveId = liveProjectionExchangeId
+                val thisExchangeIsLive = entry.state == ExchangeState.LIVE ||
+                    (liveId != null && liveId == exchangeId) ||
+                    (liveId == null && globalSessionUp)
+                if (thisExchangeIsLive) {
+                    entry.state = ExchangeState.LIVE
+                    activeExchanges.remove(exchangeId)
+                    return@synchronized 1
+                }
+                if (liveId != null && liveId != exchangeId && globalSessionUp && entry.attachedReservationId == null) {
+                    // Another peer's exchange won the live projection; retire this unused exchange cleanly.
+                    entry.state = ExchangeState.RETIRING
+                    entry.externalAbortReason = "another peer won the live projection session"
+                    activeExchanges.remove(exchangeId)
+                    abortReason = entry.externalAbortReason
+                    return@synchronized -1
+                }
+                0
+            }
+        }
 
         /** The live network when it is still the admitted one, else null after marking the abort. */
         fun admittedNetworkOrAbort(what: String): NativeNetworkCredentials? {
@@ -550,88 +872,145 @@ class WppTcpServer(
             }
         }
 
-        // A phone that re-dials while its projection is up must hear nothing: a version request
-        // restarts wireless setup on its side and drops the live AAP session. Asked before the first
-        // send and ahead of every message, because a phone that answers each tick never leaves the
-        // loop idle long enough for a check that waits for silence.
-        if (callbacks.projectionSessionUp()) {
-            AppLog.i("WppTcpServer: projection already up; holding the re-dialled control channel open without a handshake")
-            feed(WppEvent.TcpSessionUp)
-        } else {
-            feed(WppEvent.SocketReady)
-            if (callbacks.credentials() != null) feed(WppEvent.CredentialsReady)
-        }
-
-        while (isCurrentRun(generation) && !session.isTerminal() && abortReason == null) {
-            if (callbacks.projectionSessionUp()) {
-                feed(WppEvent.TcpSessionUp)
-                continue
-            }
-            var msg: NativeAaHandshakeManager.ProtobufMessage? = null
-            if (readerClosed) {
-                delay(TICK_MS)
-            } else {
-                val deadline = elapsedRealtime() + TICK_MS
-                while (true) {
-                    val result = inbound.tryReceive()
-                    val received = result.getOrNull()
-                    if (received != null) { msg = received; break }
-                    if (result.isClosed) { readerClosed = true; break }
-                    if (elapsedRealtime() >= deadline) break
-                    delay(25)
+        try {
+            // A phone that re-dials while its projection is up must hear nothing: a version request
+            // restarts wireless setup on its side and drops the live AAP session. Asked before the first
+            // send and ahead of every message, because a phone that answers each tick never leaves the
+            // loop idle long enough for a check that waits for silence.
+            if (abortReason != null) {
+                // Already retired before exchange start.
+            } else when (checkOwnershipState()) {
+                1 -> {
+                    AppLog.i("WppTcpServer: projection already up; holding the re-dialled control channel open without a handshake")
+                    feed(WppEvent.TcpSessionUp)
+                }
+                -1 -> Unit
+                else -> {
+                    feed(WppEvent.SocketReady)
+                    if (callbacks.credentials() != null) feed(WppEvent.CredentialsReady)
                 }
             }
 
-            if (msg != null) {
-                val status = parseStatus(msg)
-                AppLog.i(
-                    "WppTcpServer: [RX] Type ${msg.type} (${msg.payload.size} bytes)" +
-                        if (status != null) " status=${WppStatus.describe(status)}" else ""
-                )
-                // The phone has told us this channel is unusable. Recording it is what stops the
-                // next request from advertising an endpoint against the same wall: without it the
-                // exchange ends, the group is re-formed, and the same advertisement goes out again.
-                if (status == NO_SUPPORTED_WIFI_CHANNELS) {
-                    val refused = resolveSessionChannel()
-                    recordRefusedChannel(refused)
-                    AppLog.w(
-                        "WppTcpServer: the phone refused this unit's channel and no endpoint will " +
-                            "be advertised for it again: ${WppSessionChannelPolicy.refusalReason(refused)}"
+            while (isCurrentRun(generation) && !session.isTerminal() && abortReason == null) {
+                when (checkOwnershipState()) {
+                    1 -> {
+                        feed(WppEvent.TcpSessionUp)
+                        continue
+                    }
+                    -1 -> break
+                }
+                var msg: NativeAaHandshakeManager.ProtobufMessage? = null
+                if (readerClosed) {
+                    delay(TICK_MS)
+                } else {
+                    val deadline = elapsedRealtime() + TICK_MS
+                    while (true) {
+                        val ownership = checkOwnershipState()
+                        if (ownership != 0) break
+                        val result = inbound.tryReceive()
+                        val received = result.getOrNull()
+                        if (received != null) { msg = received; break }
+                        if (result.isClosed) { readerClosed = true; break }
+                        if (elapsedRealtime() >= deadline) break
+                        delay(25)
+                    }
+                }
+                when (checkOwnershipState()) {
+                    1 -> {
+                        feed(WppEvent.TcpSessionUp)
+                        continue
+                    }
+                    -1 -> break
+                }
+
+                if (msg != null) {
+                    val versionResponse = if (msg.type == WppMessageType.VERSION_RESPONSE) parseVersionResponse(msg) else null
+                    val status = if (msg.type == WppMessageType.VERSION_RESPONSE) {
+                        versionResponse?.let { if (it.hasStatus()) it.status else null }
+                    } else {
+                        parseStatus(msg)
+                    }
+                    val peerIdentity = versionResponse?.let(WppPeerIdentity::fromVersionResponse)
+                    val peerSummary = peerIdentity?.let {
+                        " btAddr=${it.bluetoothAddress != null} deviceId=${it.deviceId != null} serial=${it.deviceSerial != null}"
+                    } ?: ""
+                    AppLog.i(
+                        "WppTcpServer: [RX] Type ${msg.type} (${msg.payload.size} bytes)" +
+                            (if (status != null) " status=${WppStatus.describe(status)}" else "") +
+                            peerSummary
                     )
+                    // The phone has told us this channel is unusable. Recording it is what stops the
+                    // next request from advertising an endpoint against the same wall: without it the
+                    // exchange ends, the group is re-formed, and the same advertisement goes out again.
+                    if (status == NO_SUPPORTED_WIFI_CHANNELS) {
+                        val refused = resolveSessionChannel()
+                        recordRefusedChannel(refused)
+                        AppLog.w(
+                            "WppTcpServer: the phone refused this unit's channel and no endpoint will " +
+                                "be advertised for it again: ${WppSessionChannelPolicy.refusalReason(refused)}"
+                        )
+                    }
+                    val stageBefore = session.stage
+                    feed(WppEvent.MessageReceived(msg.type, status), msg)
+                    // RC10-02: publish peer identity ONLY after WppHandshakeSession admits VERSION_RESPONSE
+                    // from AWAIT_VERSION, with no abort and no active projection session.
+                    if (msg.type == WppMessageType.VERSION_RESPONSE &&
+                        stageBefore == WppStage.AWAIT_VERSION &&
+                        session.stage != WppStage.FAILED &&
+                        session.stage != stageBefore &&
+                        abortReason == null &&
+                        !callbacks.projectionSessionUp() &&
+                        peerIdentity != null &&
+                        peerIdentity.hasAny
+                    ) {
+                        publishedPeerIdentity = true
+                        callbacks.onPeerVersionResponse(peerHost, exchangeId, peerIdentity)
+                    }
+                    if (session.isTerminal() || abortReason != null) break
                 }
-                feed(WppEvent.MessageReceived(msg.type, status), msg)
-                continue
+
+                val waitedInStage = elapsedRealtime() - stageEnteredAt
+
+                if (session.stage == WppStage.AWAIT_CREDENTIALS) {
+                    if (callbacks.credentials() != null) {
+                        feed(WppEvent.CredentialsReady)
+                    } else if (waitedInStage >= CREDENTIALS_WAIT_MS) {
+                        AppLog.w("WppTcpServer: no credentials after ${CREDENTIALS_WAIT_MS / 1000}s; ending the exchange")
+                        feed(WppEvent.CredentialsUnavailable)
+                    }
+                    continue
+                }
+                val timeout = session.currentStageTimeoutMs()
+                if (timeout != null && waitedInStage >= timeout) {
+                    // SETTLING ends on its own event; it ignores StageTimeout, so feeding that one here
+                    // left a settled exchange waiting forever, holding this peer's reservation with it.
+                    feed(if (session.awaitsSession) WppEvent.SettleTimeout else WppEvent.StageTimeout)
+                    continue
+                }
+                // Nothing left to wait for: the phone has gone and this stage has no deadline to end
+                // it. Without this the loop would spin until the server itself was stopped.
+                if (readerClosed && timeout == null) {
+                    AppLog.w("WppTcpServer: phone closed the socket in stage ${session.stage}; ending the exchange")
+                    return
+                }
             }
 
-            val waitedInStage = elapsedRealtime() - stageEnteredAt
-
-            if (session.stage == WppStage.AWAIT_CREDENTIALS) {
-                if (callbacks.credentials() != null) {
-                    feed(WppEvent.CredentialsReady)
-                } else if (waitedInStage >= CREDENTIALS_WAIT_MS) {
-                    AppLog.w("WppTcpServer: no credentials after ${CREDENTIALS_WAIT_MS / 1000}s; ending the exchange")
-                    feed(WppEvent.CredentialsUnavailable)
-                }
-                continue
-            }
-            val timeout = session.currentStageTimeoutMs()
-            if (timeout != null && waitedInStage >= timeout) {
-                // SETTLING ends on its own event; it ignores StageTimeout, so feeding that one here
-                // left a settled exchange waiting forever, holding this peer's reservation with it.
-                feed(if (session.awaitsSession) WppEvent.SettleTimeout else WppEvent.StageTimeout)
-                continue
-            }
-            // Nothing left to wait for: the phone has gone and this stage has no deadline to end
-            // it. Without this the loop would spin until the server itself was stopped.
-            if (readerClosed && timeout == null) {
-                AppLog.w("WppTcpServer: phone closed the socket in stage ${session.stage}; ending the exchange")
+            abortReason?.let {
+                AppLog.w("WppTcpServer: ending the exchange: $it")
                 return
             }
-        }
-
-        abortReason?.let {
-            AppLog.w("WppTcpServer: ending the exchange: $it")
-            return
+        } finally {
+            if (activeEntry != null) {
+                synchronized(connections) {
+                    if (activeExchanges[exchangeId] === activeEntry) {
+                        activeExchanges.remove(exchangeId)
+                    }
+                }
+            }
+            val succeeded = session.stage == WppStage.DONE && abortReason == null
+            if (publishedPeerIdentity || !succeeded) {
+                callbacks.onPeerExchangeEnded(peerHost, exchangeId, succeeded)
+            }
         }
         if (session.stage == WppStage.DONE && !readerClosed) holdOpen(output, inbound, generation)
     }
@@ -699,6 +1078,13 @@ class WppTcpServer(
         val type = WppFraming.decodeType(header)
         val payload = if (size > 0) ByteArray(size).also { input.readFully(it) } else ByteArray(0)
         return NativeAaHandshakeManager.ProtobufMessage(type, payload)
+    }
+
+    private fun parseVersionResponse(msg: NativeAaHandshakeManager.ProtobufMessage): Wireless.WifiVersionResponse? = try {
+        Wireless.WifiVersionResponse.parseFrom(msg.payload)
+    } catch (e: Exception) {
+        AppLog.d("WppTcpServer: type ${msg.type} did not parse: ${e.message}")
+        null
     }
 
     /** The status field of the types that carry one; null when absent or unparseable. */

@@ -117,7 +117,10 @@ object AppPermissions {
             titleRes = R.string.perm_storage_title,
             helpRes = R.string.perm_storage_help,
             kind = Kind.NORMAL,
-            permissions = listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+            permissions = listOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ),
             // Legacy storage is a no-op under scoped storage (API 30+); only show it where it matters.
             maxSdk = Build.VERSION_CODES.Q,
             optional = true,
@@ -130,9 +133,12 @@ object AppPermissions {
     /**
      * Every not-yet-granted normal permission across the visible entries, de-duplicated, so they
      * can be requested together in a single system dialog ("Enable all").
+     *
+     * Pass [includeOptional] = `false` on automatic startup so optional legacy permissions (such as
+     * Android 10 `READ_EXTERNAL_STORAGE`) do not re-prompt on every launch once declined.
      */
-    fun missingNormalPermissions(context: Context): List<String> =
-        visible().filter { it.kind == Kind.NORMAL }
+    fun missingNormalPermissions(context: Context, includeOptional: Boolean = true): List<String> =
+        visible().filter { it.kind == Kind.NORMAL && (includeOptional || !it.optional) }
             .flatMap { it.requestablePermissions() }
             .distinct()
             .filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }

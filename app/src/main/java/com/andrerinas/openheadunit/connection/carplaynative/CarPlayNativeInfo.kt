@@ -60,7 +60,57 @@ data class CarPlayNativeOptions(
     }
 }
 
-/** The /info input of a session. Stage 2 plays media in LPCM only, so it offers no HEVC, no cluster, no AAC on 102 and no Opus. */
+/**
+ * Pure frame-rate policy for native CarPlay `/info` negotiation.
+ *
+ * When a hardware H.264 decoder explicitly reports `sustains == false` for a requested rate above
+ * 30fps (e.g. Snapdragon 625 `OMX.qcom.video.decoder.avc` at `1920x720@60`):
+ * - If 30fps is reported sustained (`sustainsCapFps == true`), step down to 30fps ([Reason.CAPPED_SUSTAINS_30]).
+ * - If 30fps is also unreported or reported `false`, step down to 30fps as an explicit unverified
+ *   conservative best-effort fallback ([Reason.CAPPED_BEST_EFFORT_UNPROVEN_30]) rather than advertising
+ *   a 60fps rate the decoder explicitly reported it cannot sustain. Callers log a warning so hardware
+ *   validation is never mistaken for proven 30fps support.
+ * - Unknown (`null`) or `true` at the requested rate leaves the user's rate untouched.
+ */
+object CarPlayFpsPolicy {
+    const val CAP_FPS = 30
+
+    enum class Reason {
+        WITHIN_CAP,
+        REQUESTED_SUSTAINED,
+        CAPABILITY_UNKNOWN,
+        CAPPED_SUSTAINS_30,
+        CAPPED_BEST_EFFORT_UNPROVEN_30,
+    }
+
+    data class Decision(val fps: Int, val reason: Reason)
+
+    fun decide(
+        requestedFps: Int,
+        sustainsRequestedFps: Boolean? = null,
+        sustainsCapFps: Boolean? = null,
+    ): Decision {
+        val clamped = requestedFps.coerceIn(CarPlayNativeOptions.MIN_FPS, CarPlayNativeOptions.MAX_FPS)
+        if (clamped <= CAP_FPS) return Decision(clamped, Reason.WITHIN_CAP)
+        return when (sustainsRequestedFps) {
+            true -> Decision(clamped, Reason.REQUESTED_SUSTAINED)
+            null -> Decision(clamped, Reason.CAPABILITY_UNKNOWN)
+            false -> if (sustainsCapFps == true) {
+                Decision(CAP_FPS, Reason.CAPPED_SUSTAINS_30)
+            } else {
+                Decision(CAP_FPS, Reason.CAPPED_BEST_EFFORT_UNPROVEN_30)
+            }
+        }
+    }
+
+    fun effectiveFps(
+        requestedFps: Int,
+        sustainsRequestedFps: Boolean? = null,
+        sustainsCapFps: Boolean? = null,
+    ): Int = decide(requestedFps, sustainsRequestedFps, sustainsCapFps).fps
+}
+
+/** The /info input of a session. Stage 2 plays media in LPCM only, so it offers no HEVC, no cluster, no AAC on 102 and no Opus; over Wi-Fi it has both. */
 object CarPlayNativeInfo {
     const val SOURCE_VERSION = "950.7.1"
     const val WIRELESS_SOURCE_VERSION = "320.17"
@@ -74,6 +124,12 @@ object CarPlayNativeInfo {
         densityDpi: Int,
         options: CarPlayNativeOptions = CarPlayNativeOptions(),
         wireless: Boolean = false,
+        offerOpus: Boolean = false,
+        offerEld: Boolean = true,
+        eldOutput: Boolean = true,
+        overKswModule: Boolean = false,
+        sustainsRequestedFps: Boolean? = null,
+        sustains30Fps: Boolean? = null,
     ): InfoPlist.Config {
         val (width, height) = CarPlayBoxMessages.openSize(displayWidth, displayHeight)
         val effectiveDpi = CarPlayDpiPolicy.effectiveDpi(
@@ -83,7 +139,11 @@ object CarPlayNativeInfo {
             systemDensityDpi = densityDpi,
             preset = options.displaySizePreset,
         )
-        val effectiveFps = options.fps.coerceIn(CarPlayNativeOptions.MIN_FPS, CarPlayNativeOptions.MAX_FPS).toLong()
+        val effectiveFps = CarPlayFpsPolicy.effectiveFps(
+            requestedFps = options.fps,
+            sustainsRequestedFps = sustainsRequestedFps,
+            sustainsCapFps = sustains30Fps,
+        ).toLong()
         return InfoPlist.Config(
             deviceName = product.name,
             deviceId = deviceId,
@@ -109,8 +169,12 @@ object CarPlayNativeInfo {
             rightHandDrive = options.rightHandDrive,
             appearanceSetting = 1,
             offerMainHighMedia = wireless,
-            offerOpus = false,
+            offerOpus = offerOpus,
+            offerEld = offerEld,
+            eldOutput = eldOutput,
             wirelessMediaAudio = wireless,
+            kswMainMedia = wireless && overKswModule && !options.disableAudioOutput,
+            kswModule = wireless && overKswModule,
         )
     }
 }

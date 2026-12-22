@@ -34,6 +34,8 @@ import com.andrerinas.openheadunit.aap.protocol.messages.VideoFocusEvent
 import com.andrerinas.openheadunit.device.ReverseCameraHold
 import com.andrerinas.openheadunit.app.ProjectionRaiseGate
 import com.andrerinas.openheadunit.app.SurfaceActivity
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswKnob
 import com.andrerinas.openheadunit.connection.CommManager
 import com.andrerinas.openheadunit.contract.KeyIntent
 import com.andrerinas.openheadunit.decoder.video.WarmRelaunchKeyframePolicy
@@ -159,7 +161,13 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     private var isSurfaceSet = false
     private var ownedSurface: android.view.Surface? = null
     private var overlayState = OverlayState.STARTING
+    private var activityDestroyed = false
+    @Volatile private var windowFocused = false
+    @Volatile private var topResumed = false
     private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun isDestroyedSafely(): Boolean =
+        activityDestroyed || ActivityState.isDestroyedCompat(this)
     private val isProjectionPausedByDevice: Boolean
         get() = commManager.isProjectionVideoFocusSuppressed
 
@@ -184,6 +192,10 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     private var lastCallRaiseAtMs = 0L
 
     private val callRaiseTick = Runnable { tickCallRaise() }
+
+    /** KSW units: their call screen looks like a user leave, and no audio mode tells of the call. */
+    private var kswCallCover: com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallCover? = null
+    private var kswIdriveReturn: com.andrerinas.openheadunit.connection.carplaynative.ksw.KswIdriveReturn? = null
 
     /**
      * Ken Burns scale animation applied to a static image loading screen.
@@ -258,6 +270,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
      */
     private val videoWatchdogRunnable = object : Runnable {
         override fun run() {
+            if (isDestroyedSafely()) return
             val rendered = videoDecoder.lastFrameRenderedMs > 0
             if (rendered) {
                 val loadingOverlay = findViewById<View>(R.id.loading_overlay)
@@ -288,6 +301,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     }
     private val reconnectingWatchdog = object : Runnable {
         override fun run() {
+            if (isDestroyedSafely()) return
             // Bail without re-posting only when the session is genuinely over; onResume re-arms
             // on the next entry. The steady state during projection is TransportStarted, and
             // checking only HandshakeComplete here killed this watchdog on its first tick of
@@ -360,7 +374,10 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     private fun requestProjectionStop() {
         val action = if (ExitActionPolicy.dialogStop(settings.exitStopsEverything) == ExitActionPolicy.Action.STOP_SERVICE)
             AapService.ACTION_STOP_SERVICE else AapService.ACTION_DISCONNECT
-        ContextCompat.startForegroundService(this, Intent(this, AapService::class.java).apply { this.action = action })
+        ContextCompat.startForegroundService(this, Intent(this, AapService::class.java).apply {
+            this.action = action
+            putExtra(AapService.EXTRA_PROJECTION_STOP, true)
+        })
     }
 
     /** The service revokes the retained WPP lease before publishing Disconnected. */
@@ -448,14 +465,21 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
      * above the window the policy actually specifies. Driving it from the surface keeps the cost at
      * the window itself.
      */
-    private val warmRelaunchCheckRunnable = Runnable { maybeRecoverWarmRelaunch() }
+    private val warmRelaunchCheckRunnable = Runnable {
+        if (isDestroyedSafely()) return@Runnable
+        maybeRecoverWarmRelaunch()
+    }
 
     /** The window shape the session was last redrawn for while this stayed in front, or null. */
     private var shapeRedrawnFor: ScreenOrientationPolicy.Normalisation? = null
-    private val shapeCheckRunnable = Runnable { redrawIfTurned() }
+    private val shapeCheckRunnable = Runnable {
+        if (isDestroyedSafely()) return@Runnable
+        redrawIfTurned()
+    }
 
     /** Starts the no-picture window afresh, for a new surface or a return to a kept one. */
     private fun armWarmRelaunch() {
+        if (isDestroyedSafely()) return
         lastSurfaceSetMs = SystemClock.elapsedRealtime()
         watchdogHandler.removeCallbacks(warmRelaunchCheckRunnable)
         watchdogHandler.postDelayed(
@@ -468,6 +492,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     private var reclaimAtMs = 0L
     private val appIdReadbackRunnable = object : Runnable {
         override fun run() {
+            if (isDestroyedSafely()) return
             val left = MediaKeyReclaimPolicy.remainingMs(reclaimAtMs, SystemClock.elapsedRealtime(),
                 MediaKeyReclaimPolicy.APP_ID_READBACK_MS)
             if (left > 0) { watchdogHandler.postDelayed(this, left); return }
@@ -478,6 +503,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     // One request per return, after the front has settled; the mixers do the work on their threads.
     private val mediaKeyReclaimRunnable = object : Runnable {
         override fun run() {
+            if (isDestroyedSafely()) return
             val now = SystemClock.elapsedRealtime()
             val left = MediaKeyReclaimPolicy.remainingMs(resumedAtMs, now, MediaKeyReclaimPolicy.FRONT_SETTLE_MS)
             if (left > 0) { watchdogHandler.postDelayed(this, left); return }
@@ -494,12 +520,14 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     // The unit forgets the ask at every call end, so it repeats while the projection is in front.
     private val fytCallScreenRunnable = object : Runnable {
         override fun run() {
+            if (isDestroyedSafely()) return
             if (!FytCallScreen.suppress(this@AapProjectionActivity, settings.raiseProjectionDuringCall, isForeground)) return
             watchdogHandler.postDelayed(this, FytCallScreenPolicy.REPEAT_MS)
         }
     }
 
     private val returnRearmRunnable = Runnable {
+        if (isDestroyedSafely()) return@Runnable
         // A kept TextureView can return without a surface callback. Consume the same stop
         // generation here so a later callback cannot grant another recovery cycle.
         val stopped = isSurfaceSet && lastSurfaceSetMs < resumedAtMs &&
@@ -634,6 +662,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
      */
     private val exitRunnable = object : Runnable {
         override fun run() {
+            if (isDestroyedSafely()) return
             if (commManager.connectionState.value !is CommManager.ConnectionState.Disconnected) return
             noteReconnectProgressIfSwitching()
             val now = SystemClock.elapsedRealtime()
@@ -651,7 +680,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                     "($ended). Finishing activity."
             )
             hideReconnectingOverlay("reconnect timed out")
-            finish()
+            finishSafely()
         }
     }
 
@@ -678,7 +707,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                 startActivity(Intent(this, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 })
-                finish()
+                finishSafely()
             }
         }
     }
@@ -696,6 +725,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         lastReconnectProgressAtMs = SystemClock.elapsedRealtime()
     }
     private val watchdogRunnable = Runnable {
+        if (isDestroyedSafely()) return@Runnable
         if (!isSurfaceSet) {
             AppLog.w("Watchdog: Surface not set after 2s. Checking view state...")
             checkAndForceSurface()
@@ -1206,9 +1236,9 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                 AppLog.i("AapProjectionActivity: Received finish request. Closing.")
                 if (ExitActionPolicy.removeFromRecents(settings.exitStopsEverything) &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    finishAndRemoveTask()
+                    if (!isFinishing && !isDestroyedSafely()) finishAndRemoveTask()
                 } else {
-                    finish()
+                    finishSafely()
                 }
             }
         }
@@ -1301,6 +1331,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                         return@collect
                     }
 
+                    if (isDestroyedSafely()) return@collect
                     when (state) {
                         is CommManager.ConnectionState.Disconnected -> {
                             watchdogHandler.removeCallbacksAndMessages(null)
@@ -1319,7 +1350,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                             if (!state.isSettingsRestart && (state.isUserExit || state.isClean || settings.killOnDisconnect)) {
                                 AppLog.i("AapProjectionActivity: Finishing because state isUserExit=${state.isUserExit}, isClean=${state.isClean}, killOnDisconnect=${settings.killOnDisconnect}")
                                 hideReconnectingOverlay("the session ended")
-                                finish()
+                                finishSafely()
                             } else {
                                 // Show the reconnecting overlay immediately. How long it stays is
                                 // ReconnectGracePolicy's: the base below, extended while a reconnect
@@ -1465,7 +1496,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
 
         findViewById<Button>(R.id.disconnect_button)?.setOnClickListener {
             requestProjectionExit()
-            finish()
+            finishSafely()
         }
 
         videoDecoder.onFirstFrameListener = {
@@ -1493,9 +1524,20 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         }
     }
 
+    internal fun releaseForegroundOwnershipIfCurrent() {
+        windowFocused = false
+        topResumed = false
+        if (activeForegroundInstance?.get() === this) {
+            activeForegroundInstance = null
+            isForeground = false
+        } else if (activeForegroundInstance == null) {
+            isForeground = false
+        }
+    }
+
     override fun onPause() {
         clearTwoFingerTracking()
-        isForeground = false
+        releaseForegroundOwnershipIfCurrent()
         stopIdleRelock()
         AppLog.i("AapProjectionActivity: onPause")
         super.onPause()
@@ -1537,6 +1579,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         }
         // After the removeCallbacks above, never before: the tick posts on the same handler.
         maybeOpenCallRaiseEpisode()
+        if (!isFinishing && !App.isPiPActive) kswCallCover?.onCovered()
+        kswIdriveReturn?.onPaused(onPurpose = isFinishing || App.isPiPActive || userMovedToHome)
         ProjectionRaiseGate.onPaused(this, "AapProjectionActivity", userLeftDeliberately)
     }
 
@@ -1565,12 +1609,14 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         ) {
             coveredByOtherApp = true
         }
+        if (isDestroyedSafely()) return
         if (!DecoderCoverPolicy.shouldReleaseOnCover(App.isPiPActive, isChangingConfigurations)) return
         watchdogHandler.removeCallbacks(releaseDecoderAfterCoverRunnable)
         watchdogHandler.postDelayed(releaseDecoderAfterCoverRunnable, DecoderCoverPolicy.KEEP_DECODER_MS)
     }
 
     private fun releaseDecoderAfterCover() {
+        if (isDestroyedSafely()) return
         val surface = ownedSurface
         if (surface == null) {
             AppLog.i("Decoder stop (activity_stopped) skipped: activity has no owned surface")
@@ -1582,8 +1628,10 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
 
     override fun onResume() {
         super.onResume()
+        if (isDestroyedSafely()) return
         ProjectionRaiseGate.noteOurScreenInFront()
         isForeground = true
+        activeForegroundInstance = java.lang.ref.WeakReference(this)
         userLeftDeliberately = false
         userMovedToHome = false
         coveredByOtherApp = false
@@ -1593,6 +1641,23 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         keyBindingSnapshot.reload()
         armIdleRelock()
         closeCallRaiseEpisode("the projection is back in front")
+        if (kswCallCover == null && com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay.wanted(this)) {
+            kswCallCover = com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallCover(
+                applicationContext.contentResolver,
+                { settings.raiseProjectionDuringCall && commManager.isConnected },
+                { commManager.sessionToken },
+                ::requestProjectionRaise,
+            ).also { it.start() }
+        }
+        kswCallCover?.onUncovered()
+        if (kswIdriveReturn == null && kswCallCover != null) {
+            kswIdriveReturn = com.andrerinas.openheadunit.connection.carplaynative.ksw.KswIdriveReturn(
+                session = { commManager.sessionToken },
+            ) {
+                if (commManager.isConnected) requestProjectionRaise()
+            }
+        }
+        kswIdriveReturn?.onResumed()
         AppLog.i("AapProjectionActivity: onResume")
         applyOverlaySettings()
         // Coming back from the stock car screen on a Tengshi unit leaves the speakers on the car.
@@ -1873,8 +1938,25 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         ToastUtils.showToast(this, label, Toast.LENGTH_SHORT)
     }
 
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        topResumed = isTopResumedActivity
+    }
+
+    internal fun isFrontConfirmed(): Boolean {
+        val focused = windowFocused ||
+            runCatching { window?.peekDecorView()?.hasWindowFocus() == true }.getOrDefault(false)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            topResumed || focused
+        } else {
+            focused
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        windowFocused = hasFocus
+        kswIdriveReturn?.onFocus(hasFocus)
         if (hasFocus) {
             refreshLockedInput("focus")
             setFullscreen() // Reapply fullscreen mode if window gains focus
@@ -2349,7 +2431,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                 when (selected.titleResId) {
                     R.string.exit_dialog_stop -> {
                         requestProjectionStop()
-                        finish()
+                        finishSafely()
                     }
                     R.string.exit_dialog_end_stay_armed -> {
                         endSessionStayArmed()
@@ -2406,7 +2488,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         }
         ContextCompat.startForegroundService(this, intent)
         ToastUtils.showToast(this, R.string.exit_dialog_end_stay_armed_note, Toast.LENGTH_LONG, force = true)
-        finish()
+        finishSafely()
     }
 
     private fun switchDriver() {
@@ -2415,7 +2497,11 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             action = AapService.ACTION_NATIVE_AA_SWITCH_DEVICE
         }
         ContextCompat.startForegroundService(this, intent)
-        finish()
+        finishSafely()
+    }
+
+    private fun finishSafely() {
+        if (!isFinishing && !isDestroyedSafely()) finish()
     }
 
     private fun enterPiP() {
@@ -2912,6 +2998,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     }
 
     override fun onSurfaceChanged(surface: android.view.Surface, width: Int, height: Int, kind: VideoSurfaceKind) {
+        if (isDestroyedSafely()) return
         AppLog.i("[UI_DEBUG] [AapProjectionActivity] onSurfaceChanged. Actual surface dimensions: width=$width, height=$height")
         val surfaceChanged = relaunchRecovery.onSurfaceChanged(
             ownedSurface !== surface || !videoDecoder.isCurrentSurface(surface),
@@ -3208,6 +3295,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     }
 
 
+    private val isKsw by lazy { KswCarPlay.available(this) }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val action = event.action
         if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) {
@@ -3277,7 +3366,11 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         // 2. Funnel all other keys to CommManager. A media key it leaves to another consumer falls
         // through to the system, which routes it to the media session actually playing - without
         // this, holding a key back here only means the button does nothing at all.
-        if (!commManager.sendKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.downTime, "projection")) {
+        // A key bound in Keymap keeps its binding.
+        val key = if (isKsw && event.keyCode !in cachedKeyBindings) KswKnob.forAndroidAuto(event.keyCode) else event.keyCode
+        // Clicks of a turned knob follow each other within 50 ms: each is its own press, not a copy of the last.
+        val downTime = if (key != event.keyCode && event.downTime <= 0L) SystemClock.uptimeMillis() else event.downTime
+        if (!commManager.sendKey(key, event.action == KeyEvent.ACTION_DOWN, downTime, "projection")) {
             return super.dispatchKeyEvent(event)
         }
         return true
@@ -3315,8 +3408,18 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         return true
     }
 
-    override fun onDestroy() {
+    /**
+     * Production destroy cleanup shared directly with [onDestroy] so tests can exercise the exact
+     * focus-settle, surface-detach, producer-stop, and full watchdog queue teardown order.
+     */
+    internal fun tearDownProjectionWatchdogsAndSurfaceForDestroy() {
+        activityDestroyed = true
+        releaseForegroundOwnershipIfCurrent()
         clearTwoFingerTracking()
+        kswCallCover?.stop()
+        kswIdriveReturn?.stop()
+        // Complete any split video-focus release/gain cycle before clearing the watchdog queue.
+        settleFocusCycle()
         // TextureView/GLES destruction can arrive after this activity removes its callback.
         // Stop our target now, while it is still valid, without touching a replacement owner.
         ownedSurface?.let {
@@ -3324,6 +3427,13 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         } ?: AppLog.i("Decoder detach (surfaceDestroyed) skipped: activity has no owned surface")
         ownedSurface = null
         isSurfaceSet = false
+        if (::projectionView.isInitialized) projectionView.removeCallback(this)
+        watchdogHandler.removeCallbacksAndMessages(null)
+        relockHandler.removeCallbacksAndMessages(null)
+    }
+
+    override fun onDestroy() {
+        tearDownProjectionWatchdogsAndSurfaceForDestroy()
         super.onDestroy()
         ActivityState.release(this, findViewById(R.id.loading_custom_image))
         dismissAuxDisplay()
@@ -3334,6 +3444,18 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         HeadUnitScreenConfig.clearAnnouncedMargins()
         closeCallRaiseEpisode("the projection is going away")
         unregisterAudioModeListener()
+        if (isOrientationReceiverRegistered) {
+            unregisterReceiver(orientationReceiver)
+            isOrientationReceiverRegistered = false
+        }
+        if (isNightModeReceiverRegistered) {
+            unregisterReceiver(nightModeReceiver)
+            isNightModeReceiverRegistered = false
+        }
+        if (isSettingsReceiverRegistered) {
+            LocalBroadcastManager.getInstance(this).unregisterReceiver(settingsReceiver)
+            isSettingsReceiverRegistered = false
+        }
         if (isFinishReceiverRegistered) {
             unregisterReceiver(finishReceiver)
             isFinishReceiverRegistered = false
@@ -3348,6 +3470,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             unregisterReceiver(lockStateReceiver)
             isLockStateReceiverRegistered = false
         }
+        // Clear any late callback that could have been queued while unregistering above.
+        watchdogHandler.removeCallbacksAndMessages(null)
         relockHandler.removeCallbacksAndMessages(null)
         exitDialog = null
         // Defensive cleanup: if the activity is destroyed while the loading
@@ -3365,7 +3489,6 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         // Deregister only what still belongs to this instance, or the teardown of the old
         // instance strips the live one: its view callback stays armed to fire a stale
         // surface-destroy, and its listeners get nulled out from under it.
-        if (::projectionView.isInitialized) projectionView.removeCallback(this)
         if (videoDecoder.onFpsChanged === performanceOverlay.fpsListener) videoDecoder.onFpsChanged = null
         (if (::projectionView.isInitialized) projectionView as? SoftwareYuvFrameSink else null)?.let {
             if (videoDecoder.softwareYuvFrameSink === it) videoDecoder.softwareYuvFrameSink = null
@@ -3390,6 +3513,23 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         const val EXTRA_EXPECT_SESSION = "expect_session"
         const val EXTRA_TURN_SCREEN_ON = "turn_screen_on"
         @Volatile var isForeground = false
+        @Volatile private var activeForegroundInstance: java.lang.ref.WeakReference<AapProjectionActivity>? = null
+
+        /**
+         * Returns true only when a live, non-finishing, non-destroyed [AapProjectionActivity] instance
+         * is registered in foreground AND has positive top-resumed or window-focus confirmation.
+         * When uncertain, returns false so callers follow the existing gated raise path.
+         */
+        internal fun isActivelyFrontForRaiseDedup(): Boolean {
+            if (!isForeground) return false
+            val inst = activeForegroundInstance?.get() ?: return false
+            if (inst.activityDestroyed || ActivityState.isGone(inst)) return false
+            return inst.isFrontConfirmed()
+        }
+
+        internal fun registerForegroundInstanceForTest(instance: AapProjectionActivity?) {
+            activeForegroundInstance = instance?.let { java.lang.ref.WeakReference(it) }
+        }
 
         /**
          * Optional one-shot override for the loading-screen status text. Set by
@@ -3441,6 +3581,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     }
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (isDestroyedSafely()) return
         nightOverlay?.updateTextSizes()
         AppLog.i("[AapProjectionActivity] onConfigurationChanged: orientation=${newConfig.orientation}")
         refreshBarColors()
@@ -3451,12 +3592,14 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     }
 
     private fun scheduleShapeCheck() {
+        if (isDestroyedSafely()) return
         watchdogHandler.removeCallbacks(shapeCheckRunnable)
         watchdogHandler.postDelayed(shapeCheckRunnable, ScreenOrientationPolicy.SHAPE_SETTLE_MS)
     }
 
     /** Ends a session whose window settled in the other shape, so it lands again drawn in that one. */
     private fun redrawIfTurned() {
+        if (isDestroyedSafely() || isFinishing) return
         val negotiated = HeadUnitScreenConfig.announcedShape()
         val window = when (resources.configuration.orientation) {
             android.content.res.Configuration.ORIENTATION_LANDSCAPE -> ScreenOrientationPolicy.Normalisation.LANDSCAPE

@@ -32,6 +32,7 @@ object Rtsp {
         /** The whole requests at the front of the buffer, and the partial rest to keep. */
         class Ok(val requests: List<Request>, val rest: ByteArray) : Parsed()
         object TooLarge : Parsed()
+        object Invalid : Parsed()
     }
 
     private val HEADER_END = "\r\n\r\n".toByteArray(Charsets.US_ASCII)
@@ -46,12 +47,27 @@ object Rtsp {
             val head = String(CharArray(headEnd - offset) { (buf[offset + it].toInt() and 0x7f).toChar() })
             val lines = head.split("\r\n")
             val requestLine = lines[0].split(' ')
+            if (requestLine[0].isEmpty()) return Parsed.Invalid
             val headers = HashMap<String, String>()
+            var parsedContentLength: Int? = null
+            var hasContentLength = false
             for (line in lines.drop(1)) {
                 val colon = line.indexOf(':')
-                if (colon >= 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+                if (colon >= 0) {
+                    val name = line.substring(0, colon).trim().lowercase()
+                    val value = line.substring(colon + 1).trim()
+                    if (name == "content-length") {
+                        val len = parseContentLengthStrict(value)
+                        if (len == CONTENT_LENGTH_TOO_LARGE) return Parsed.TooLarge
+                        if (len < 0) return Parsed.Invalid
+                        if (hasContentLength && parsedContentLength != len) return Parsed.Invalid
+                        hasContentLength = true
+                        parsedContentLength = len
+                    }
+                    headers[name] = value
+                }
             }
-            val length = contentLength(headers["content-length"]) ?: return Parsed.TooLarge
+            val length = parsedContentLength ?: 0
             val bodyStart = headEnd + HEADER_END.size
             val bodyEnd = bodyStart + length
             if (bodyEnd > buf.size) break
@@ -88,12 +104,21 @@ object Rtsp {
         return head.toByteArray(Charsets.US_ASCII) + response.body
     }
 
-    /** Reads the leading digits. No digits means no body. Null when the value is over [MAX_BODY]. */
+    private const val CONTENT_LENGTH_INVALID = -1
+    private const val CONTENT_LENGTH_TOO_LARGE = -2
+
+    /** Strict canonical non-negative ASCII decimal length; returns [CONTENT_LENGTH_INVALID] or [CONTENT_LENGTH_TOO_LARGE]. */
+    private fun parseContentLengthStrict(value: String): Int {
+        if (value.isEmpty() || !value.all { it in '0'..'9' }) return CONTENT_LENGTH_INVALID
+        val n = value.toBigIntegerOrNull() ?: return CONTENT_LENGTH_INVALID
+        return if (n.compareTo(java.math.BigInteger.valueOf(MAX_BODY.toLong())) > 0) CONTENT_LENGTH_TOO_LARGE else n.toInt()
+    }
+
+    /** Null when invalid or over [MAX_BODY]. Absent header (`null`) means 0 bytes. */
     internal fun contentLength(value: String?): Int? {
-        val digits = value?.takeWhile { it in '0'..'9' }.orEmpty()
-        if (digits.isEmpty()) return 0
-        val n = digits.toBigIntegerOrNull() ?: return null
-        return if (n.compareTo(java.math.BigInteger.valueOf(MAX_BODY.toLong())) > 0) null else n.toInt()
+        if (value == null) return 0
+        val parsed = parseContentLengthStrict(value.trim())
+        return if (parsed < 0) null else parsed
     }
 
     private fun statusText(status: Int): String = when (status) {

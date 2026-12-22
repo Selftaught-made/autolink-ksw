@@ -31,4 +31,24 @@ class BootScreenPolicyTest {
     fun `waiting in the background still wins with a live session`() {
         assertFalse(BootScreenPolicy.opensScreen(startOnBoot = true, waitInBackground = true, sessionActive = true))
     }
+
+    @Test
+    fun `duplicate boot broadcast in the same boot does not raise the screen a second time`() {
+        assertTrue(
+            BootScreenPolicy.opensScreen(
+                startOnBoot = true,
+                waitInBackground = false,
+                sessionActive = false,
+                alreadyRaisedThisBoot = false,
+            )
+        )
+        assertFalse(
+            BootScreenPolicy.opensScreen(
+                startOnBoot = true,
+                waitInBackground = false,
+                sessionActive = false,
+                alreadyRaisedThisBoot = true,
+            )
+        )
+    }
 }

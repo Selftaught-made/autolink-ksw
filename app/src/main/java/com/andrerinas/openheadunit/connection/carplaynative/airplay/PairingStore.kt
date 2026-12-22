@@ -7,17 +7,22 @@ package com.andrerinas.openheadunit.connection.carplaynative.airplay
 class PairingStore(
     /** Called for each entry the cap drops, so the saved copy drops it too. */
     private val onDrop: ((String) -> Unit)? = null,
+    /** Durable persistence callback returning false when saving failed; when set, failed saves roll back in memory. */
+    private val onPersist: ((String, ByteArray) -> Boolean)? = null,
     private val onSave: ((String, ByteArray) -> Unit)? = null,
 ) {
     // Oldest first. The setup code is public, so a peer can pair again and again with new identifiers.
     private val entries = LinkedHashMap<String, ByteArray>()
 
     @Synchronized
-    fun save(identifier: String, longTermPublicKey: ByteArray) {
+    fun save(identifier: String, longTermPublicKey: ByteArray): Boolean {
         val copy = longTermPublicKey.copyOf()
+        val persisted = onPersist?.invoke(identifier, copy.copyOf()) ?: true
+        if (!persisted) return false
         put(identifier, copy)
         onSave?.invoke(identifier, copy.copyOf())
         trim()
+        return true
     }
 
     @Synchronized

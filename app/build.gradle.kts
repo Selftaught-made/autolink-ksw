@@ -51,9 +51,10 @@ android {
     // Which commit an APK was built from. versionName and versionCode do not move between two
     // candidates of the same fix, so they cannot identify a build; this can. A "-dirty" suffix
     // means the tree had uncommitted changes, which is the other thing worth knowing.
-    val gitDescription: String = try {
+    val detectedGitDescription: String = try {
         fun git(vararg args: String): String {
-            val process = ProcessBuilder(listOf("git") + args)
+            val executable = System.getenv("OPENHU_GIT_EXECUTABLE")?.takeIf { it.isNotBlank() } ?: "git"
+            val process = ProcessBuilder(listOf(executable) + args)
                 .directory(rootDir)
                 .redirectErrorStream(true)
                 .start()
@@ -70,6 +71,16 @@ android {
         "unknown"
     }
 
+    // Imported or sandboxed sources may not be able to launch Git from Gradle.
+    // A caller can supply the independently verified checkout stamp in that case.
+    val suppliedGitDescription = providers.gradleProperty("openhuGitStamp").orNull
+    require(suppliedGitDescription == null || suppliedGitDescription.matches(Regex("[0-9a-f]{12}(-dirty)?"))) {
+        "openhuGitStamp must be a 12-digit lowercase Git SHA, optionally suffixed with -dirty"
+    }
+    require(suppliedGitDescription == null || detectedGitDescription == "unknown" || suppliedGitDescription == detectedGitDescription) {
+        "Provided build stamp does not match the checkout"
+    }
+    val gitDescription = if (detectedGitDescription == "unknown") suppliedGitDescription ?: "unknown" else detectedGitDescription
     println("Building from commit: $gitDescription")
 
     sourceSets {
@@ -96,8 +107,8 @@ android {
         applicationId = "com.andrerinas.headunitrevived"
         minSdk = 16
         targetSdk = 36
-        versionCode = 133
-        versionName = "4.2.2"
+        versionCode = 132
+        versionName = "4.2.1"
         setProperty("archivesBaseName", "${applicationId}_${versionName}")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true

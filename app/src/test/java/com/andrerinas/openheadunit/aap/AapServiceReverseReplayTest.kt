@@ -45,6 +45,10 @@ class AapServiceReverseReplayTest {
         doReturn(app).whenever(service).applicationContext
         doReturn("com.andrerinas.headunitrevived").whenever(service).packageName
         doNothing().whenever(service).startActivity(org.mockito.kotlin.any())
+        // A mock has no fields of its own: the CarPlay raise (0.24) is set as the service makes it, with nothing owed.
+        AapService::class.java.getDeclaredField("carPlayRaise").apply { isAccessible = true }.set(
+            service, com.andrerinas.openheadunit.app.CarPlayScreenRaise({ false }, {}, { null }, {}),
+        )
         AapService::class.java.getDeclaredMethod(
             "replayAfterReverse", ReverseCameraHold.Owed::class.java, String::class.java
         ).apply { isAccessible = true }.invoke(service, owed, "test")

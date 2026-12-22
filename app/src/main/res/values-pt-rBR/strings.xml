@@ -902,6 +902,7 @@
     <string name="carplay_native_tunnel_checking">Verificando o túnel VPN...</string>
     <string name="carplay_native_status">Assinante da Apple</string>
     <string name="carplay_native_checking">Verificando esta unidade...</string>
+    <string name="carplay_ksw_chip_help">Somente para unidades KSW. CarPlay sem fio sem identidade importada. Após cada reinicialização, o Open Headunit obtém root por alguns segundos pelo ADB da própria unidade, abre o chip da Apple e fecha a porta ADB na rede WiFi Direct.</string>
     <string name="carplay_native_signer_chip">Assinante: chip MFi</string>
     <string name="carplay_native_signer_file">Assinante: arquivo importado</string>
     <string name="carplay_native_signer_link">Assinante: LIVI Link</string>
@@ -915,11 +916,6 @@
     <string name="carplay_native_import_corrupt">O arquivo está corrompido ou incompleto</string>
     <string name="carplay_native_import_wrong_format">Os arquivos precisam de um certificado PKCS#7 e uma chave PKCS#8 sem criptografia, P-256 ou RSA, no formato DER ou PEM</string>
     <string name="carplay_native_import_no_picker">Esta unidade não tem seletor de arquivos</string>
-    <string name="carplay_native_import_local_title">Selecionar certificado e chave</string>
-    <string name="carplay_native_import_local_confirm">Importar</string>
-    <string name="carplay_native_import_local_none_selected">Selecione pelo menos um arquivo</string>
-    <string name="carplay_native_import_other_picker">Outro app de arquivos</string>
-    <string name="carplay_native_import_local_empty">Nenhum arquivo de certificado ou chave (.pem, .crt, .cer, .key, .der, .p7b, .pk8) encontrado em Download, Documentos ou na pasta do app.\n\nCopie seus arquivos para:\n%1$s\n\ne tente novamente.</string>
 
     <!-- Brightness, quick settings, key back, backup, wireless helper QR -->
     <string name="current_brightness_reading">Brilho atual: %d / 255</string>
@@ -1373,7 +1369,6 @@
     <string name="hotspot_band_5ghz">Apenas 5 GHz</string>
     <string name="hotspot_band_24ghz">Apenas 2,4 GHz</string>
     <string name="hotspot_band_hint">O modo Automático pede 5 GHz e, se necessário, usa 2,4 GHz. A banda de 2,4 GHz é estável até 720p, então escolha somente 5 GHz acima disso.</string>
-    <string name="hotspot_band_source_hint">Somente 5 GHz usa o ponto de acesso desta unidade, porque o Android não deixa um app escolher a banda do ponto de acesso que ele mesmo inicia. Defina esse ponto de acesso como 5 GHz nas configurações da unidade e informe o nome e a senha abaixo.</string>
     <string name="wifi_direct_band">Banda do Wi-Fi Direct</string>
     <string name="wifi_direct_band_auto">Automático</string>
     <string name="wifi_direct_band_5ghz">Apenas 5 GHz</string>
@@ -1391,7 +1386,7 @@
     <string name="connection_issue_banner_local_hotspot">Esta unidade não conseguiu iniciar o próprio ponto de acesso, então seu celular não tinha rede para se conectar. Toque para ativar “Usar o ponto de acesso do sistema”.</string>
     <string name="use_system_hotspot">Usar o ponto de acesso do sistema</string>
     <string name="use_system_hotspot_summary">Desativado: o app inicia o próprio ponto de acesso e não precisa de configuração.</string>
-    <string name="use_system_hotspot_help">Desativado: no Android 8 e versões mais recentes, o app inicia o próprio ponto de acesso local e não é preciso configurar nada. As linhas de nome, senha, interface e canal não têm efeito nesse caso, por isso ficam ocultas. Seus valores continuam salvos. Ativado: o app usa o ponto de acesso desta unidade, como antes, e você pode definir nome, senha e interface manualmente.</string>
+    <string name="use_system_hotspot_help">Desativado: no Android 8 e versões mais recentes, o app inicia o próprio ponto de acesso local e não é preciso configurar nada. As linhas de nome, senha, interface, banda e canal não têm efeito nesse caso, por isso ficam ocultas. Seus valores continuam salvos. Ativado: o app usa o ponto de acesso desta unidade, como antes, e você pode definir nome, senha e interface manualmente.</string>
     <string name="connection_issue_banner_wifi_direct_refused">Esta unidade não conseguiu criar a rede WiFi Direct para seu celular. Tente desconectá-la de outro WiFi, ou toque para usar o ponto de acesso dela.</string>
     <string name="connection_issue_banner_wifi_direct_cycled">Outro app fica desligando o WiFi Direct, geralmente um app de projeção pré-instalado como ZLink ou CarLife. Desative-o, ou toque para usar o ponto de acesso.</string>
     <string name="connection_issue_banner_hotspot_config">Esta unidade não compartilha o nome e a senha do ponto de acesso com o app. Toque para digitá-los manualmente.</string>
@@ -1472,13 +1467,6 @@
     <string name="audio_stream_settings">Fluxos de áudio</string>
     <string name="audio_stream_settings_description">Escolha o fluxo do sistema em que cada canal do Android Auto toca.</string>
     <string name="audio_stream_settings_info">O Android Auto envia áudio em três canais: Mídia, Orientação e Sons do sistema. Cada um chega à central multimídia por um fluxo do sistema, e o fluxo escolhido define a tecla de volume que ele segue e, em muitas centrais, se o amplificador é ativado para ele. Use o botão do alto-falante para ouvir um tom de teste no fluxo antes de salvar.</string>
-    <string name="audio_routing">Roteamento de áudio</string>
-    <string name="audio_routing_summary">Como o áudio do Android Auto e do CarPlay é identificado para o sistema.</string>
-    <string name="audio_routing_auto">Automático</string>
-    <string name="audio_routing_streams">Fluxos do Android</string>
-    <string name="audio_routing_car">Usos de áudio do carro (Android Automotive)</string>
-    <string name="audio_routing_help">Automático: usos de áudio do carro em um carro com Android Automotive, fluxos do Android em qualquer outra central.\n\nFluxos do Android: cada canal toca no fluxo escolhido abaixo, como antes. Escolha esta opção se o som sumir com os usos de áudio do carro.\n\nUsos de áudio do carro: identifica o som como os apps integrados do carro fazem, para que as orientações usem o volume de navegação e abaixem a música em vez de pausá-la. Escolha esta opção se a sua central roteia o áudio assim, mas não é detectada.</string>
-    <string name="audio_routing_car_hint">Os usos de áudio do carro estão ativos, então as opções de fluxo abaixo não se aplicam.</string>
     <string name="audio_channel_media">Mídia</string>
     <string name="audio_channel_media_description">Reprodução dos aplicativos: música, podcasts, rádio e audiolivros. O único canal enviado em estéreo (48 kHz).</string>
     <string name="audio_channel_media_summary">Reprodução de apps: música, podcasts, rádio, audiolivros. Estéreo, 48 kHz.</string>

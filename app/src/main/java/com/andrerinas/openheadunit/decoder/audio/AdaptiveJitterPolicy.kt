@@ -4,16 +4,23 @@ package com.andrerinas.openheadunit.decoder.audio
  * packet cannot hide a codec that supplies PCM in late batches. */
 internal class AdaptiveJitterPolicy(
     private val sampleRate: Int,
-    latencyMultiplier: Int = AudioJitterBufferPolicy.DEFAULT_MULTIPLIER
+    latencyMultiplier: Int = AudioJitterBufferPolicy.DEFAULT_MULTIPLIER,
+    negotiatedReserveMs: Long? = null,
 ) {
     // Only guide quiet-period decay. A request cannot discard PCM or override supply evidence.
     var requestedLimitMs: Long? = null
-    private val floorMs = maxOf(60L, AudioJitterBufferPolicy.targetMsFor(latencyMultiplier))
+    private val negotiatedFloorMs = negotiatedReserveMs?.coerceIn(AudioJitterBufferPolicy.MIN_TARGET_MS, MAX_NEGOTIATED_RESERVE_MS) ?: 0L
+    private val floorMs = maxOf(60L, AudioJitterBufferPolicy.targetMsFor(latencyMultiplier), negotiatedFloorMs)
     // Keep the normal low-latency budget, but do not enforce it after the link demonstrates
     // that it cannot hold. Otherwise every 160-300ms batch is trimmed and then starves.
     private val initialCeilingMs = maxOf(150L, floorMs)
     private var ceilingMs = initialCeilingMs
-    private val maximumMs = maxOf(AudioJitterBufferPolicy.MAX_TARGET_MS, floorMs)
+    private val maximumMs = maxOf(
+        AudioJitterBufferPolicy.MAX_TARGET_MS,
+        floorMs,
+        if (negotiatedFloorMs > 0L) (floorMs + NEGOTIATED_HEADROOM_MS).coerceAtMost(MAX_NEGOTIATED_CEILING_MS) else 0L,
+    )
+    internal val maxTargetMs: Long get() = maximumMs
     private var marginMs = 15L
     private var carriedChunkFrames = 0
     private var quietPcmMs = 0L
@@ -240,4 +247,10 @@ internal class AdaptiveJitterPolicy(
     }
     private fun maxMarginMs() = (ceilingMs - largestChunkFrames * 1000L / sampleRate - 10).coerceAtLeast(15L)
     private fun frames(ms: Long) = (sampleRate * ms / 1000).toInt()
+
+    companion object {
+        const val MAX_NEGOTIATED_RESERVE_MS = 1_200L
+        const val NEGOTIATED_HEADROOM_MS = 200L
+        const val MAX_NEGOTIATED_CEILING_MS = 1_500L
+    }
 }

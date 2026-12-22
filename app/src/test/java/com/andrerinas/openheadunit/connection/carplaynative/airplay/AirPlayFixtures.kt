@@ -28,7 +28,9 @@ internal class RecordingAudioSink : BoxAudioSink {
     override fun open() { opened++ }
     override fun configure(channel: Int, format: CarPlayBoxAudioFormat.Format) { configured.add(channel to format) }
     override fun write(channel: Int, buf: ByteArray, off: Int, len: Int) { written.add(channel to buf.copyOfRange(off, off + len)) }
-    override fun close() { closed++ }
+    /** Thrown by [close], after it counted. */
+    @Volatile var failClose: RuntimeException? = null
+    override fun close() { closed++; failClose?.let { throw it } }
 }
 
 /** A signer with a fixed certificate and a fixed signature. The tests of AuthSetup check the real ones. */

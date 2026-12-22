@@ -8,20 +8,23 @@ import com.andrerinas.openheadunit.decoder.audio.AudioDecoder
 import com.andrerinas.openheadunit.decoder.video.DeviceMemoryProfile
 import com.andrerinas.openheadunit.decoder.video.VideoDecoder
 import com.andrerinas.openheadunit.connection.carkey.CarKeysManager
+import com.andrerinas.openheadunit.executive.ExecutiveLauncherController
 import com.andrerinas.openheadunit.utils.SUExecutor
 import com.andrerinas.openheadunit.utils.Settings
 import com.andrerinas.openheadunit.aap.NightOverlayState
 
 class AppComponent(private val app: App) {
 
-    val settings = Settings(app)
+    val settings: Settings by lazy { Settings(app) }
     // A function, not a reading: this decoder is a process singleton, so anything resolved here
     // once would outlive every settings change the user makes.
-    val videoDecoder = VideoDecoder(settings) {
-        DeviceMemoryProfile.readWithOverride(app, settings.debugForceMemoryProfile)
+    val videoDecoder: VideoDecoder by lazy {
+        VideoDecoder(settings) {
+            DeviceMemoryProfile.readWithOverride(app, settings.debugForceMemoryProfile)
+        }
     }
-    val audioDecoder = AudioDecoder()
-    val nightOverlayState = NightOverlayState()
+    val audioDecoder: AudioDecoder by lazy { AudioDecoder() }
+    val nightOverlayState: NightOverlayState by lazy { NightOverlayState() }
 
     /**
      * The auxiliary display's decoder, built once a session advertises a second video sink. Its own
@@ -43,13 +46,17 @@ class AppComponent(private val app: App) {
     val wifiManager: WifiManager
         get() = app.getSystemService(Context.WIFI_SERVICE) as WifiManager
 
-    val commManager = CommManager(app, settings, audioDecoder, videoDecoder)
+    val commManager: CommManager by lazy {
+        CommManager(app, settings, audioDecoder, videoDecoder).also { cm ->
+            cm.keyLearning = { carKeysManager.isLearning }
+        }
+    }
 
-    val suExecutor = SUExecutor()
+    val suExecutor: SUExecutor by lazy { SUExecutor() }
 
-    val carKeysManager = CarKeysManager()
+    val carKeysManager: CarKeysManager by lazy { CarKeysManager() }
 
-    init {
-        commManager.keyLearning = { carKeysManager.isLearning }
+    val executiveLauncher: ExecutiveLauncherController by lazy {
+        ExecutiveLauncherController(app, settings)
     }
 }

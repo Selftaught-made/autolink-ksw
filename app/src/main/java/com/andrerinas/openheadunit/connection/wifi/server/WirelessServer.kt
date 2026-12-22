@@ -33,7 +33,9 @@ import java.net.NetworkInterface
 class WirelessServer(
     val registerNsd: Boolean,
     val service: AapService,
-    val history: WirelessServerHistory) {
+    val history: WirelessServerHistory,
+    private val createServerSocket: () -> ServerSocket = { ServerSocket() },
+) {
 
     companion object {
 
@@ -44,6 +46,8 @@ class WirelessServer(
         private const val BIND_RETRY_DELAY_MS = 700L
     }
 
+    private val lifecycleLock = Any()
+    @Volatile private var runGeneration = 0L
     private var serverSocket: ServerSocket? = null
     private var nsdManager: NsdManager? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
@@ -86,7 +90,11 @@ class WirelessServer(
         // answer never came". Two complete reporter captures could not be told apart without it.
         AppLog.i("WirelessServer: binding port 5288...")
 
+        val generation = synchronized(lifecycleLock) { ++runGeneration }
+        val startedInNativeRoute = service.isNativeWifiRouteActive()
+
         job = service.serviceScope.launch(Dispatchers.IO) {
+            var ownedServer: ServerSocket? = null
             try {
                 // Unbound first, then the option, then bind. ServerSocket(int) binds inside the
                 // constructor, so setting reuseAddress after it is a no-op on a socket that is
@@ -97,14 +105,17 @@ class WirelessServer(
                 // nothing (NativeAaHandshakeManager aborts with "nothing is listening on 5288").
                 var bound: ServerSocket? = null
                 var attempt = 0
-                while (isActive && bound == null) {
+                while (isCurrentRun(generation) && isActive && bound == null) {
                     attempt++
+                    var candidate: ServerSocket? = null
                     try {
-                        bound = ServerSocket().apply {
-                            reuseAddress = true
-                            bind(InetSocketAddress(5288))
-                        }
+                        candidate = createServerSocket()
+                        candidate.reuseAddress = true
+                        candidate.bind(InetSocketAddress(5288))
+                        ownedServer = candidate
+                        bound = candidate
                     } catch (e: Exception) {
+                        try { candidate?.close() } catch (_: Exception) {}
                         // The last attempt rethrows, so a permanent failure still reaches the
                         // catch below and is reported as an error rather than disappearing.
                         if (attempt >= BIND_ATTEMPTS) throw e
@@ -112,23 +123,43 @@ class WirelessServer(
                         delay(BIND_RETRY_DELAY_MS)
                     }
                 }
-                if (bound == null) {
+                val server = bound ?: run {
                     AppLog.i("WirelessServer: stopped before port 5288 could be bound.")
                     return@launch
                 }
-                serverSocket = bound
-                isListening = true
+                val published = synchronized(lifecycleLock) {
+                    if (!isCurrentRun(generation) || !isActive) {
+                        false
+                    } else {
+                        serverSocket = server
+                        isListening = true
+                        true
+                    }
+                }
+                if (!published) return@launch
                 // A bind that worked ends the rebuild budget: the next failure, whenever it
                 // comes, is a fresh one and gets its own attempts.
                 history.reset()
                 AppLog.i("Wireless Server listening on port 5288")
                 logLocalNetworkInterfaces()
 
-                while (isActive) {
+                while (isCurrentRun(generation) && isActive) {
                     AppLog.d("WirelessServer: Waiting for TCP connection on port 5288...")
-                    val clientSocket = serverSocket?.accept() ?: break
+                    val clientSocket = server.accept()
+                    val acceptedNativeRoute = startedInNativeRoute && service.isNativeWifiRouteActive()
+                    if (!isCurrentRun(generation) || !isActive || service.isDestroying) {
+                        try { clientSocket.close() } catch (_: Exception) {}
+                        break
+                    }
                     AppLog.i("WirelessServer: Incoming connection detected from ${clientSocket.inetAddress}")
-                    service.serviceScope.launch {
+                    val adopted = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val childJob = service.serviceScope.launch {
+                        if (!isCurrentRun(generation) || service.isDestroying) {
+                            withContext(Dispatchers.IO) {
+                                try { clientSocket.close() } catch (_: Exception) {}
+                            }
+                            return@launch
+                        }
                         if (commManager.isConnected) {
                             AppLog.w("WirelessServer: Already connected, dropping client from ${clientSocket.inetAddress}")
                             withContext(Dispatchers.IO) {
@@ -137,28 +168,71 @@ class WirelessServer(
                         } else if (SystemClock.elapsedRealtime() < service.userExitCooldownUntil) {
                             // [FIX] User just exited AA — reject the instant reconnection.
                             AppLog.w("WirelessServer: Rejecting connection from ${clientSocket.inetAddress} — user exit cooldown active (${service.userExitCooldownUntil - SystemClock.elapsedRealtime()}ms remaining)")
+                            service.onCooldownRejectedWirelessSocket(clientSocket)
                             withContext(Dispatchers.IO) {
                                 try { clientSocket.close() } catch (e: Exception) { AppLog.d("WirelessServer: Error closing cooldown client socket", e) }
                             }
                         } else {
-                            AppLog.i("WirelessServer: Accepted client connection from ${clientSocket.inetAddress}. Passing to CommManager...")
-                            service.userExitedAA = false // Clear flag on genuine new connection
-                            commManager.connect(clientSocket)
+                            // N1 / R5: capture per-socket WPP evidence + admission reservation bound directly to
+                            // this winning Socket via CommManager.socketTag (never a shared global overwritten slot!).
+                            val capture = service.admitAcceptedWirelessSocket(
+                                clientSocket = clientSocket,
+                                expectedNativeRoute = acceptedNativeRoute,
+                            )
+                            if (capture == null) {
+                                AppLog.i("WirelessServer: Rejected client from ${clientSocket.inetAddress} at early Executive admission gate")
+                                withContext(Dispatchers.IO) {
+                                    try { clientSocket.close() } catch (e: Exception) { AppLog.d("WirelessServer: Error closing rejected client socket", e) }
+                                }
+                            } else {
+                                AppLog.i("WirelessServer: Accepted client connection from ${clientSocket.inetAddress}. Passing to CommManager...")
+                                service.userExitedAA = false // Clear flag on genuine new connection
+                                adopted.set(true)
+                                try {
+                                    commManager.connect(
+                                        socket = clientSocket,
+                                        admission = service.acceptedSocketAdmission(capture),
+                                        socketTag = capture,
+                                        onRejectedOrFailed = { service.releaseUnclaimedAcceptedSocket(capture) },
+                                    )
+                                } catch (_: com.andrerinas.openheadunit.connection.ConnectionAdmissionRejectedException) {
+                                    // The candidate was closed by CommManager. A cancelled reservation cannot publish.
+                                    service.releaseUnclaimedAcceptedSocket(capture)
+                                } finally {
+                                    service.finishAcceptedWirelessSocket(capture)
+                                }
+                            }
+                        }
+                    }
+                    // Guarantees accepted raw socket closure even if serviceScope was cancelled
+                    // before the child coroutine began executing.
+                    childJob.invokeOnCompletion {
+                        if (!adopted.get()) {
+                            try { clientSocket.close() } catch (_: Exception) {}
                         }
                     }
                 }
             } catch (e: Exception) {
                 // The cancelled branch used to be silent, which made a server that was torn
                 // down indistinguishable from one that was never started.
-                if (isActive) AppLog.e("Wireless server error", e)
+                if (isCurrentRun(generation) && isActive) AppLog.e("Wireless server error", e)
                 else AppLog.i("WirelessServer: port 5288 released (${e.javaClass.simpleName}).")
             } finally {
-                isListening = false
+                try { ownedServer?.close() } catch (e: Exception) { AppLog.d("WirelessServer: Error closing server socket in finally", e) }
+                synchronized(lifecycleLock) {
+                    if (serverSocket === ownedServer) {
+                        serverSocket = null
+                        isListening = false
+                    } else if (runGeneration == generation) {
+                        isListening = false
+                    }
+                }
                 unregisterNsd()
-                try { serverSocket?.close() } catch (e: Exception) { AppLog.d("WirelessServer: Error closing server socket in finally", e) }
             }
         }
     }
+
+    private fun isCurrentRun(generation: Long): Boolean = runGeneration == generation
 
     /** Logs all non-loopback IPv4 addresses; useful for debugging connectivity issues. */
     private fun logLocalNetworkInterfaces() {
@@ -200,9 +274,16 @@ class WirelessServer(
     }
 
     fun stopServer() {
+        val toClose = synchronized(lifecycleLock) {
+            runGeneration++
+            isListening = false
+            val s = serverSocket
+            serverSocket = null
+            s
+        }
         job?.cancel()
         job = null
         // Close the socket to unblock the accept() call in the coroutine.
-        try { serverSocket?.close() } catch (e: Exception) { AppLog.d("WirelessServer: Error closing server socket in stopServer", e) }
+        try { toClose?.close() } catch (e: Exception) { AppLog.d("WirelessServer: Error closing server socket in stopServer", e) }
     }
 }

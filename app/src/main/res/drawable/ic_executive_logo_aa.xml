@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Android Auto rounded blue emblem -->
+    <path
+        android:fillColor="#2196F3"
+        android:pathData="M12,1A11,11 0 1,1 12,23A11,11 0 1,1 12,1Z" />
+    <!-- Subtle upper highlight arc -->
+    <path
+        android:fillColor="#33FFFFFF"
+        android:pathData="M12,1A11,11 0 0,0 1,12A11,11 0 0,0 1.4,14.9A13,9 0 0,1 22.6,14.9A11,11 0 0,0 23,12A11,11 0 0,0 12,1Z" />
+    <!-- Symmetrical navigation chevron-A -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,4.6L18.7,18.2L12,14.6L5.3,18.2Z" />
+    <!-- Dimensional shaded right facet -->
+    <path
+        android:fillColor="#B3BBDEFB"
+        android:pathData="M12,4.6L18.7,18.2L12,14.6Z" />
+</vector>

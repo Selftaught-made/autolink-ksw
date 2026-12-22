@@ -2,6 +2,8 @@ package com.andrerinas.openheadunit.device
 
 import android.content.Context
 import com.andrerinas.openheadunit.R
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswReverseCameraHack
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswReverseSource
 import com.andrerinas.openheadunit.utils.Settings
 
 class DeviceSpecificHeadUnitSettings(context: Context) {
@@ -123,5 +125,17 @@ object DeviceProfiles {
     fun enabledHacks(context: Context, settings: DeviceSpecificHeadUnitSettings): List<DeviceHackSpec> =
         selected(settings).hacks.filter { settings.isEnabled(it) }.map { hack ->
             DeviceHackSpec(hack.id, scope = hack.scope, create = { video -> hack.create(context, video) })
-        }
+        } + automaticHacks(isHackOn(settings, TengshiReverseCameraHack.ID), KswReverseCameraHack.applies())
+
+    /**
+     * Hacks picked by the unit itself rather than by a model choice: the KSW reverse hold on a KSW unit, as it only
+     * reads. Never beside the Tengshi reverse hold, as both arm the one [ReverseCameraHold].
+     */
+    internal fun automaticHacks(tengshiReverseOn: Boolean, kswUnit: Boolean): List<DeviceHackSpec> =
+        if (tengshiReverseOn || !kswUnit) emptyList()
+        else listOf(DeviceHackSpec(KswReverseCameraHack.ID) { KswReverseCameraHack(KswReverseSource()) })
+
+    /** Whether some reverse source is configured for this unit, for the hold before it arms. */
+    fun reverseHoldConfigured(settings: DeviceSpecificHeadUnitSettings): Boolean =
+        isHackOn(settings, TengshiReverseCameraHack.ID) || KswReverseCameraHack.applies()
 }

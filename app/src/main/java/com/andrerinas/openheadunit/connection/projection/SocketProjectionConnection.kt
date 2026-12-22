@@ -34,6 +34,7 @@ class SocketProjectionConnection(
     // Socket#isConnected might return true, even if server has closed the connection
     // Only way to capture it is to check for exceptions, E.g. "SocketException: Broken pipe"
     private var transportBroken: Boolean = false
+    @Volatile private var disconnecting: Boolean = false
     // Only true for genuine Nearby tunnels, where the handshake's AA-16.4+ settle delay
     // and stale-byte drain must be skipped because every byte from the start matters.
     // Regular WirelessServer-accepted sockets (Hotspot/WiFi Direct/Headunit Server) and
@@ -75,6 +76,20 @@ class SocketProjectionConnection(
     internal val localInetAddress: java.net.InetAddress?
         get() = try { transport.localAddress } catch (e: Exception) { null }
 
+    /**
+     * Numeric remote host address for correlating a WPP-over-TCP candidate with its accepted 5288
+     * socket on the current wireless network. Never treated as a Bluetooth address.
+     */
+    internal val remoteHostAddress: String?
+        get() = if (singleMessage) null else {
+            val remote = try { transport.inetAddress } catch (_: Exception) { null }
+            when {
+                remote != null && !remote.isAnyLocalAddress && !remote.isLoopbackAddress -> remote.hostAddress
+                !isLoopbackPeer && ip.isNotBlank() -> ip
+                else -> null
+            }
+        }
+
     internal fun galVersionPeer(): GalVersionPolicy.Peer.Tcp? {
         // Nearby uses a synthetic address, and loopback may be a shared proxy rather than a peer.
         if (singleMessage) return null
@@ -93,6 +108,10 @@ class SocketProjectionConnection(
         get() = singleMessage
 
     override suspend fun connect(): Boolean = withContext(Dispatchers.IO) {
+        if (disconnecting || transport.isClosed) {
+            AppLog.w("SocketProjectionConnection: connect() rejected on already-disconnected one-shot connection")
+            return@withContext false
+        }
         try {
             if (!transport.isConnected) {
                 // Loopback never leaves the device, so there is no interface to choose for it,
@@ -228,13 +247,11 @@ class SocketProjectionConnection(
     }
 
     override fun disconnect() {
-        if (transport.isConnected) {
-            try {
-                transport.close()
-            } catch (e: IOException) {
-                AppLog.e(e)
-            }
-
+        disconnecting = true
+        try {
+            transport.close()
+        } catch (e: IOException) {
+            AppLog.e(e)
         }
         input = null
         output = null
@@ -281,8 +298,25 @@ class SocketProjectionConnection(
         }
     }
 
+    internal fun isExpectedLocalClose(e: SocketException): Boolean {
+        if (!disconnecting || !transport.isClosed) return false
+        val msg = e.message?.lowercase() ?: return false
+        val hasResetOrAbort = msg.contains("reset") || msg.contains("abort") || msg.contains("pipe")
+        if (hasResetOrAbort) return false
+        return msg.contains("socket closed") ||
+            msg.contains("socket is closed") ||
+            msg.contains("stream closed") ||
+            msg.contains("closed")
+    }
+
     private fun handleBrokenTransport(e: SocketException) {
-        AppLog.e("Socket broken (server disconnected ungracefully?)", e)
+        if (isExpectedLocalClose(e)) {
+            AppLog.i("Socket closed during deliberate disconnect (${e.message})")
+        } else if (disconnecting) {
+            AppLog.w("Socket error during disconnect (possible peer reset): ${e.message}", e)
+        } else {
+            AppLog.e("Socket broken (server disconnected ungracefully?)", e)
+        }
         transportBroken = true
 
         // Force close the stream/socket so the OS frees the file descriptor

@@ -76,6 +76,11 @@ interface AirPlayTcpStream : Closeable {
     fun setSoTimeout(timeoutMs: Int)
 
     fun setTcpNoDelay(on: Boolean)
+
+    /** Best-effort low-latency socket tuning (TCP_NODELAY, IPTOS_LOWDELAY, larger receive buffer). */
+    fun configureLowLatency(receiveBufferBytes: Int) {
+        setTcpNoDelay(true)
+    }
 }
 
 class AirPlayDatagram(
@@ -134,6 +139,11 @@ class JvmAirPlaySocketFactory(override val localAddress: InetAddress) : AirPlayS
         override val outputStream: OutputStream get() = socket.getOutputStream()
         override fun setSoTimeout(timeoutMs: Int) { socket.soTimeout = timeoutMs }
         override fun setTcpNoDelay(on: Boolean) { socket.tcpNoDelay = on }
+        override fun configureLowLatency(receiveBufferBytes: Int) {
+            runCatching { socket.tcpNoDelay = true }
+            runCatching { socket.trafficClass = 0x10 } // IPTOS_LOWDELAY
+            if (receiveBufferBytes > 0) runCatching { socket.receiveBufferSize = receiveBufferBytes }
+        }
         override fun close() = socket.close()
     }
 }

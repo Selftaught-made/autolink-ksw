@@ -13,6 +13,8 @@ class AapService {
     var wirelessPausedForSettings = false
     val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     var wirelessRearmPendingForSettings = false
+    var kswKeptDown = false
+    fun updateKswCallBack() = Unit
     val commManager = object : CancelRestart {}
     val wifiLauncherManager = RecordingLauncher()
     var releaseParked: () -> Unit = {}

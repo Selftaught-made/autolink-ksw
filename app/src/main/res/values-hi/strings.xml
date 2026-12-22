@@ -852,13 +852,6 @@
     <string name="audio_stream_settings">ऑडियो स्ट्रीम</string>
     <string name="audio_stream_settings_description">चुनें कि हर Android Auto चैनल किस सिस्टम स्ट्रीम पर चले।</string>
     <string name="audio_stream_settings_info">Android Auto तीन चैनलों पर ऑडियो भेजता है: मीडिया, मार्गदर्शन और सिस्टम साउंड। हर चैनल हेड यूनिट को एक सिस्टम स्ट्रीम पर मिलता है। आप जो स्ट्रीम चुनते हैं, उससे तय होता है कि कौन सी वॉल्यूम कुंजी उसे नियंत्रित करेगी और कई हेड यूनिट पर यह भी कि उसके लिए एम्प्लिफ़ायर म्यूट खुलेगा या नहीं। सेव करने से पहले स्पीकर बटन से स्ट्रीम पर टेस्ट टोन सुनें।</string>
-    <string name="audio_routing">ऑडियो रूटिंग</string>
-    <string name="audio_routing_summary">सिस्टम के लिए Android Auto और CarPlay ऑडियो को कैसे लेबल किया जाता है।</string>
-    <string name="audio_routing_auto">स्वचालित</string>
-    <string name="audio_routing_streams">Android स्ट्रीम</string>
-    <string name="audio_routing_car">कार ऑडियो उपयोग (Android Automotive)</string>
-    <string name="audio_routing_help">स्वचालित: Android Automotive कार में कार ऑडियो उपयोग, किसी भी अन्य हेड यूनिट पर Android स्ट्रीम।\n\nAndroid स्ट्रीम: हर चैनल पहले की तरह नीचे चुनी गई स्ट्रीम पर चलता है। अगर कार ऑडियो उपयोग के साथ आवाज़ गायब हो जाए तो इसे चुनें।\n\nकार ऑडियो उपयोग: आवाज़ को कार के बिल्ट-इन ऐप की तरह लेबल करता है, ताकि निर्देश नेविगेशन वॉल्यूम का उपयोग करें और संगीत को रोकने के बजाय धीमा करें। अगर आपकी हेड यूनिट ऑडियो को इसी तरह रूट करती है लेकिन पहचानी नहीं जाती, तो इसे चुनें।</string>
-    <string name="audio_routing_car_hint">कार ऑडियो उपयोग चालू है, इसलिए नीचे दिए गए स्ट्रीम विकल्प लागू नहीं होते।</string>
     <string name="audio_channel_media">मीडिया</string>
     <string name="audio_channel_media_description">ऐप प्लेबैक: संगीत, पॉडकास्ट, रेडियो और ऑडियोबुक। स्टीरियो (48 kHz) में भेजा जाने वाला एकमात्र चैनल।</string>
     <string name="audio_channel_media_summary">ऐप्लिकेशन प्लेबैक: संगीत, पॉडकास्ट, रेडियो, ऑडियोबुक। स्टीरियो, 48 kHz।</string>
@@ -1473,7 +1466,6 @@
     <string name="hotspot_band_5ghz">केवल 5 GHz</string>
     <string name="hotspot_band_24ghz">केवल 2.4 GHz</string>
     <string name="hotspot_band_hint">ऑटो पहले 5 GHz माँगता है और न मिलने पर 2.4 GHz पर आ जाता है। 2.4 GHz 720p तक भरोसेमंद है, इसलिए इससे ऊपर ही केवल 5 GHz चुनें।</string>
-    <string name="hotspot_band_source_hint">केवल 5 GHz इस यूनिट का अपना हॉटस्पॉट इस्तेमाल करता है, क्योंकि Android किसी ऐप को खुद शुरू किए गए हॉटस्पॉट का बैंड चुनने नहीं देता। यूनिट की सेटिंग में उस हॉटस्पॉट को 5 GHz पर सेट करें और नीचे उसका नाम और पासवर्ड डालें।</string>
     <string name="wifi_direct_band">वाई-फ़ाई डायरेक्ट बैंड</string>
     <string name="wifi_direct_band_auto">ऑटो</string>
     <string name="wifi_direct_band_5ghz">केवल 5 GHz</string>
@@ -1503,7 +1495,7 @@
     <string name="connection_issue_banner_local_hotspot">यह यूनिट अपना हॉटस्पॉट शुरू नहीं कर सकी, इसलिए आपके फ़ोन के जुड़ने के लिए कोई नेटवर्क नहीं था। ‘सिस्टम हॉटस्पॉट इस्तेमाल करें’ को चालू करने के लिए टैप करें।</string>
     <string name="use_system_hotspot">सिस्टम हॉटस्पॉट इस्तेमाल करें</string>
     <string name="use_system_hotspot_summary">बंद है: ऐप अपना हॉटस्पॉट शुरू करता है और किसी सेटअप की ज़रूरत नहीं होती।</string>
-    <string name="use_system_hotspot_help">बंद है: Android 8 और उसके बाद के वर्शन पर ऐप अपना लोकल हॉटस्पॉट शुरू करता है और कुछ सेट करने की ज़रूरत नहीं होती। तब नाम, पासवर्ड, इंटरफ़ेस और चैनल की पंक्तियों का कोई असर नहीं होता, इसलिए वे छिपी रहती हैं। आपके मान सेव रहते हैं। चालू है: ऐप पहले की तरह इस यूनिट का अपना हॉटस्पॉट इस्तेमाल करता है, और आप नाम, पासवर्ड और इंटरफ़ेस खुद सेट कर सकते हैं।</string>
+    <string name="use_system_hotspot_help">बंद है: Android 8 और उसके बाद के वर्शन पर ऐप अपना लोकल हॉटस्पॉट शुरू करता है और कुछ सेट करने की ज़रूरत नहीं होती। तब नाम, पासवर्ड, इंटरफ़ेस, बैंड और चैनल की पंक्तियों का कोई असर नहीं होता, इसलिए वे छिपी रहती हैं। आपके मान सेव रहते हैं। चालू है: ऐप पहले की तरह इस यूनिट का अपना हॉटस्पॉट इस्तेमाल करता है, और आप नाम, पासवर्ड और इंटरफ़ेस खुद सेट कर सकते हैं।</string>
     <string name="connection_issue_banner_hotspot_config">यह यूनिट अपना हॉटस्पॉट नाम और पासवर्ड ऐप को नहीं बता रही। इन्हें खुद डालने के लिए टैप करें।</string>
     <string name="auto_restart_wifi_summary">WiFi Direct अटक जाए, तो Wi-Fi को अपने आप रीस्टार्ट करता है। इसके लिए रूट या लोकल ADB चाहिए।</string>
     <string name="auto_restart_wifi_description">WiFi Direct अटक जाए, तो Wi-Fi को अपने आप बंद करके फिर चालू करता है। ऐसा सेशन के बीच ऐप बंद करने के बाद हो सकता है। इसके लिए रूट या लोकल ADB चाहिए। सेशन के दौरान यह कभी नहीं चलता।</string>
@@ -1611,6 +1603,7 @@
     <string name="carplay_native_tunnel_checking">VPN टनल की जाँच हो रही है...</string>
     <string name="carplay_native_status">Apple साइनर</string>
     <string name="carplay_native_checking">इस यूनिट की जाँच हो रही है...</string>
+    <string name="carplay_ksw_chip_help">केवल KSW यूनिट के लिए। आयात की गई पहचान के बिना वायरलेस CarPlay। हर रीस्टार्ट के बाद Open Headunit यूनिट के अपने ADB से कुछ सेकंड के लिए रूट लेता है, Apple चिप खोलता है और WiFi Direct नेटवर्क पर ADB पोर्ट बंद करता है।</string>
     <string name="carplay_native_signer_chip">साइनर: MFi चिप</string>
     <string name="carplay_native_signer_file">साइनर: इंपोर्ट की गई फ़ाइल</string>
     <string name="carplay_native_signer_link">साइनर: LIVI Link</string>
@@ -1624,11 +1617,6 @@
     <string name="carplay_native_import_corrupt">फ़ाइल खराब या अधूरी है</string>
     <string name="carplay_native_import_wrong_format">फ़ाइलों में PKCS#7 सर्टिफ़िकेट और DER या PEM फ़ॉर्मैट में बिना एन्क्रिप्ट की गई PKCS#8 कुंजी (P-256 या RSA) होनी चाहिए</string>
     <string name="carplay_native_import_no_picker">इस यूनिट में फ़ाइल चुनने की सुविधा नहीं है</string>
-    <string name="carplay_native_import_local_title">प्रमाणपत्र और कुंजी चुनें</string>
-    <string name="carplay_native_import_local_confirm">आयात करें</string>
-    <string name="carplay_native_import_local_none_selected">कम से कम एक फ़ाइल चुनें</string>
-    <string name="carplay_native_import_other_picker">अन्य फ़ाइल ऐप</string>
-    <string name="carplay_native_import_local_empty">Download, Documents या ऐप फ़ोल्डर में कोई प्रमाणपत्र या कुंजी फ़ाइल (.pem, .crt, .cer, .key, .der, .p7b, .pk8) नहीं मिली।\n\nअपनी फ़ाइलें यहाँ कॉपी करें:\n%1$s\n\nऔर पुनः प्रयास करें।</string>
     <string name="use_libusb">नेटिव यूएसबी ड्राइवर इस्तेमाल करें</string>
     <string name="use_libusb_description">संचार के लिए libusb इस्तेमाल करें। Android का मानक यूएसबी API इस्तेमाल करने के लिए इसे बंद करें।</string>
     <string name="use_libusb_help">फ़ोन से केबल कनेक्शन के लिए Android के USB सिस्टम की जगह ऐप की अपनी USB लाइब्रेरी इस्तेमाल करता है। इसे बंद रखें। इसे तभी चालू करें जब USB पर फ़ोन मिल जाए लेकिन Android Auto शुरू न हो। वायरलेस कनेक्शन पर इसका कोई असर नहीं होता।</string>

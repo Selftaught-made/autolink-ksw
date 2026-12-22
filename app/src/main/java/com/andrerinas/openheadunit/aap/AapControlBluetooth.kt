@@ -4,6 +4,7 @@ import android.content.Context
 import com.andrerinas.openheadunit.aap.protocol.Channel
 import com.andrerinas.openheadunit.aap.protocol.proto.Bluetooth
 import com.andrerinas.openheadunit.aap.protocol.proto.Common
+import com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy
 import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.BluetoothHelper
 import java.util.concurrent.ExecutorService
@@ -16,6 +17,7 @@ internal class AapControlBluetooth(
     private val send: (AapMessage, () -> Boolean) -> Unit,
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { task -> Thread(task, "GalBluetooth") },
     private val handsFree: GalHandsFreeLink = GalHandsFreeLink(),
+    private val onPeerBluetoothAddress: (String) -> Unit = {},
     private val lookup: (Bluetooth.BluetoothPairingRequest, String?) -> GalBluetoothPairing.Result = lookup@{ request, address ->
         if (!BluetoothHelper.canReadPairedDevices(context))
             return@lookup GalBluetoothPairing.Result(Common.MessageStatus.STATUS_BLUETOOTH_UNAVAILABLE)
@@ -76,6 +78,13 @@ internal class AapControlBluetooth(
                                 GalBluetoothPairing.Result(Common.MessageStatus.STATUS_BLUETOOTH_UNAVAILABLE)
                             }
                             if (generation == owner && !worker.isShutdown) {
+                                // E01: emit corroborated session peer address ONLY after OS bond lookup
+                                // confirms STATUS_SUCCESS + alreadyPaired for this live generation.
+                                if (result.status == Common.MessageStatus.STATUS_SUCCESS && result.alreadyPaired) {
+                                    MacAddressPolicy.parse(request.phoneAddress, allowBare = true)?.let { verifiedMac ->
+                                        runCatching { onPeerBluetoothAddress(verifiedMac) }
+                                    }
+                                }
                                 send(AapMessage(Channel.ID_BTH, 0x8002,
                                     Bluetooth.BluetoothPairingResponse.newBuilder().setStatus(result.status)
                                         .setAlreadyPaired(result.alreadyPaired).build())) {

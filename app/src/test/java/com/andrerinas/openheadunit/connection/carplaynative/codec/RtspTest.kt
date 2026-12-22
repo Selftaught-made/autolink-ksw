@@ -70,10 +70,19 @@ class RtspTest {
     }
 
     @Test
-    fun contentLengthReadsLeadingDigits() {
-        assertEquals(12, Rtsp.contentLength("12abc"))
-        assertEquals(0, Rtsp.contentLength("x"))
+    fun contentLengthRejectsMalformedAndConflictingValues() {
         assertEquals(0, Rtsp.contentLength(null))
+        assertEquals(0, Rtsp.contentLength("0"))
+        assertEquals(12, Rtsp.contentLength("12"))
+        assertEquals(null, Rtsp.contentLength("12abc"))
+        assertEquals(null, Rtsp.contentLength("x"))
+        assertEquals(null, Rtsp.contentLength("-1"))
+        assertEquals(null, Rtsp.contentLength(""))
+        assertSame(Rtsp.Parsed.Invalid, Rtsp.parse("POST /command RTSP/1.0\r\nContent-Length: 12abc\r\n\r\n".toByteArray()))
+        assertSame(
+            Rtsp.Parsed.Invalid,
+            Rtsp.parse("POST /command RTSP/1.0\r\nContent-Length: 4\r\nContent-Length: 8\r\n\r\nabcd".toByteArray()),
+        )
     }
 
     @Test

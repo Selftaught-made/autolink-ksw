@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Android 12 and later: as carplay_ksw_backup_rules, for cloud backup and for a move to a new device. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="carplay_ksw.xml" />
+        <exclude domain="file" path="adb_private.key" />
+        <exclude domain="file" path="adb_public.key" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="carplay_ksw.xml" />
+        <exclude domain="file" path="adb_private.key" />
+        <exclude domain="file" path="adb_public.key" />
+    </device-transfer>
+</data-extraction-rules>

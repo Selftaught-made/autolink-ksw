@@ -138,7 +138,21 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
     // Whether a phone has actually joined the group (not just that a group exists).
     // discoveryRunnable below re-advertises while this is false, and restarts if a
     // joined client disconnects.
-    private var isClientConnected = false
+    @Volatile private var isClientConnected = false
+
+    /** A phone is in this unit's own group, whichever projection it is for. */
+    val phoneInGroup: Boolean get() = isClientConnected
+    /**
+     * When the phone was last seen to leave this unit's group during the session, 0 for never. Only
+     * an observed leave counts, as the client list can stay empty through a working session.
+     */
+    private var phoneLeftAtMs = 0L
+
+    /** The phone left the group during this session and is gone, or only just back. */
+    val phoneLeftGroup: Boolean
+        get() = com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.SessionEndGroupPolicy.phoneLeft(
+            leftAtMs = phoneLeftAtMs, inGroup = isClientConnected, nowMs = android.os.SystemClock.elapsedRealtime(),
+        )
     private val discoveryRunnable = object : Runnable {
         override fun run() {
             if (!isClientConnected) {
@@ -169,6 +183,8 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
     private var discoveredInterface: String? = null
     private var nativeGroupCreationMode = NATIVE_GROUP_MODE_UNKNOWN
     private var native5GhzBandMismatchRetries = 0
+    @Volatile private var lastObservedGroupFrequencyMhz = 0
+    @Volatile private var sccColdBootSelfHealAttempted = false
 
     /**
      * The band the current Native AA group was asked for. Only 5 GHz can be mismatched: a group
@@ -682,6 +698,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
 
     /** Records that a projection session ran over this group. */
     fun noteSessionHosted() {
+        phoneLeftAtMs = 0L
         if (nativeGroupHostedSession) return
         nativeGroupHostedSession = true
         AppLog.i("WifiDirectManager: this group has carried a session, so the join watchdog will not recreate it if the phone leaves.")
@@ -965,6 +982,12 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                     if (wifiState == WifiManager.WIFI_STATE_ENABLED) noteWifiEnabled()
                 }
 
+                WifiManager.NETWORK_STATE_CHANGED_ACTION -> {
+                    @Suppress("DEPRECATION")
+                    val netInfo = intent.getParcelableExtra<NetworkInfo>(WifiManager.EXTRA_NETWORK_INFO)
+                    if (netInfo?.isConnected == true) maybeSelfHealIdleGroupForScc()
+                }
+
                 WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION -> {
                     val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_DEVICE, WifiP2pDevice::class.java)
@@ -1098,8 +1121,10 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                 addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
                 // Only to judge a wedge afresh after WiFi comes back; see noteWifiEnabled().
                 addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                // Cold-boot SCC self-heal: align an idle mismatched 5 GHz group once wlan0 finishes associating.
+                addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
             }
-            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
             isReceiverRegistered = true
             AppLog.d("WifiDirectManager: BroadcastReceiver registered.")
         } catch (e: Exception) {
@@ -1192,6 +1217,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                 val clients = group.clientList
                 val hadClient = isClientConnected
                 isClientConnected = clients != null && clients.isNotEmpty()
+                if (hadClient && !isClientConnected) phoneLeftAtMs = android.os.SystemClock.elapsedRealtime()
                 if (isClientConnected) {
                     // A phone joined — stop the native join watchdog and reset its budget.
                     cancelNativeJoinWatchdog()
@@ -1420,7 +1446,10 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             // The band the session actually runs on, for the narrow-band profile cap: a 5 GHz-capable
             // unit hosting a 2.4 GHz group is on the same narrow link a 2.4 GHz-only one is.
             // A late answer to a request made before stop() must not bring the old group's band back.
-            if (!stopped) WifiBandCapability.reportSessionFrequency(frequency)
+            if (!stopped) {
+                lastObservedGroupFrequencyMhz = frequency
+                WifiBandCapability.reportSessionFrequency(frequency)
+            }
             WifiBandCapability.noteFrequency(App.provide(context).settings, frequency)
             val band = if (frequency > 4000) "5GHz" else if (frequency > 0) "2.4GHz" else "unknown"
             val channelLabel = if (WifiP2pChannelPolicy.is24GHz(frequency)) ", ${WifiP2pChannelPolicy.describe(frequency)}" else ""
@@ -1751,6 +1780,58 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
      * [SupplicantState] rather than the SSID because the SSID is redacted without the location gate,
      * which a head unit routinely cannot satisfy.
      */
+    private fun isAnyProjectionActive(): Boolean {
+        if (isNativeSessionConnected?.invoke() == true || isNativeHandshakeInFlight?.invoke() == true) return true
+        val comm = runCatching { App.provide(context).commManager }.getOrNull()
+        val aaActive = comm != null && (comm.isConnected || comm.connectionState.value is CommManager.ConnectionState.Connecting)
+        val carPlayActive = runCatching {
+            val svc = AapService.instance
+            svc?.carPlayWirelessManagerIfMade?.let { it.isLive || it.servesModuleIphone } == true
+        }.getOrDefault(false)
+        return aaActive || carPlayActive || nativeGroupHostedSession
+    }
+
+    /**
+     * Cold-boot SCC self-heal: if our P2P group formed on a different 5 GHz channel before wlan0 finished
+     * associating, quietly recreate it once on the station's 5 GHz channel while the group is completely idle.
+     */
+    private fun maybeSelfHealIdleGroupForScc() {
+        if (stopped || sccColdBootSelfHealAttempted || !isNativeAaMode() || !isGroupOwner || !isConnected || isCreatingGroup || checkGroupAndCreateInFlight) return
+        if (isClientConnected || isAnyProjectionActive()) return
+        val groupFreq = lastObservedGroupFrequencyMhz
+        val stationFreq = currentAssociatedStationFrequencyMhz()
+        val appSettings = runCatching { App.provide(context).settings }.getOrNull() ?: return
+        val bandPreference = P2pBandPreference.fromSetting(appSettings.wifiDirectBand)
+        val shouldReplace = NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(
+            preference = bandPreference,
+            chosenChannel = appSettings.fiveGhzChannel,
+            survivorFrequencyMhz = groupFreq,
+            stationFrequencyMhz = stationFreq,
+            hasClients = false,
+        )
+        if (!shouldReplace) return
+        sccColdBootSelfHealAttempted = true
+        AppLog.i(
+            "WifiDirectManager: wlan0 associated on $stationFreq MHz while idle P2P group is on $groupFreq MHz; " +
+                "recreating group once for single-channel concurrency."
+        )
+        recreateNativeGroup(forceStandard = false)
+    }
+
+    private fun currentAssociatedStationFrequencyMhz(): Int = try {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) 0
+        else {
+            val wifiManager = context.applicationContext
+                .getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val info = wifiManager.connectionInfo
+            if (info != null && info.supplicantState == SupplicantState.COMPLETED && info.frequency > 0) {
+                info.frequency
+            } else 0
+        }
+    } catch (_: Exception) {
+        0
+    }
+
     private fun describeStationForRefusal(): String = try {
         val wifiManager = context.applicationContext
             .getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -2275,8 +2356,9 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                     Build.VERSION.SDK_INT, group.isGroupOwner, group.networkName, kept.networkName,
                     group.passphrase, kept.passphrase
                 )
+                val bandPreference = P2pBandPreference.fromSetting(appSettings.wifiDirectBand)
                 val matchesSetting = NativeGroupKeepPolicy.matchesSetting(
-                    P2pBandPreference.fromSetting(appSettings.wifiDirectBand),
+                    bandPreference,
                     appSettings.fiveGhzChannel, survivorFrequency,
                 )
                 if (sameIdentity && !matchesSetting) {
@@ -2285,13 +2367,29 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                             "the band or channel setting no longer allows, so it is replaced."
                     )
                 }
+                val stationFreq = currentAssociatedStationFrequencyMhz()
+                val replaceForScc = group != null && sameIdentity && matchesSetting &&
+                    !isAnyProjectionActive() &&
+                    NativeGroupBandPolicy.shouldReplaceIdleGroupForScc(
+                        preference = bandPreference,
+                        chosenChannel = appSettings.fiveGhzChannel,
+                        survivorFrequencyMhz = survivorFrequency,
+                        stationFrequencyMhz = stationFreq,
+                        hasClients = !group.clientList.isNullOrEmpty() || isClientConnected,
+                    )
+                if (replaceForScc) {
+                    AppLog.i(
+                        "WifiDirectManager: the idle group already up is on $survivorFrequency MHz while " +
+                            "the Wi-Fi station is on $stationFreq MHz; replacing it for single-channel concurrency."
+                    )
+                }
                 // Below Q a rename has no requested name to compare: it must reach the purge.
                 // Keep an advertised network only while its endpoint still needs retirement.
                 val purgeRequired = P2pIdentityRotationPolicy.purgeBeforeCreate(
                     Build.VERSION.SDK_INT, appSettings.wifiDirectStableIdentity,
                     appSettings.wifiDirectRotationPending,
                 ) && !endpointRetirementOwed()
-                if (group != null && sameIdentity && matchesSetting && !purgeRequired) {
+                if (group != null && sameIdentity && matchesSetting && !replaceForScc && !purgeRequired) {
                     AppLog.i(
                         "WifiDirectManager: a group named ${group.networkName} is already up from " +
                             "before this bring-up; reading it instead of tearing it down."
@@ -2401,8 +2499,12 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
         // four of them in UNII-3, which several regulatory domains forbid phones from joining - so
         // on those phones half of all bring-ups are invisible. A pinned channel replaces the band
         // request with a frequency, which the platform treats as forced. 0 means ask for the band.
-        val requestedFrequency = if (pinnedChannelAbandoned) 0
+        val userPinnedFrequency = if (pinnedChannelAbandoned) 0
             else NativeGroupBandPolicy.requestedFrequencyMhz(band, chosenChannel)
+        val stationMatchedFrequency = if (pinnedChannelAbandoned || userPinnedFrequency > 0) 0
+            else NativeGroupBandPolicy.stationMatchedFrequencyMhz(band, chosenChannel, currentAssociatedStationFrequencyMhz())
+        val requestedFrequency = if (userPinnedFrequency > 0) userPinnedFrequency else stationMatchedFrequency
+        val stationMatched = stationMatchedFrequency > 0
 
         AppLog.i("WifiDirectManager: Attempting createGroup for Native AA (Attempt $retryCount)...")
         ConnectionStageTracker.report(ConnectionStage.CREATING_NETWORK)
@@ -2416,7 +2518,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && retryCount == 0 &&
             NativeGroupBandPolicy.skipsBandedRequest(
                 preference = preference,
-                channelPinned = requestedFrequency > 0,
+                channelPinned = userPinnedFrequency > 0,
                 refusedOnFingerprint = appSettings.wifiDirectBandedRefusedOn,
                 currentFingerprint = Build.FINGERPRINT ?: "",
             )
@@ -2463,7 +2565,8 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                 AppLog.i("WifiDirectManager: Requesting Native AA P2P group on $bandLabel band.${if (preference != P2pBandPreference.AUTO) " Chosen by the user." else ""}")
                 AppLog.i(
                     "WifiDirectManager: 5 GHz channel is ${FiveGhzChannelPolicy.describe(chosenChannel)}" +
-                        if (requestedFrequency > 0) ", asked for as a fixed $requestedFrequency MHz."
+                        if (stationMatched) ", matching joined Wi-Fi station on $requestedFrequency MHz (single-channel concurrency)."
+                        else if (requestedFrequency > 0) ", asked for as a fixed $requestedFrequency MHz."
                         else if (pinnedChannelAbandoned) ", already refused by this unit, so the band decides."
                         else ", so the driver picks within the band."
                 )
@@ -2479,7 +2582,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                         noteGroupFormed()
                         // Only a create that carried the frequency disproves the record. A group
                         // formed on the driver's own pick is the failure it describes, not its cure.
-                        if (requestedFrequency > 0) {
+                        if (userPinnedFrequency > 0) {
                             ConnectionIssues.clear(context, ConnectionIssue.FIVE_GHZ_CHANNEL_REFUSED)
                         }
                         nativeGroupCreationMode =
@@ -2497,13 +2600,13 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                         // that lands after a stop must not walk on to the next rung.
                         if (supersededByStop(gen, "the Native AA group create")) return
                         onQuietGroupFailed(mgr, ch, retryCount, preference, chosenChannel,
-                            requestedFrequency, bandLabel, reason, getP2pErrorString(reason), null)
+                            requestedFrequency, stationMatched, bandLabel, reason, getP2pErrorString(reason), null)
                     }
                 })
                 return
             } catch (t: Throwable) {
                 onQuietGroupFailed(mgr, ch, retryCount, preference, chosenChannel,
-                    requestedFrequency, bandLabel, -1, "crashed before any async result", t)
+                    requestedFrequency, stationMatched, bandLabel, -1, "crashed before any async result", t)
                 return
             }
         }
@@ -2612,6 +2715,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
         preference: P2pBandPreference,
         chosenChannel: Int,
         requestedFrequency: Int,
+        stationMatched: Boolean,
         bandLabel: String,
         reason: Int,
         reasonStr: String,
@@ -2628,9 +2732,11 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             )
             return
         }
-        val requestLabel =
-            if (requestedFrequency > 0) "$bandLabel ${FiveGhzChannelPolicy.describe(chosenChannel)}"
-            else bandLabel
+        val requestLabel = when {
+            stationMatched -> "$bandLabel station-matched $requestedFrequency MHz"
+            requestedFrequency > 0 -> "$bandLabel ${FiveGhzChannelPolicy.describe(chosenChannel)}"
+            else -> bandLabel
+        }
         when (NativeGroupBandPolicy.nextStepAfterFailure(
             preference = preference,
             channelPinned = requestedFrequency > 0,
@@ -2647,7 +2753,9 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
 
             NativeGroupBandPolicy.NextStep.DROP_PINNED_CHANNEL -> {
                 pinnedChannelAbandoned = true
-                ConnectionIssues.raise(context, ConnectionIssue.FIVE_GHZ_CHANNEL_REFUSED)
+                if (!stationMatched) {
+                    ConnectionIssues.raise(context, ConnectionIssue.FIVE_GHZ_CHANNEL_REFUSED)
+                }
                 AppLog.w(
                     "WifiDirectManager: $requestLabel createGroup retries exhausted ($reasonStr). This unit " +
                         "will not host a group on that channel, so the request goes back to the $bandLabel band " +
@@ -3499,8 +3607,11 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
         // A bring-up this stop just abandoned must not refuse the one that re-arms the mode.
         lastNativeBringUpAtMs = 0L
         isClientConnected = false
+        phoneLeftAtMs = 0L
         nativeGroupCreationMode = NATIVE_GROUP_MODE_UNKNOWN
         native5GhzBandMismatchRetries = 0
+        lastObservedGroupFrequencyMhz = 0
+        sccColdBootSelfHealAttempted = false
         forgetPerGroupKeys()
         // A group can outlive this stop, and the next bring-up has not chosen yet.
         nativeAdoptDecisionPending = SoftApEndpointStabilityPolicy.UNDECIDED_UNTIL_BRING_UP

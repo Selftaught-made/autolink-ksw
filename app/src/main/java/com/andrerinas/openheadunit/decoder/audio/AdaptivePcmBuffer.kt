@@ -7,25 +7,33 @@ internal class AdaptivePcmBuffer(
     private val channels: Int = 2,
     latencyMultiplier: Int = AudioJitterBufferPolicy.DEFAULT_MULTIPLIER,
     private val isMediaSink: Boolean = false,
-    private val nativeTimeCorrection: Boolean = false
+    private val nativeTimeCorrection: Boolean = false,
+    negotiatedReserveMs: Long? = null,
 ) {
-    private val mediaPrerollDeadlineMs = 1500L
+    private val policy = AdaptiveJitterPolicy(sampleRate, latencyMultiplier, negotiatedReserveMs)
+    private val negotiatedFloorMs = negotiatedReserveMs?.coerceIn(
+        AudioJitterBufferPolicy.MIN_TARGET_MS,
+        AdaptiveJitterPolicy.MAX_NEGOTIATED_RESERVE_MS,
+    ) ?: 0L
+    private val prerollDeadlineMs = maxOf(100L, maxOf(AudioJitterBufferPolicy.targetMsFor(latencyMultiplier), negotiatedFloorMs) + 50)
+    private val mediaPrerollDeadlineMs = maxOf(1500L, prerollDeadlineMs + 500L)
     private val cycleFrames = sampleRate / 100
     private val cycleSamples = cycleFrames * channels
     // Guidance can receive catch-up bursts too, even while its consumer is running.
-    // Every sink needs room for a 1s burst plus its <=400ms reserve. Capacity is not
+    // Every sink needs room for a 1s burst plus its reserve. Capacity is not
     // preroll: the playback target/deadline stay independent of this storage bound.
-    private val capacityFrames = sampleRate * 3 / 2
+    private val capacityFrames = maxOf(
+        sampleRate * 3 / 2,
+        if (negotiatedFloorMs > 0L) ((policy.maxTargetMs + 1_200L) * sampleRate / 1000L).toInt() else 0,
+    )
     private val ring = ShortArray(capacityFrames * channels)
     private val lastGood = ShortArray(cycleSamples)
     private val previousOutput = ShortArray(cycleSamples)
     private val endingSample = ShortArray(channels)
     private var endingFrames = 0
-    private val policy = AdaptiveJitterPolicy(sampleRate, latencyMultiplier)
-    private val recovery = LatencyRecoveryPolicy(sampleRate)
+    private val recovery = LatencyRecoveryPolicy(sampleRate, if (negotiatedFloorMs > 0L) capacityFrames else sampleRate)
     private val overlap = PcmOverlap(optimized = true)
     private var recoveryDeferrals = 0
-    private val prerollDeadlineMs = maxOf(100L, AudioJitterBufferPolicy.targetMsFor(latencyMultiplier) + 50)
     // Music gets a small reserve while the connection settles, before arrival history exists.
     // Count actual PCM, not time since setup: a precreated sink or a pause must not use it up.
     // Retain this counter across stop/reset so later song changes do not restart the warmup.

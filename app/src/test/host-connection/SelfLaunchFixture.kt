@@ -229,6 +229,7 @@ class Service(private var hasEverConnected: Boolean = true, val commManager: Com
     private var projectionRaisesThisSession = 0
     private var unprojectedEndsInARow = 0
     private var sessionEndedByHand = false
+    private var kswEndedByHand = false
     private val packageName = "fixture"
     fun getString(id: Int) = "fixture"
     private val ACTION_REQUEST_NIGHT_MODE_UPDATE = "night"
@@ -245,7 +246,10 @@ class Service(private var hasEverConnected: Boolean = true, val commManager: Com
     // Records each call the production observer makes; the hold's own rules are unit-tested.
     class HoldStub { val calls = mutableListOf<String>(); fun begin(peer: String?) { calls.add("begin") }; fun end(reason: String, afterSsl: Boolean?) { calls.add("end:$afterSsl") } }
     val handsFreeHold = HoldStub()
-    private fun beginHandsFreeHold() { handsFreeHold.begin(null) }
+    private fun beginHandsFreeHold(commitProjection: Boolean): Boolean {
+        handsFreeHold.begin(null)
+        return true
+    }
     private fun endHandsFreeHold(reason: String, disconnectReachedSsl: Boolean? = null) { handsFreeHold.end(reason, disconnectReachedSsl) }
     private fun wifiLockHeldForMs(): Long? = null
     private fun cancelProjectionRaiseDeadline() {}

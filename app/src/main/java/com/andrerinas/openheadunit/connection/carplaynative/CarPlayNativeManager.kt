@@ -176,6 +176,11 @@ class CarPlayNativeManager(
     /** True after a user exit, so a closed session does not reopen while the iPhone stays plugged in. */
     val userExited: Boolean get() = synchronized(reducerLock) { latch.held }
 
+    /** Retires active playback tracks and audio focus when Audio Sink is toggled OFF mid-session. */
+    fun onAudioSinkDisabled() {
+        runCatching { audio.retirePlaybackForAudioSinkDisabled() }
+    }
+
     /**
      * An iPhone attached, or its permission arrived. False for a device that is no iPhone and when the setting is off,
      * so the caller keeps today's handling of that device. True when this class took it, even to refuse it.
@@ -437,9 +442,10 @@ class CarPlayNativeManager(
             AppLog.i("CarPlayNative: session start on ${device.label}")
             synchronized(lock) {
                 if (closed) throw Cancelled()
+                // Set first: when the open fails half way, the close still undoes the half that was done.
+                sinksOpen = true
                 video.hookKeyframeRequests { reason -> airplay?.requestKeyframe(reason) }
                 audio.open()
-                sinksOpen = true
             }
 
             val serial = usb.serial(device) ?: UNKNOWN_SERIAL
@@ -475,8 +481,41 @@ class CarPlayNativeManager(
             val identity = storage.identity()
             val address = activeNet.localAddress
             val (width, height) = displaySize()
+            val currentOptions = options()
+            val (openW, openH) = com.andrerinas.openheadunit.connection.carplaybox.CarPlayBoxMessages.openSize(width, height)
+            val reqFps = currentOptions.fps.coerceIn(CarPlayNativeOptions.MIN_FPS, CarPlayNativeOptions.MAX_FPS)
+            val capReq = runCatching {
+                com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport
+                    .query(com.andrerinas.openheadunit.decoder.video.VideoDecoder.CodecType.H264.mimeType, openW, openH, reqFps)
+            }.getOrNull()
+            val sustainsReq = capReq?.sustains
+            val cap30 = if (sustainsReq == false && reqFps > CarPlayFpsPolicy.CAP_FPS) {
+                runCatching {
+                    com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport
+                        .query(com.andrerinas.openheadunit.decoder.video.VideoDecoder.CodecType.H264.mimeType, openW, openH, CarPlayFpsPolicy.CAP_FPS)
+                }.getOrNull()
+            } else null
+            val sustains30 = cap30?.sustains
+            val fpsDecision = CarPlayFpsPolicy.decide(reqFps, sustainsRequestedFps = sustainsReq, sustainsCapFps = sustains30)
+            val airPlayInfo = CarPlayNativeInfo.config(
+                product, macText, width, height, densityDpi(), currentOptions,
+                sustainsRequestedFps = sustainsReq, sustains30Fps = sustains30,
+            )
+            val negotiatedFps = airPlayInfo.main.fps?.toInt() ?: reqFps
+            AppLog.i(
+                "CarPlayNative: /info offer ${openW}x${openH}@${negotiatedFps}fps (requested=$reqFps, " +
+                    "reason=${fpsDecision.reason}, codec=${capReq?.codecName ?: "unknown"}, " +
+                    "sustainsReq=$sustainsReq, sustains30=$sustains30, disableAudio=${currentOptions.disableAudioOutput})"
+            )
+            if (fpsDecision.reason == CarPlayFpsPolicy.Reason.CAPPED_BEST_EFFORT_UNPROVEN_30) {
+                AppLog.w(
+                    "CarPlayNative: decoder ${capReq?.codecName ?: "unknown"} reported sustains=false at both " +
+                        "${reqFps}fps and ${negotiatedFps}fps for ${openW}x${openH}; offering ${negotiatedFps}fps as " +
+                        "unverified conservative best-effort fallback"
+                )
+            }
             val server = AirPlayServer(
-                address, CarPlayNativeInfo.config(product, macText, width, height, densityDpi(), options()), identity, storage.pairings(),
+                address, airPlayInfo, identity, storage.pairings(),
                 signer, video, audio, AirPlayEvents(this), clock, { peer -> peerGate(peer, address) },
                 sockets = activeNet.sockets,
             )
@@ -528,12 +567,18 @@ class CarPlayNativeManager(
                 step("airplay") { airplay?.close() }
                 step("network") { net?.close() }
                 step("ncm") { ncmLink?.close() }
-                step("iap2") { pump?.stop(); carkitStream?.close() }
+                // Each part on its own: a part whose close fails never keeps another one open.
+                step("iap2 pump") { pump?.stop() }
+                step("carkit stream") { carkitStream?.close() }
                 step("usbmux host") { host?.close() }
                 step("iap2 thread") { pump?.join(JOIN_MS) }
                 step("usbmux link") { usbLink?.close() }
                 step("usb") { opened?.close() }
-                if (closeSinks) step("sinks") { video.unhookKeyframeRequests(); audio.close(); video.stop("CarPlay native ended") }
+                if (closeSinks) {
+                    step("key frame hook") { video.unhookKeyframeRequests() }
+                    step("audio") { audio.close() }
+                    step("video") { video.stop("CarPlay native ended") }
+                }
             } finally {
                 // The arbiter flag is given back last, on every path, and only by the session that set it.
                 if (endGate) step("arbiter") { gate.end() }

@@ -929,6 +929,7 @@
     <string name="carplay_native_tunnel_checking">VPN გვირაბის შემოწმება...</string>
     <string name="carplay_native_status">Apple-ის ხელმომწერი</string>
     <string name="carplay_native_checking">ამ მოწყობილობის შემოწმება...</string>
+    <string name="carplay_ksw_chip_help">მხოლოდ KSW მოწყობილობებისთვის. უსადენო CarPlay იმპორტირებული იდენტობის გარეშე. ყოველი გადატვირთვის შემდეგ Open Headunit რამდენიმე წამით იღებს root უფლებას მოწყობილობის ADB-ით, ხსნის Apple-ის ჩიპს და კეტავს ADB პორტს WiFi Direct ქსელში.</string>
     <string name="carplay_native_signer_chip">ხელმომწერი: MFi ჩიპი</string>
     <string name="carplay_native_signer_file">ხელმომწერი: იმპორტირებული ფაილი</string>
     <string name="carplay_native_signer_link">ხელმომწერი: LIVI Link</string>
@@ -942,11 +943,6 @@
     <string name="carplay_native_import_corrupt">ფაილი დაზიანებულია ან შეწყვეტილია</string>
     <string name="carplay_native_import_wrong_format">ფაილებს სჭირდება PKCS#7 სერტიფიკატი და დაშიფვრის გარეშე PKCS#8 გასაღები (P-256 ან RSA) DER ან PEM ფორმატში</string>
     <string name="carplay_native_import_no_picker">ამ მოწყობილობას ფაილის ამომრჩევი არ აქვს</string>
-    <string name="carplay_native_import_local_title">აირჩიეთ სერტიფიკატი და გასაღები</string>
-    <string name="carplay_native_import_local_confirm">იმპორტი</string>
-    <string name="carplay_native_import_local_none_selected">აირჩიეთ მინიმუმ ერთი ფაილი</string>
-    <string name="carplay_native_import_other_picker">სხვა ფაილების აპი</string>
-    <string name="carplay_native_import_local_empty">სერტიფიკატის ან გასაღების ფაილები (.pem, .crt, .cer, .key, .der, .p7b, .pk8) ვერ მოიძებნა Download, Documents ან აპის საქაღალდეში.\n\nდააკოპირეთ ფაილები აქ:\n%1$s\n\nდა სცადეთ ხელახლა.</string>
     <!-- Native USB Driver -->
     <string name="use_libusb">USB-ის ნატივი დრაივერის გამოყენება</string>
     <string name="use_libusb_description">libusb-ის გამოყენება კავშირისთვის. გამორთეთ Android-ის სტანდარტული USB API-ის გამოსაყენებლად.</string>
@@ -1354,7 +1350,6 @@
     <string name="hotspot_band_5ghz">მხოლოდ 5 GHz</string>
     <string name="hotspot_band_24ghz">მხოლოდ 2.4 GHz</string>
     <string name="hotspot_band_hint">ავტომატური რეჟიმი ჯერ 5 GHz-ს ითხოვს და საჭიროების შემთხვევაში 2.4 GHz-ზე გადადის. 2.4 GHz საიმედოა 720p-მდე, ამიტომ 5 GHz მხოლოდ ამაზე მაღალი გარჩევადობისთვის აირჩიეთ.</string>
-    <string name="hotspot_band_source_hint">მხოლოდ 5 GHz ამ მოწყობილობის ჰოტსპოტს იყენებს, რადგან Android აპს არ აძლევს თავის გაშვებული ჰოტსპოტის დიაპაზონის არჩევის უფლებას. მოწყობილობის პარამეტრებში ეს ჰოტსპოტი 5 GHz-ზე დააყენეთ და ქვემოთ მისი სახელი და პაროლი შეიყვანეთ.</string>
     <string name="wifi_direct_band">WiFi Direct-ის დიაპაზონი</string>
     <string name="wifi_direct_band_auto">ავტომატური</string>
     <string name="wifi_direct_band_5ghz">მხოლოდ 5 GHz</string>
@@ -1372,7 +1367,7 @@
     <string name="connection_issue_banner_local_hotspot">ამ მოწყობილობამ საკუთარი ჰოტსპოტი ვერ გაუშვა, ამიტომ თქვენს ტელეფონს დასაკავშირებელი ქსელი არ ჰქონდა. შეეხეთ, რომ ჩაირთოს „სისტემის ჰოტსპოტის გამოყენება“.</string>
     <string name="use_system_hotspot">სისტემის ჰოტსპოტის გამოყენება</string>
     <string name="use_system_hotspot_summary">გამორთულია: აპი საკუთარ ჰოტსპოტს უშვებს და მოწყობა არ სჭირდება.</string>
-    <string name="use_system_hotspot_help">გამორთულია: Android 8-ზე და უფრო ახალ ვერსიაზე აპი საკუთარ ლოკალურ ჰოტსპოტს უშვებს და არაფრის მოწყობა არ არის საჭირო. სახელის, პაროლის, ინტერფეისისა და არხის სტრიქონები მაშინ არაფერს აკეთებს, ამიტომ დამალულია. თქვენი მნიშვნელობები შენახული რჩება. ჩართულია: აპი ამ მოწყობილობის ჰოტსპოტს იყენებს, როგორც ადრე, და სახელის, პაროლისა და ინტერფეისის ხელით დაყენება შეგიძლიათ.</string>
+    <string name="use_system_hotspot_help">გამორთულია: Android 8-ზე და უფრო ახალ ვერსიაზე აპი საკუთარ ლოკალურ ჰოტსპოტს უშვებს და არაფრის მოწყობა არ არის საჭირო. სახელის, პაროლის, ინტერფეისის, დიაპაზონისა და არხის სტრიქონები მაშინ არაფერს აკეთებს, ამიტომ დამალულია. თქვენი მნიშვნელობები შენახული რჩება. ჩართულია: აპი ამ მოწყობილობის ჰოტსპოტს იყენებს, როგორც ადრე, და სახელის, პაროლისა და ინტერფეისის ხელით დაყენება შეგიძლიათ.</string>
     <string name="connection_issue_banner_wifi_direct_refused">ამ მოწყობილობამ თქვენი ტელეფონისთვის WiFi Direct ქსელი ვერ შექმნა. სცადეთ მისი სხვა WiFi ქსელისგან გათიშვა ან შეეხეთ, რომ ჰოტსპოტი გამოიყენოთ.</string>
     <string name="connection_issue_banner_wifi_direct_cycled">სხვა აპი WiFi Direct-ს განუწყვეტლივ თიშავს, ჩვეულებრივ ეს წინასწარ დაყენებული პროექციის აპია, მაგალითად ZLink ან CarLife. გამორთეთ ის ან შეეხეთ, რომ ჰოტსპოტი გამოიყენოთ.</string>
     <string name="connection_issue_banner_hotspot_config">ეს მოწყობილობა აპს თავისი ჰოტსპოტის სახელსა და პაროლს არ გადასცემს. შეეხეთ და შეიყვანეთ ისინი ხელით.</string>
@@ -1453,13 +1448,6 @@
     <string name="audio_stream_settings">აუდიონაკადები</string>
     <string name="audio_stream_settings_description">აირჩიეთ სისტემური ნაკადი, რომელზეც უკრავს Android Auto-ს თითოეული არხი.</string>
     <string name="audio_stream_settings_info">Android Auto ხმას სამ არხზე აგზავნის: მედია, სავიგაციო მითითებები და სისტემური ხმები. თითოეული სისტემური ნაკადით აღწევს მაგნიტოლამდე და არჩეული ნაკადი განსაზღვრავს, ხმის რომელ ღილაკს დაემორჩილება და, ბევრ მაგნიტოლაზე, ჩაირთვება თუ არა მისთვის გამაძლიერებელი. დინამიკის ღილაკით შენახვამდე მოისმინეთ სატესტო სიგნალი ამ ნაკადზე.</string>
-    <string name="audio_routing">აუდიოს მარშრუტიზაცია</string>
-    <string name="audio_routing_summary">როგორ ინიშნება Android Auto-სა და CarPlay-ის აუდიო სისტემისთვის.</string>
-    <string name="audio_routing_auto">ავტომატური</string>
-    <string name="audio_routing_streams">Android-ის ნაკადები</string>
-    <string name="audio_routing_car">მანქანის აუდიოს გამოყენება (Android Automotive)</string>
-    <string name="audio_routing_help">ავტომატური: მანქანის აუდიოს გამოყენება Android Automotive მანქანაში, Android-ის ნაკადები ნებისმიერ სხვა მაგნიტოლაზე.\n\nAndroid-ის ნაკადები: თითოეული არხი უკრავს ქვემოთ არჩეულ ნაკადზე, როგორც ადრე. აირჩიეთ ეს, თუ მანქანის აუდიოს გამოყენებისას ხმა იკარგება.\n\nმანქანის აუდიოს გამოყენება: ხმას ნიშნავს ისე, როგორც მანქანის ჩაშენებული აპები, ასე რომ მითითებები იყენებს ნავიგაციის ხმას და მუსიკას აჩუმებს პაუზის ნაცვლად. აირჩიეთ ეს, თუ თქვენი მაგნიტოლა აუდიოს ასე ანაწილებს, მაგრამ არ ამოიცნობა.</string>
-    <string name="audio_routing_car_hint">მანქანის აუდიოს გამოყენება აქტიურია, ამიტომ ქვემოთ ნაკადის არჩევანი არ მოქმედებს.</string>
     <string name="audio_channel_media">მედია</string>
     <string name="audio_channel_media_description">აპების დაკვრა: მუსიკა, პოდკასტები, რადიო და აუდიოწიგნები. ერთადერთი არხი, რომელიც სტერეოში იგზავნება (48 kHz).</string>
     <string name="audio_channel_media_summary">აპების დაკვრა: მუსიკა, პოდკასტები, რადიო, აუდიოწიგნები. სტერეო, 48 კჰც.</string>

@@ -23,7 +23,7 @@ class SettingsStringLimitsTest {
         }
     }
 
-    private val defaults get() = strings(File(res, "values/strings.xml"))
+    private val defaults get() = strings(File(res, "values/strings.xml")) + strings(File(res, "values/strings_executive.xml"))
     private val githubDefaults get() = strings(File(githubRes, "values/strings.xml"))
 
     /** Every `R.string.<key>` on lines that set [param], plus the next line for a split `if`. */

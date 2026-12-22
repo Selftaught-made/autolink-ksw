@@ -6,7 +6,7 @@ import com.andrerinas.openheadunit.connection.carplaynative.codec.PlistValue.Com
 /**
  * Reads the SETUP request of the control channel and builds its answer. The session SETUP opens the
  * timing, event and keep-alive ports. A streams SETUP opens one data port per screen (type 110) and
- * audio (type 100 or 101) stream. Ports come from the caller, so nothing here binds a socket.
+ * audio (type 100, 101 or 102) stream. Ports come from the caller, so nothing here binds a socket.
  * Follows xcertplay airplay/AirPlaySession.kt `handleSetup` and LIVI (https://github.com/f-io/LIVI) `stack/setup.rs`.
  */
 object SetupNegotiation {
@@ -19,6 +19,7 @@ object SetupNegotiation {
         val peerTimingPort: Int,
         val wantsKeepAlive: Boolean,
         val offeredFeatures: List<String>,
+        val featureShape: String = "unknown",
     )
 
     sealed class Stream {
@@ -34,9 +35,14 @@ object SetupNegotiation {
             /** The id as sent, echoed in the answer. */
             val rawConnectionId: PlistValue,
             val latencyMs: Int,
+            /** Where the phone wants our microphone, 0 when it wants none. */
+            val microphonePort: Int = 0,
+            /** 0 when the phone names none. */
+            val framesPerPacket: Int = 0,
         ) : Stream()
 
         /** A type stage 2 does not serve. It stays out of the answer. */
+        class Iap(val seed: String) : Stream()
         class Unsupported(val type: Long) : Stream()
     }
 
@@ -58,17 +64,17 @@ object SetupNegotiation {
                 macAddress = (body["macAddress"]?.asText ?: "").lowercase(),
                 peerTimingPort = port(body["timingPort"]),
                 wantsKeepAlive = truthy(body["keepAliveLowPower"]),
+                featureShape = com.andrerinas.openheadunit.connection.carplaynative.ksw.IapNegotiation.describe(body["features"]),
                 offeredFeatures = body["features"]?.asItems?.mapNotNull { it.asText } ?: emptyList(),
             ),
         )
     }
 
     /**
-     * The offered features we accept. Only `viewAreas`, and only when /info describes a view area.
-     * `iAPChannel`, `altScreen` and `hevc` stay off: stage 2 serves none of them.
+     * Only accept iAPChannel when the wireless module can actually serve it.
      */
-    fun enabledFeatures(offered: List<String>, describesViewArea: Boolean): List<String> =
-        offered.filter { it == FEATURE_VIEW_AREAS && describesViewArea }.distinct()
+    fun enabledFeatures(offered: List<String>, describesViewArea: Boolean, tunnel: Boolean = false): List<String> =
+        offered.filter { (it == FEATURE_VIEW_AREAS && describesViewArea) || (it == "iAPChannel" && tunnel) }.distinct()
 
     /** The answer to a session SETUP. [keepAlivePort] is null when the phone did not ask for one. */
     fun sessionResponse(timingPort: Int, eventPort: Int, keepAlivePort: Int?, enabledFeatures: List<String>): PlistValue.Dict {
@@ -110,8 +116,27 @@ object SetupNegotiation {
                 connectionId = StreamKeys.connectionIdText(connection),
                 rawConnectionId = connection ?: PlistValue.Integer(0),
                 latencyMs = (dict["audioLatencyMs"]?.asLong ?: 0L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                microphonePort = port(dict["dataPort"]),
+                framesPerPacket = framesPerPacket(dict["framesPerPacket"]),
             )
+            130L -> {
+                val uuid = dict["clientTypeUUID"]?.asText
+                val seed = StreamKeys.connectionIdText(dict["seed"])
+                if (uuid.equals("E9459FD0-BCAD-4C45-820F-1E72447EF2F2", ignoreCase = true) &&
+                    seed != null && seed.toULongOrNull()?.toString() == seed
+                ) Stream.Iap(seed) else Stream.Unsupported(type)
+            }
             else -> Stream.Unsupported(type)
+        }
+    }
+
+    private fun framesPerPacket(value: PlistValue?): Int {
+        if (value == null) return 0
+        val n = value.asLong ?: return -1
+        return when {
+            n == 0L -> 0
+            n in 1L..4096L -> n.toInt()
+            else -> -1
         }
     }
 

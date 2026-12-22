@@ -910,6 +910,7 @@
     <string name="carplay_native_tunnel_checking">VPNトンネルを確認しています...</string>
     <string name="carplay_native_status">Appleの署名者</string>
     <string name="carplay_native_checking">このユニットを確認しています...</string>
+    <string name="carplay_ksw_chip_help">KSW ユニット専用。ID をインポートせずにワイヤレス CarPlay を使います。再起動のたびに、Open Headunit はユニット自身の ADB で数秒間 root を取得し、Apple チップを開き、WiFi Direct ネットワークの ADB ポートを閉じます。</string>
     <string name="carplay_native_signer_chip">署名者: MFiチップ</string>
     <string name="carplay_native_signer_file">署名者: インポートしたファイル</string>
     <string name="carplay_native_signer_link">署名者: LIVI Link</string>
@@ -923,11 +924,6 @@
     <string name="carplay_native_import_corrupt">ファイルが破損しているか、途中で切れています</string>
     <string name="carplay_native_import_wrong_format">PKCS#7証明書と、暗号化されていないPKCS#8鍵(P-256またはRSA)をDERまたはPEM形式で含むファイルが必要です</string>
     <string name="carplay_native_import_no_picker">このユニットにはファイル選択機能がありません</string>
-    <string name="carplay_native_import_local_title">証明書と鍵を選択</string>
-    <string name="carplay_native_import_local_confirm">インポート</string>
-    <string name="carplay_native_import_local_none_selected">少なくとも1つのファイルを選択してください</string>
-    <string name="carplay_native_import_other_picker">他のファイルアプリ</string>
-    <string name="carplay_native_import_local_empty">Download、Documents、またはアプリフォルダに証明書・鍵ファイル (.pem, .crt, .cer, .key, .der, .p7b, .pk8) が見つかりませんでした。\n\nファイルを以下にコピーしてください:\n%1$s\n\nその後もう一度お試しください。</string>
 
     <!-- Brightness, quick settings, key back, backup, wireless helper QR -->
     <string name="current_brightness_reading">現在の明るさ: %d / 255</string>
@@ -1375,7 +1371,6 @@
     <string name="hotspot_band_5ghz">5GHzのみ</string>
     <string name="hotspot_band_24ghz">2.4GHzのみ</string>
     <string name="hotspot_band_hint">「自動」は5GHzを要求し、使えない場合は2.4GHzに切り替えます。2.4GHzで安定して使えるのは720pまでです。それより高い解像度では「5GHzのみ」を選んでください。</string>
-    <string name="hotspot_band_source_hint">「5GHzのみ」はこの機器のホットスポットを使用します。アプリが自分で起動するホットスポットのバンドは、Android の制限で選べないためです。機器の設定でホットスポットを5GHzにし、下に名前とパスワードを入力してください。</string>
     <string name="wifi_direct_band">WiFi Directの周波数帯</string>
     <string name="wifi_direct_band_auto">自動</string>
     <string name="wifi_direct_band_5ghz">5GHzのみ</string>
@@ -1393,7 +1388,7 @@
     <string name="connection_issue_banner_local_hotspot">この機器は独自のホットスポットを起動できなかったため、スマートフォンが接続するネットワークがありませんでした。タップして「システムのホットスポットを使用」をオンにしてください。</string>
     <string name="use_system_hotspot">システムのホットスポットを使用</string>
     <string name="use_system_hotspot_summary">オフ: アプリが独自のホットスポットを起動します。設定は不要です。</string>
-    <string name="use_system_hotspot_help">オフ: Android 8 以降では、アプリが独自のローカル ホットスポットを起動するため、設定は不要です。この場合、名前、パスワード、インターフェース、チャンネルの行は機能しないので非表示になります。入力済みの値は保存されたままです。オン: 従来どおりこの機器のホットスポットを使用します。名前、パスワード、インターフェースを手動で設定できます。</string>
+    <string name="use_system_hotspot_help">オフ: Android 8 以降では、アプリが独自のローカル ホットスポットを起動するため、設定は不要です。この場合、名前、パスワード、インターフェース、バンド、チャンネルの行は機能しないので非表示になります。入力済みの値は保存されたままです。オン: 従来どおりこの機器のホットスポットを使用します。名前、パスワード、インターフェースを手動で設定できます。</string>
     <string name="connection_issue_banner_wifi_direct_refused">この機器はスマートフォン用のWiFi Directネットワークを作成できませんでした。他のWiFiから切断してみるか、タップして代わりにホットスポットを使用してください。</string>
     <string name="connection_issue_banner_wifi_direct_cycled">別のアプリがWiFi Directを繰り返しオフにしています。多くの場合、ZLinkやCarLifeなどのプリインストールされたミラーリングアプリが原因です。無効にするか、タップして代わりにホットスポットを使用してください。</string>
     <string name="connection_issue_banner_hotspot_config">この機器はホットスポット名とパスワードをアプリと共有しません。タップして手動で入力してください。</string>
@@ -1474,13 +1469,6 @@
     <string name="audio_stream_settings">オーディオストリーム</string>
     <string name="audio_stream_settings_description">Android Auto の各チャンネルを再生するシステムストリームを選択します。</string>
     <string name="audio_stream_settings_info">Android Auto は音声を「メディア」「音声案内」「システム音」の 3 チャンネルで送信します。各チャンネルはシステムストリーム経由でヘッドユニットに届き、選んだストリームによって連動する音量キーが決まります。多くのヘッドユニットでは、そもそもアンプが作動するかどうかも左右します。保存する前にスピーカーボタンでテスト音を鳴らして確認してください。</string>
-    <string name="audio_routing">オーディオルーティング</string>
-    <string name="audio_routing_summary">Android Auto と CarPlay の音声をシステムにどう識別させるか。</string>
-    <string name="audio_routing_auto">自動</string>
-    <string name="audio_routing_streams">Android ストリーム</string>
-    <string name="audio_routing_car">車のオーディオ用途（Android Automotive）</string>
-    <string name="audio_routing_help">自動：Android Automotive 搭載車では車のオーディオ用途、その他のヘッドユニットでは Android ストリームを使います。\n\nAndroid ストリーム：各チャンネルはこれまでどおり下で選んだストリームで再生されます。車のオーディオ用途で音が出ない場合に選んでください。\n\n車のオーディオ用途：車の内蔵アプリと同じ方法で音声を識別するため、案内はナビの音量を使い、音楽を一時停止せずに小さくします。ヘッドユニットがこの方法で音声を振り分けるのに検出されない場合に選んでください。</string>
-    <string name="audio_routing_car_hint">車のオーディオ用途が有効なため、下のストリーム設定は適用されません。</string>
     <string name="audio_channel_media">メディア</string>
     <string name="audio_channel_media_description">アプリの再生：音楽、ポッドキャスト、ラジオ、オーディオブック。ステレオで送られる唯一のチャンネルです（48 kHz）。</string>
     <string name="audio_channel_media_summary">アプリの再生: 音楽、ポッドキャスト、ラジオ、オーディオブック。ステレオ、48 kHz。</string>

@@ -29,7 +29,8 @@ class AudioTrackWrapper(
     private val onPcmActivity: () -> Unit = {},
     internal val playbackOwner: Any = Any(),
     private val onOwnerRetired: () -> Unit = {},
-    private val isAdts: Boolean = false
+    private val isAdts: Boolean = false,
+    negotiatedReserveMs: Long? = null,
 ) {
     init {
         require(bitDepth == 16) { "The advertised audio sinks require PCM16" }
@@ -50,7 +51,8 @@ class AudioTrackWrapper(
     private val trackChannelCount = channelCount
     private val bytesPerFrame = channelCount * 2
     private val mixerChannel = mixer.registerChannel(channelId, sampleRate, channelCount,
-        audioLatencyMultiplier, isMediaSink, onOwnerRetired, allowNativeTimeCorrection = !isAac).also { it.gain = gain }
+        audioLatencyMultiplier, isMediaSink, onOwnerRetired, allowNativeTimeCorrection = !isAac,
+        negotiatedReserveMs = negotiatedReserveMs).also { it.gain = gain }
     private var ownerRetired = false
     @Volatile private var isRunning = true
     @Volatile private var decoder: MediaCodec? = null

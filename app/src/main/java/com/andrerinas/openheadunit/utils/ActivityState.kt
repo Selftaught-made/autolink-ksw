@@ -25,6 +25,14 @@ object ActivityState {
         { (activity as? LifecycleOwner)?.lifecycle?.currentState },
     )
 
+    /** True only when [activity] is destroyed (never merely finishing), safe on API 16 and ROMs missing Activity.isDestroyed. */
+    fun isDestroyedCompat(activity: Activity): Boolean = isGone(
+        finishing = false,
+        sdkInt = Build.VERSION.SDK_INT,
+        isDestroyed = { activity.isDestroyed },
+        lifecycleState = { (activity as? LifecycleOwner)?.lifecycle?.currentState },
+    )
+
     /** Glide scoped to the activity, or to the app where the activity scope cannot be checked. */
     fun glide(activity: FragmentActivity): RequestManager =
         orFallback({ Glide.with(activity) }) { Glide.with(activity.applicationContext) }

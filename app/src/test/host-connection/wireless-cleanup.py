@@ -8,7 +8,7 @@ SRC=ROOT/'app/src/main/java/com/andrerinas/openheadunit'
 OUT=ROOT/'build/host-connection/wireless-cleanup'
 OUT.mkdir(parents=True,exist_ok=True)
 s=(SRC/'aap/AapService.kt').read_text()
-a=s.index('    private fun onDisconnected(state:'); b=s.index('    /** Resume the saved route once',a)
+a=s.index('    private fun onDisconnected(state:'); b=s.index('    private fun notifyExecutiveOnDisconnected(',a)
 method=s[a:b].replace('this@AapService','this@Service')
 # The launcher's real arm recording and terminal ticket lookup, against the fixture's CommManager.
 w=(SRC/'connection/wifi/WifiLauncherManager.kt').read_text()

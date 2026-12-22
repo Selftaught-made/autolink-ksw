@@ -901,6 +901,7 @@
     <string name="carplay_native_tunnel_checking">VPN-tunnel controleren...</string>
     <string name="carplay_native_status">Apple-ondertekenaar</string>
     <string name="carplay_native_checking">Dit apparaat controleren...</string>
+    <string name="carplay_ksw_chip_help">Alleen voor KSW-units. Draadloos CarPlay zonder geïmporteerde identiteit. Na elke herstart neemt Open Headunit enkele seconden root via de eigen ADB van de unit, opent de Apple-chip en sluit de ADB-poort op het WiFi Direct-netwerk.</string>
     <string name="carplay_native_signer_chip">Ondertekenaar: MFi-chip</string>
     <string name="carplay_native_signer_file">Ondertekenaar: geïmporteerd bestand</string>
     <string name="carplay_native_signer_link">Ondertekenaar: LIVI Link</string>
@@ -914,11 +915,6 @@
     <string name="carplay_native_import_corrupt">Het bestand is beschadigd of afgekapt</string>
     <string name="carplay_native_import_wrong_format">De bestanden hebben een PKCS#7-certificaat en een niet-versleutelde PKCS#8-sleutel (P-256 of RSA) in DER- of PEM-indeling nodig</string>
     <string name="carplay_native_import_no_picker">Dit apparaat heeft geen bestandskiezer</string>
-    <string name="carplay_native_import_local_title">Certificaat en sleutel selecteren</string>
-    <string name="carplay_native_import_local_confirm">Importeren</string>
-    <string name="carplay_native_import_local_none_selected">Selecteer minstens één bestand</string>
-    <string name="carplay_native_import_other_picker">Andere bestandsapp</string>
-    <string name="carplay_native_import_local_empty">Geen certificaat- of sleutelbestanden (.pem, .crt, .cer, .key, .der, .p7b, .pk8) gevonden in Download, Documenten of de app-map.\n\nKopieer je bestanden naar:\n%1$s\n\nen probeer het opnieuw.</string>
 
     <!-- Brightness, quick settings, key back, backup, wireless helper QR -->
     <string name="current_brightness_reading">Huidige helderheid: %d / 255</string>
@@ -1373,7 +1369,6 @@
     <string name="hotspot_band_5ghz">Alleen 5 GHz</string>
     <string name="hotspot_band_24ghz">Alleen 2,4 GHz</string>
     <string name="hotspot_band_hint">Automatisch vraagt om 5 GHz en valt terug op 2,4 GHz. 2,4 GHz werkt betrouwbaar tot 720p, dus kies alleen boven die resolutie voor alleen 5 GHz.</string>
-    <string name="hotspot_band_source_hint">Alleen 5 GHz gebruikt de hotspot van dit apparaat, omdat Android geen app de band laat kiezen van een hotspot die hij zelf start. Zet die hotspot in de instellingen van het apparaat op 5 GHz en vul hieronder de naam en het wachtwoord in.</string>
     <string name="wifi_direct_band">Wi-Fi Direct-band</string>
     <string name="wifi_direct_band_auto">Automatisch</string>
     <string name="wifi_direct_band_5ghz">Alleen 5 GHz</string>
@@ -1391,7 +1386,7 @@
     <string name="connection_issue_banner_local_hotspot">Dit apparaat kon geen eigen hotspot starten, dus je telefoon had geen netwerk om mee te verbinden. Tik om \'Systeemhotspot gebruiken\' aan te zetten.</string>
     <string name="use_system_hotspot">Systeemhotspot gebruiken</string>
     <string name="use_system_hotspot_summary">Uit: de app start een eigen hotspot en heeft geen instelling nodig.</string>
-    <string name="use_system_hotspot_help">Uit: vanaf Android 8 start de app een eigen lokale hotspot en hoef je niets in te stellen. De rijen voor naam, wachtwoord, interface en kanaal doen dan niets en zijn verborgen. Je waarden blijven bewaard. Aan: de app gebruikt de hotspot van dit apparaat zoals voorheen, en je kunt naam, wachtwoord en interface handmatig instellen.</string>
+    <string name="use_system_hotspot_help">Uit: vanaf Android 8 start de app een eigen lokale hotspot en hoef je niets in te stellen. De rijen voor naam, wachtwoord, interface, band en kanaal doen dan niets en zijn verborgen. Je waarden blijven bewaard. Aan: de app gebruikt de hotspot van dit apparaat zoals voorheen, en je kunt naam, wachtwoord en interface handmatig instellen.</string>
     <string name="connection_issue_banner_wifi_direct_refused">Dit apparaat kon geen Wi-Fi Direct-netwerk voor je telefoon aanmaken. Verbreek de verbinding met ander wifi, of tik om in plaats daarvan de hotspot te gebruiken.</string>
     <string name="connection_issue_banner_wifi_direct_cycled">Een andere app zet Wi-Fi Direct steeds uit, meestal een vooraf geïnstalleerde projectie-app zoals ZLink of CarLife. Schakel die uit, of tik om in plaats daarvan de hotspot te gebruiken.</string>
     <string name="connection_issue_banner_hotspot_config">Dit apparaat deelt de hotspotnaam en het wachtwoord niet met de app. Tik om ze handmatig in te voeren.</string>
@@ -1472,13 +1467,6 @@
     <string name="audio_stream_settings">Audiostreams</string>
     <string name="audio_stream_settings_description">Kies via welke systeemstream elk Android Auto-kanaal wordt afgespeeld.</string>
     <string name="audio_stream_settings_info">Android Auto verstuurt audio via drie kanalen: Media, Navigatiestem en Systeemgeluiden. Elk kanaal bereikt de headunit via een systeemstream. De gekozen stream bepaalt welke volumetoets erbij hoort en, op veel headunits, of de versterker er wel voor wordt aangezet. Gebruik de luidsprekerknop om vóór het opslaan een testtoon op de stream te horen.</string>
-    <string name="audio_routing">Audiorouting</string>
-    <string name="audio_routing_summary">Hoe audio van Android Auto en CarPlay voor het systeem wordt gelabeld.</string>
-    <string name="audio_routing_auto">Automatisch</string>
-    <string name="audio_routing_streams">Android-streams</string>
-    <string name="audio_routing_car">Audiogebruik van de auto (Android Automotive)</string>
-    <string name="audio_routing_help">Automatisch: Audiogebruik van de auto in een Android Automotive-auto, Android-streams op elke andere headunit.\n\nAndroid-streams: Elk kanaal speelt zoals voorheen af op de stream die hieronder is gekozen. Kies dit als er geluid wegvalt met het audiogebruik van de auto.\n\nAudiogebruik van de auto: Labelt geluid zoals ingebouwde auto-apps dat doen, zodat routeaanwijzingen het navigatievolume gebruiken en de muziek zachter zetten in plaats van te pauzeren. Kies dit als je headunit audio zo routeert maar niet wordt herkend.</string>
-    <string name="audio_routing_car_hint">Het audiogebruik van de auto is actief, dus de streamkeuzes hieronder gelden niet.</string>
     <string name="audio_channel_media">Media</string>
     <string name="audio_channel_media_description">Weergave door apps: muziek, podcasts, radio en luisterboeken. Het enige kanaal dat in stereo wordt verstuurd (48 kHz).</string>
     <string name="audio_channel_media_summary">Afspelen van apps: muziek, podcasts, radio, audioboeken. Stereo, 48 kHz.</string>

@@ -44,7 +44,7 @@ class CarPlayHidInputTest {
 
         val right = CarPlayHidInput.reportForKey(KeyEvent.KEYCODE_DPAD_RIGHT, true)!!
         assertEquals(HidDevices.KNOB_UID, right.uid)
-        assertArrayEquals(byteArrayOf(0, 1, 0, 0), right.bytes)
+        assertArrayEquals(byteArrayOf(0, 127, 0, 0), right.bytes)
 
         val cw = CarPlayHidInput.reportForKey(KeyEvent.KEYCODE_NAVIGATE_NEXT, true)!!
         assertEquals(HidDevices.KNOB_UID, cw.uid)
@@ -84,5 +84,26 @@ class CarPlayHidInputTest {
     fun `an ignored key sends no report`() {
         val bindings = mapOf(KeyEvent.KEYCODE_MEDIA_NEXT to (InputAction.Ignore as InputAction))
         assertNull(CarPlayHidInput.reportForKey(KeyEvent.KEYCODE_MEDIA_NEXT, true, bindings = bindings))
+    }
+
+    @Test
+    fun `tilts are full tilts and are let go again`() {
+        fun bytes(key: Int, down: Boolean) = CarPlayHidInput.reportForKey(key, down)!!.bytes
+        assertArrayEquals(byteArrayOf(0, -127, 0, 0), bytes(KeyEvent.KEYCODE_DPAD_LEFT, true))
+        assertArrayEquals(byteArrayOf(0, 0, -127, 0), bytes(KeyEvent.KEYCODE_DPAD_UP, true))
+        assertArrayEquals(byteArrayOf(0, 0, 127, 0), bytes(KeyEvent.KEYCODE_DPAD_DOWN, true))
+        assertArrayEquals(byteArrayOf(0, 0, 0, 0), bytes(KeyEvent.KEYCODE_DPAD_DOWN, false))
+    }
+
+    @Test
+    fun `where the unit reports knob turns as up and down they go on as turns`() {
+        fun bytes(key: Int, down: Boolean) = CarPlayHidInput.reportForKey(key, down, knobTurnsAsUpDown = true)!!.bytes
+        assertArrayEquals(byteArrayOf(0, 0, 0, 1), bytes(KeyEvent.KEYCODE_DPAD_DOWN, true))
+        assertArrayEquals(byteArrayOf(0, 0, 0, -1), bytes(KeyEvent.KEYCODE_DPAD_UP, true))
+        assertArrayEquals(byteArrayOf(0, 0, 0, 0), bytes(KeyEvent.KEYCODE_DPAD_UP, false))
+        assertArrayEquals(byteArrayOf(0, 127, 0, 0), bytes(KeyEvent.KEYCODE_DPAD_RIGHT, true))
+        assertArrayEquals(byteArrayOf(0, 0, -127, 0), bytes(691, true))
+        assertArrayEquals(byteArrayOf(0, 0, 127, 0), bytes(692, true))
+        assertNull(CarPlayHidInput.reportForKey(691, true))
     }
 }

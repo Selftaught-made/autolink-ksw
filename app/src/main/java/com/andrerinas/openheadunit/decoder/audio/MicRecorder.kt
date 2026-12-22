@@ -89,6 +89,8 @@ class MicRecorder(
     @Volatile private var activeCapture: CaptureRun? = null
     var listener: Listener? = null
     private var claimedForeground: ForegroundMicrophoneClaim? = null
+    /** This recorder holds the unit's one microphone (shared with CarPlay's), from before its AudioRecord until [stop]. */
+    private var holdsMicrophone = false
 
     // Tracks whether this instance started Bluetooth SCO so we can clean it up
     private var bluetoothScoStarted = false
@@ -186,6 +188,11 @@ class MicRecorder(
         val claim = claimedForeground
         claimedForeground = null
         cleanup("foreground claim") { claim?.release() }
+        // After the record's release: CarPlay's next recorder may open it now.
+        if (holdsMicrophone) {
+            holdsMicrophone = false
+            com.andrerinas.openheadunit.connection.carplaynative.ksw.PhysicalMicrophone.owner.give()
+        }
     }
 
     private inline fun cleanup(name: String, release: () -> Unit) {
@@ -305,17 +312,47 @@ class MicRecorder(
         // Android 14 refuses the microphone foreground-service type to a service started in the
         // background, so it is claimed here instead, where the projection is on screen. Declining
         // the phone's request is the right answer to a refusal; capturing without the type is not.
-        val claim = foregroundClaim ?: return ERROR_NO_FOREGROUND_TYPE
-        if (!claim.claim()) return ERROR_NO_FOREGROUND_TYPE
+        // CarPlay's recorder before is released first, also when its driver's stop was slow; else this one is refused,
+        // as a busy microphone is, and the phone may ask again.
+        val microphone = com.andrerinas.openheadunit.connection.carplaynative.ksw.PhysicalMicrophone
+        // The wait ends early once the phone's request it serves was withdrawn (its session retired the Open): the
+        // lifecycle queue then goes on to that request's stop, and nothing is recorded for it.
+        val withdrawn = { listener?.isCurrent() == false }
+        if (!holdsMicrophone) {
+            if (!microphone.owner.take(microphone.WAIT_MS, cancelled = withdrawn)) {
+                AppLog.w(
+                    if (withdrawn()) "MicRecorder: the request was withdrawn while the microphone was busy; not recording"
+                    else "MicRecorder: the microphone is still held by CarPlay's recorder; not recording"
+                )
+                return ERROR_RECORDER_FAILED
+            }
+            holdsMicrophone = true
+        }
+        // Withdrawn just as the microphone came free: nothing is opened for it.
+        if (withdrawn()) return if (audioRecord == null) giveBackMicrophone(ERROR_RECORDER_FAILED) else ERROR_RECORDER_FAILED
+
+        val claim = foregroundClaim ?: return giveBackMicrophone(ERROR_NO_FOREGROUND_TYPE)
+        if (!claim.claim()) return giveBackMicrophone(ERROR_NO_FOREGROUND_TYPE)
         claimedForeground = claim
 
         val configuredSource = getAudioSource(settings.micInputSource)
 
-        return if (configuredSource == SOURCE_BLUETOOTH_SCO) {
+        val result = if (configuredSource == SOURCE_BLUETOOTH_SCO) {
             startScoAndRecord()
         } else {
             startRecording(configuredSource)
         }
+        // A start that failed after the foreground claim may hold it, SCO and the communication mode: the microphone stays
+        // held until [stop] (which every caller runs after a failed start) has let go of those, and is given back last.
+        return result
+    }
+
+    private fun giveBackMicrophone(result: Int): Int {
+        if (holdsMicrophone) {
+            holdsMicrophone = false
+            com.andrerinas.openheadunit.connection.carplaynative.ksw.PhysicalMicrophone.owner.give()
+        }
+        return result
     }
 
     private fun startScoAndRecord(): Int {

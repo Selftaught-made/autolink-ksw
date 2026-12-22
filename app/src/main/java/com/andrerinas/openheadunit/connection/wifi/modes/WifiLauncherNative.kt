@@ -103,9 +103,23 @@ class WifiLauncherNative : WifiLauncher {
         handshakeManager = NativeAaHandshakeManager(service, this, service.serviceScope)
         // The wake poke wakes the phone, and a phone that answers takes over the screen. Doing that
         // to somebody who is in the middle of changing settings loses whatever they were reading.
-        handshakeManager?.userConfiguringProvider = { SettingsActivity.isForeground }
+        handshakeManager?.userConfiguringProvider = { SettingsActivity.isConfiguring }
         // Set here, not in setupWifiDirect(): the hotspot strategy never reaches that.
         handshakeManager?.handoffPeerListener = { service.noteHandoffPeer(it) }
+        // R5: continuously enforce Executive RFCOMM admission on EVERY native launcher instance
+        // (passive First Available, Manual, invalid Last, or replacement launcher). No-op when Executive is OFF.
+        handshakeManager?.executiveAdmissionGate = { remoteMac ->
+            com.andrerinas.openheadunit.App.provide(service).executiveLauncher.allowsEarlyArrival(
+                com.andrerinas.openheadunit.executive.ProjectionProtocol.ANDROID_AUTO,
+                remoteMac,
+            )
+        }
+        handshakeManager?.zjExecutiveAdmissionGate = { observedModuleMac, hasSharedControlLine ->
+            com.andrerinas.openheadunit.App.provide(service).executiveLauncher.allowsOpaqueZjArrival(
+                observedModuleMac = observedModuleMac,
+                hasSharedControlLine = hasSharedControlLine,
+            )
+        }
         softApCredentialsProvider = SoftApCredentialsProvider(
             service, service.serviceScope, settings, hotspotSource, { P2pTeardownTracker.latest }
         )

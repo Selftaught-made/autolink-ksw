@@ -480,10 +480,14 @@ internal class AapVideo(
                 if (!assembler.isAssembling || assembler.isFrameCorrupt) discardCurrentAssembly = false
                 if (flags == VideoFragmentAssembler.FLAG_SINGLE) {
                     // A complete frame we cannot find the start of. Deliberately not an anomaly:
-                    // the small ones seen in the wild (len=4, len=6 at session start) are control
-                    // traffic on the video channel, not lost picture, and asking for a keyframe for
-                    // each would fire during setup for no reason.
-                    AppLog.w("AapVideo: Dropped Flag 11 packet. len=$len")
+                    // the small ones seen in the wild (len=4, len=6, len=32 at session start) are
+                    // control traffic on the video channel, not lost picture, and asking for a
+                    // keyframe for each would fire during setup for no reason.
+                    if (len <= 64) {
+                        AppLog.d("AapVideo: Ignored small Flag 11 control packet. len=$len")
+                    } else {
+                        AppLog.w("AapVideo: Dropped Flag 11 packet. len=$len")
+                    }
                 }
                 action.consumed
             }

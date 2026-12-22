@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CarPlayNativeInfoTest {
+    @Test fun additionalMediaRequiresActiveWirelessModuleAndAudioOutput() {
+        for (wireless in listOf(false, true)) for (module in listOf(false, true)) for (disabled in listOf(false, true)) {
+            val cfg = CarPlayNativeInfo.config(
+                product, "", 1280, 720, 160, CarPlayNativeOptions(disableAudioOutput = disabled),
+                wireless = wireless, overKswModule = module,
+            )
+            assertEquals(wireless && module && !disabled, cfg.kswMainMedia)
+        }
+    }
+
 
     private val product = CarPlayNativeProduct("Open Headunit", "OpenHeadunit1,1", "Open Headunit", "4.2.0", "1.0")
 
@@ -55,5 +65,48 @@ class CarPlayNativeInfoTest {
         )
         val cfg = CarPlayNativeInfo.config(product, "AA:BB:CC:DD:EE:FF", 1920, 1200, 320, opts)
         assertEquals(InfoPlist.mmAtDpi(cfg.main.widthPixels, 200.0), cfg.main.widthPhysicalMm)
+    }
+
+    @Test
+    fun `CarPlay FPS steps down to 30 when hardware decoder reports sustains=false at 60`() {
+        val capped = CarPlayNativeInfo.config(
+            product, "AA:BB:CC:DD:EE:FF", 1920, 720, 240,
+            CarPlayNativeOptions(fps = 60),
+            sustainsRequestedFps = false,
+            sustains30Fps = true,
+        )
+        assertEquals(30L, capped.main.fps)
+
+        val unknownSustains = CarPlayNativeInfo.config(
+            product, "AA:BB:CC:DD:EE:FF", 1920, 720, 240,
+            CarPlayNativeOptions(fps = 60),
+            sustainsRequestedFps = null,
+            sustains30Fps = null,
+        )
+        assertEquals(60L, unknownSustains.main.fps)
+
+        val sustains60 = CarPlayNativeInfo.config(
+            product, "AA:BB:CC:DD:EE:FF", 1920, 720, 240,
+            CarPlayNativeOptions(fps = 60),
+            sustainsRequestedFps = true,
+            sustains30Fps = true,
+        )
+        assertEquals(60L, sustains60.main.fps)
+
+        val sustainsNeither = CarPlayNativeInfo.config(
+            product, "AA:BB:CC:DD:EE:FF", 1920, 720, 240,
+            CarPlayNativeOptions(fps = 60),
+            sustainsRequestedFps = false,
+            sustains30Fps = false,
+        )
+        assertEquals(30L, sustainsNeither.main.fps)
+        assertEquals(
+            CarPlayFpsPolicy.Decision(30, CarPlayFpsPolicy.Reason.CAPPED_BEST_EFFORT_UNPROVEN_30),
+            CarPlayFpsPolicy.decide(60, sustainsRequestedFps = false, sustainsCapFps = false),
+        )
+        assertEquals(
+            CarPlayFpsPolicy.Decision(30, CarPlayFpsPolicy.Reason.CAPPED_SUSTAINS_30),
+            CarPlayFpsPolicy.decide(60, sustainsRequestedFps = false, sustainsCapFps = true),
+        )
     }
 }

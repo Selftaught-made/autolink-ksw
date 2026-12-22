@@ -43,6 +43,14 @@ open class WifiLauncherManager(val service: AapService) {
         private set
 
     /**
+     * Set before a launcher starts, in one step under [P2pGroupClaims] with CarPlay's decision to remove its own Wi-Fi
+     * Direct group: CarPlay either sees that Android Auto may use the group and leaves it, or has asked for the removal
+     * before Android Auto asks for anything.
+     */
+    @Volatile var groupClaimed: Boolean = false
+        private set
+
+    /**
      * When the Native mode was last re-armed, so a second re-arm on its heels can be refused.
      *
      * WifiDirectManager holds the same stamp, but its stop() clears it and setActive() always
@@ -213,6 +221,7 @@ open class WifiLauncherManager(val service: AapService) {
         // replace it with new one
         active = newLauncher
         sharedServices.update(newLauncher)
+        P2pGroupClaims.locked { groupClaimed = true }
         active?.start(noInfoToasts)
         activeIsStarted = true
     }
@@ -228,6 +237,7 @@ open class WifiLauncherManager(val service: AapService) {
     fun stop(seq: WifiLauncherStopSequence = WifiLauncherStopSequence.ANY, keepNativeGroup: Boolean = false) {
         active?.stop(seq)
         activeIsStarted = false
+        groupClaimed = false
         WirelessSleepHold.stopped()
         // A stop asked for on its own ends the mode, so the re-arm that follows it is not a
         // duplicate of anything. Only setActive()'s own internal teardown keeps the stamp.
@@ -286,4 +296,9 @@ open class WifiLauncherManager(val service: AapService) {
     fun restartDiscovery() {
         active?.restartDiscovery()
     }
+}
+
+/** The one lock of the decisions about the unit's Wi-Fi Direct group that Android Auto and CarPlay both may use. */
+internal object P2pGroupClaims {
+    fun <T> locked(action: () -> T): T = synchronized(this) { action() }
 }

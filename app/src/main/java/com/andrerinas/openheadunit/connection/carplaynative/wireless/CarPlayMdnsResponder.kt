@@ -12,6 +12,8 @@ import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -36,7 +38,15 @@ class CarPlayMdnsResponder(
         val sourceVersion: String = "320.17",
         val features: String = "0x4c140380,0x61",
         val flags: String = "0x4",
+        val protocolVersion: String = "1.0",
     )
+
+    private fun clearEndpoint() {
+        seenAddress = null
+        seenHost = null
+        seenInstance = null
+        seenPort = 0
+    }
 
     data class PhoneService(
         val instanceName: String,
@@ -51,8 +61,33 @@ class CarPlayMdnsResponder(
 
     private val running = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
+    private val lifecycleLock = Any()
+    private val sendLock = Any()
+    private val closeLatch = CountDownLatch(1)
     private var socket: MulticastSocket? = null
     private var thread: Thread? = null
+    @Volatile internal var interfaceProvider: (Inet4Address) -> NetworkInterface? = { addr ->
+        runCatching { NetworkInterface.getByInetAddress(addr) }.getOrNull()
+    }
+    @Volatile internal var socketFactory: () -> MulticastSocket = { createConfiguredSocket() }
+    @Volatile internal var clockMs: () -> Long = { System.nanoTime() / 1_000_000L }
+    @Volatile internal var retryWaitMs: Long = JOIN_RETRY_INTERVAL_MS
+
+    // Worker-confined multicast membership state (multicastJoined is also read under sendLock/lifecycle).
+    @Volatile private var multicastJoined = false
+    private var joinedInterface: NetworkInterface? = null
+    private var joinedInterfaceIndex = -1
+    private var membershipInvalidated = false
+    private var socketNeedsReset = false
+    private var joinFailureLogged = false
+    private var promptRecoveryUsed = false
+    private var sendFailureLogged = false
+
+    internal data class MembershipSyncResult(
+        val socket: MulticastSocket,
+        val newlyJoined: Boolean,
+        val joined: Boolean,
+    )
 
     private var seenInstance: String? = null
     private var seenHost: String? = null
@@ -69,84 +104,338 @@ class CarPlayMdnsResponder(
     }
 
     @Throws(IOException::class)
-    fun start() {
-        check(!closed.get() && running.compareAndSet(false, true)) { "CarPlayMdnsResponder is single use" }
-        val iface = runCatching { NetworkInterface.getByInetAddress(bindAddress) }.getOrNull()
-        val sock = MulticastSocket(null).apply {
-            reuseAddress = true
-            bind(InetSocketAddress(MDNS_PORT))
-            soTimeout = RECV_TIMEOUT_MS
-            timeToLive = 255
-        }
+    private fun createConfiguredSocket(): MulticastSocket = configureSocket(MulticastSocket(null))
+
+    @Throws(IOException::class)
+    internal fun configureSocket(sock: MulticastSocket): MulticastSocket {
         try {
-            if (iface != null) {
-                sock.networkInterface = iface
-                sock.joinGroup(InetSocketAddress(MDNS_GROUP, MDNS_PORT), iface)
-            } else {
-                sock.joinGroup(MDNS_GROUP)
-            }
-        } catch (e: Exception) {
-            AppLog.w("CarPlayWireless: mDNS joinGroup failed on ${iface?.name ?: "default"} (${e.message})")
+            sock.reuseAddress = true
+            sock.bind(InetSocketAddress(MDNS_PORT))
+            sock.soTimeout = RECV_TIMEOUT_MS
+            sock.timeToLive = 255
+            return sock
+        } catch (t: Throwable) {
+            runCatching { sock.close() }
+            throw t
         }
-        socket = sock
-        thread = Thread({ runLoop(sock) }, "carplay-mdns").apply { isDaemon = true; start() }
+    }
+
+    @Throws(IOException::class)
+    fun start() {
+        synchronized(lifecycleLock) {
+            check(!closed.get() && running.compareAndSet(false, true)) { "CarPlayMdnsResponder is single use" }
+        }
+        val sock = try {
+            socketFactory()
+        } catch (t: Throwable) {
+            synchronized(lifecycleLock) {
+                running.set(false)
+                closed.set(true)
+            }
+            closeLatch.countDown()
+            throw t
+        }
+        val worker = synchronized(lifecycleLock) {
+            if (closed.get() || !running.get()) {
+                null
+            } else {
+                socket = sock
+                Thread({ runLoop(sock) }, "carplay-mdns").apply { isDaemon = true }.also { thread = it }
+            }
+        }
+        if (worker == null) {
+            runCatching { sock.close() }
+            return
+        }
+        worker.start()
+    }
+
+    /**
+     * Ensures [currentSock] holds multicast group membership on [bindAddress]'s explicit [NetworkInterface].
+     *
+     * Never falls back to deprecated default-interface `joinGroup(InetAddress)` when [bindAddress]'s
+     * interface is absent, and retires/recreates only the mDNS UDP socket if an old membership cannot be
+     * cleanly left or fails with duplicate-membership (`EADDRINUSE`). Worker-confined during [runLoop].
+     */
+    internal fun syncMulticastMembership(
+        currentSock: MulticastSocket,
+        logFailure: Boolean = false,
+    ): MembershipSyncResult {
+        val iface = interfaceProvider(bindAddress)
+        if (iface == null) {
+            retireOldMembership(currentSock)
+            if (logFailure || !joinFailureLogged) {
+                joinFailureLogged = true
+                AppLog.w("CarPlayWireless: mDNS interface for ${bindAddress.hostAddress} unavailable; will retry")
+            }
+            return MembershipSyncResult(currentSock, newlyJoined = false, joined = false)
+        }
+
+        val currentIndex = iface.index
+        if (multicastJoined && !membershipInvalidated && !socketNeedsReset && joinedInterfaceIndex == currentIndex) {
+            return MembershipSyncResult(currentSock, newlyJoined = false, joined = true)
+        }
+
+        var sock = currentSock
+        val prevIndex = joinedInterfaceIndex
+        val hadPriorMembership = joinedInterface != null || multicastJoined
+        retireOldMembership(sock)
+
+        if (socketNeedsReset || membershipInvalidated) {
+            val fresh = recreateSocket(sock) ?: return failJoin(sock, IOException("socket reset failed"), logFailure, hadPriorMembership)
+            sock = fresh
+        }
+
+        return try {
+            joinExplicitInterface(sock, iface)
+            completeJoin(sock, iface, prevIndex, currentIndex)
+        } catch (e: Exception) {
+            if (hadPriorMembership || isDuplicateMembershipError(e)) {
+                val fresh = recreateSocket(sock)
+                if (fresh != null) {
+                    sock = fresh
+                    return try {
+                        joinExplicitInterface(sock, iface)
+                        completeJoin(sock, iface, prevIndex, currentIndex)
+                    } catch (e2: Exception) {
+                        failJoin(sock, e2, logFailure, hadPriorMembership = true)
+                    }
+                }
+            }
+            failJoin(sock, e, logFailure, hadPriorMembership)
+        }
+    }
+
+    /** Convenience wrapper for tests that drive membership transitions directly on a socket. */
+    internal fun ensureMulticastJoined(sock: MulticastSocket, logFailure: Boolean = false): Boolean =
+        syncMulticastMembership(sock, logFailure).newlyJoined
+
+    private fun joinExplicitInterface(sock: MulticastSocket, iface: NetworkInterface) {
+        sock.networkInterface = iface
+        sock.joinGroup(InetSocketAddress(MDNS_GROUP, MDNS_PORT), iface)
+    }
+
+    private fun retireOldMembership(sock: MulticastSocket) {
+        val prev = joinedInterface
+        if (prev != null) {
+            val leftCleanly = runCatching {
+                sock.leaveGroup(InetSocketAddress(MDNS_GROUP, MDNS_PORT), prev)
+            }.isSuccess
+            if (!leftCleanly) {
+                socketNeedsReset = true
+            }
+        }
+        joinedInterface = null
+        joinedInterfaceIndex = -1
+        multicastJoined = false
+    }
+
+    private fun completeJoin(
+        sock: MulticastSocket,
+        iface: NetworkInterface,
+        prevIndex: Int,
+        currentIndex: Int,
+    ): MembershipSyncResult {
+        joinedInterface = iface
+        joinedInterfaceIndex = currentIndex
+        multicastJoined = true
+        membershipInvalidated = false
+        socketNeedsReset = false
+        joinFailureLogged = false
+        if (prevIndex != -1 && prevIndex != currentIndex) {
+            AppLog.i("CarPlayWireless: mDNS multicast re-joined on ${iface.name} (index=$prevIndex -> $currentIndex)")
+        } else {
+            AppLog.i("CarPlayWireless: mDNS multicast joined on ${iface.name} (index=$currentIndex)")
+        }
+        return MembershipSyncResult(sock, newlyJoined = true, joined = true)
+    }
+
+    private fun failJoin(
+        sock: MulticastSocket,
+        e: Exception,
+        logFailure: Boolean,
+        hadPriorMembership: Boolean,
+    ): MembershipSyncResult {
+        joinedInterface = null
+        joinedInterfaceIndex = -1
+        multicastJoined = false
+        if (hadPriorMembership || isDuplicateMembershipError(e)) {
+            socketNeedsReset = true
+        }
+        if (logFailure || !joinFailureLogged) {
+            joinFailureLogged = true
+            AppLog.w("CarPlayWireless: IPv4 multicast join failed (${e.message}); will retry")
+        }
+        return MembershipSyncResult(sock, newlyJoined = false, joined = false)
+    }
+
+    private fun recreateSocket(oldSock: MulticastSocket?): MulticastSocket? {
+        oldSock?.let { runCatching { it.close() } }
+        if (closed.get()) return null
+        val fresh = try {
+            socketFactory()
+        } catch (e: Exception) {
+            if (!joinFailureLogged) {
+                joinFailureLogged = true
+                AppLog.w("CarPlayWireless: mDNS socket recreation failed (${e.message}); will retry")
+            }
+            return null
+        }
+        val accepted = synchronized(lifecycleLock) {
+            if (closed.get()) {
+                false
+            } else {
+                if (socket === oldSock || running.get()) {
+                    socket = fresh
+                }
+                true
+            }
+        }
+        if (!accepted) {
+            runCatching { fresh.close() }
+            return null
+        }
+        socketNeedsReset = false
+        membershipInvalidated = false
+        return fresh
+    }
+
+    private fun isDuplicateMembershipError(e: Exception): Boolean {
+        val msg = e.message ?: return false
+        return msg.contains("EADDRINUSE", ignoreCase = true) ||
+            msg.contains("Address already in use", ignoreCase = true)
     }
 
     /** Resets cached phone discovery state (e.g. after a session ends so reconnects can rediscover). */
-    fun resetDiscovery() {
+    @Synchronized fun resetDiscovery() {
+        clearEndpoint()
         discoveredPhone = null
-        seenInstance = null
-        seenHost = null
-        seenPort = 0
-        seenAddress = null
     }
 
     override fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        running.set(false)
-        val sock = socket
-        socket = null
+        val sock: MulticastSocket?
+        val worker: Thread?
+        val sendGoodbye: Boolean
+        synchronized(lifecycleLock) {
+            if (!closed.compareAndSet(false, true)) return
+            running.set(false)
+            sock = socket
+            socket = null
+            worker = thread
+            thread = null
+            sendGoodbye = multicastJoined
+        }
+        closeLatch.countDown()
         if (sock != null) {
-            runCatching { sendPacket(sock, buildAnnouncement(ttlSeconds = 0)) }
+            if (sendGoodbye) {
+                synchronized(sendLock) {
+                    val goodbye = buildAnnouncement(ttlSeconds = 0)
+                    runCatching {
+                        sock.send(DatagramPacket(goodbye, goodbye.size, InetSocketAddress(MDNS_GROUP, MDNS_PORT)))
+                    }
+                }
+            }
             runCatching { sock.close() }
         }
-        thread?.let { if (it !== Thread.currentThread()) runCatching { it.join(1000) } }
-        thread = null
+        worker?.let { if (it !== Thread.currentThread()) runCatching { it.join(1000) } }
     }
 
-    private fun runLoop(sock: MulticastSocket) {
+    private fun runLoop(initialSock: MulticastSocket) {
         val announce = buildAnnouncement(ttlSeconds = DEFAULT_TTL)
-        val phoneQuery = buildPtrQuery("_carplay-ctrl._tcp.local")
-        sendPacket(sock, announce)
-        sendPacket(sock, phoneQuery)
-        var lastAnnounceMs = System.currentTimeMillis()
-        var lastQueryMs = lastAnnounceMs
-        var initialBurst = 2
+        val phoneQuery = buildQuery("_carplay-ctrl._tcp.local", TYPE_PTR)
+        var activeSock: MulticastSocket? = initialSock
+        var now = clockMs()
+        val initialSync = syncMulticastMembership(initialSock, logFailure = true)
+        activeSock = initialSync.socket
+        var lastAnnounceMs = now
+        var lastQueryMs = now
+        var lastJoinCheckMs = now
+        var initialBurst = 0
+        if (initialSync.newlyJoined) {
+            initialBurst = 2
+            sendPacket(activeSock, announce)
+            sendPacket(activeSock, phoneQuery)
+        }
         val buf = ByteArray(4096)
         val packet = DatagramPacket(buf, buf.size)
-        while (running.get()) {
-            val now = System.currentTimeMillis()
-            val interval = if (initialBurst > 0) 1000L else ANNOUNCE_INTERVAL_MS
-            if (now - lastAnnounceMs >= interval) {
-                sendPacket(sock, announce)
-                lastAnnounceMs = now
-                if (initialBurst > 0) initialBurst--
+        while (running.get() && !closed.get()) {
+            now = clockMs()
+            var sock = activeSock
+            if (sock == null) {
+                sock = recreateSocket(null)
+                if (sock == null) {
+                    if (awaitCloseOrRetry()) break
+                    continue
+                }
+                activeSock = sock
+                lastJoinCheckMs = now - JOIN_RETRY_INTERVAL_MS
             }
-            if (discoveredPhone == null && now - lastQueryMs >= 3_000L) {
-                sendPacket(sock, phoneQuery)
-                lastQueryMs = now
+            val allowPromptRecovery = membershipInvalidated && !promptRecoveryUsed
+            if (now - lastJoinCheckMs >= JOIN_RETRY_INTERVAL_MS || allowPromptRecovery) {
+                if (allowPromptRecovery) promptRecoveryUsed = true
+                lastJoinCheckMs = now
+                val sync = syncMulticastMembership(sock)
+                sock = sync.socket
+                activeSock = sock
+                if (sync.newlyJoined) {
+                    initialBurst = 2
+                    sendPacket(sock, announce)
+                    sendPacket(sock, phoneQuery)
+                    lastAnnounceMs = now
+                    lastQueryMs = now
+                }
+            }
+            if (multicastJoined && !membershipInvalidated) {
+                val interval = if (initialBurst > 0) 1000L else ANNOUNCE_INTERVAL_MS
+                if (now - lastAnnounceMs >= interval) {
+                    sendPacket(sock, announce)
+                    lastAnnounceMs = now
+                    if (initialBurst > 0) initialBurst--
+                }
+                if (discoveredPhone == null && now - lastQueryMs >= 3_000L) {
+                    sendPacket(sock, phoneQuery)
+                    lastQueryMs = now
+                }
             }
             packet.length = buf.size
             try {
                 sock.receive(packet)
             } catch (_: SocketTimeoutException) {
                 continue
-            } catch (_: IOException) {
-                break
+            } catch (e: IOException) {
+                if (!running.get() || closed.get()) break
+                if (!joinFailureLogged) {
+                    joinFailureLogged = true
+                    AppLog.w("CarPlayWireless: mDNS receive failed (${e.message}); recreating socket")
+                }
+                joinedInterface = null
+                joinedInterfaceIndex = -1
+                multicastJoined = false
+                membershipInvalidated = true
+                socketNeedsReset = true
+                synchronized(lifecycleLock) {
+                    if (socket === sock) socket = null
+                }
+                runCatching { sock.close() }
+                activeSock = null
+                if (awaitCloseOrRetry()) break
+                continue
             }
             if (packet.length < 12) continue
+            if (!multicastJoined || membershipInvalidated) continue
             val data = buf.copyOf(packet.length)
             handleDatagram(data, sock, announce)
+        }
+    }
+
+    private fun awaitCloseOrRetry(): Boolean {
+        val wait = retryWaitMs.coerceAtLeast(0L)
+        if (wait == 0L) return closed.get() || !running.get()
+        return try {
+            closeLatch.await(wait, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            true
         }
     }
 
@@ -197,7 +486,7 @@ class CarPlayMdnsResponder(
             add("deviceid=${config.deviceIdMac}")
             add("features=${config.features}")
             add("model=${config.model}")
-            add("protovers=1.0")
+            add("protovers=${config.protocolVersion}")
             add("flags=${config.flags}")
             add("pi=${config.pairingId}")
             add("srcvers=${config.sourceVersion}")
@@ -238,7 +527,8 @@ class CarPlayMdnsResponder(
         return false
     }
 
-    internal fun parsePhoneRecords(data: ByteArray) {
+    @Synchronized internal fun parsePhoneRecords(data: ByteArray) {
+        if (data.size < 12) return
         val qdCount = readU16(data, 4)
         val anCount = readU16(data, 6)
         val nsCount = readU16(data, 8)
@@ -260,16 +550,15 @@ class CarPlayMdnsResponder(
             val rdLen = readU16(data, afterName + 8)
             val rdataStart = afterName + 10
             if (rdataStart + rdLen > data.size) return
+            val end = rdataStart + rdLen
             if (rrType == TYPE_SRV && rdLen >= 6 && rrName.endsWith(CARPLAY_CTRL_SUFFIX, ignoreCase = true)) {
-                val port = readU16(data, rdataStart + 4)
-                val (targetHost, _) = decodeName(data, rdataStart + 6)
                 seenInstance = rrName
-                seenHost = targetHost
-                seenPort = port
+                seenHost = decodeName(data, rdataStart + 6).first
+                seenPort = readU16(data, rdataStart + 4)
             } else if (rrType == TYPE_A && rdLen == 4) {
-                aRecords[rrName.lowercase(Locale.ROOT)] = InetAddress.getByAddress(data.copyOfRange(rdataStart, rdataStart + 4))
+                aRecords[rrName.lowercase(Locale.ROOT)] = InetAddress.getByAddress(data.copyOfRange(rdataStart, end))
             }
-            pos = rdataStart + rdLen
+            pos = end
         }
         val host = seenHost ?: return
         aRecords[host.lowercase(Locale.ROOT)]?.let { seenAddress = it }
@@ -277,12 +566,12 @@ class CarPlayMdnsResponder(
         if (discoveredPhone == null && seenPort > 0) {
             val found = PhoneService(seenInstance ?: "", host, seenPort, addr)
             discoveredPhone = found
-            AppLog.i("CarPlayWireless: mDNS discovered ${found.instanceName} at ${addr.hostAddress}:${found.port}")
+            AppLog.i("CarPlayWireless: mDNS phone service resolved")
             onPhoneService(found)
         }
     }
 
-    private fun buildPtrQuery(service: String): ByteArray {
+    private fun buildQuery(service: String, type: Int): ByteArray {
         val out = ByteArrayOutputStream(64)
         writeU16(out, 0)
         writeU16(out, 0) // standard query
@@ -291,16 +580,33 @@ class CarPlayMdnsResponder(
         writeU16(out, 0)
         writeU16(out, 0)
         out.write(encodeName(service))
-        writeU16(out, TYPE_PTR)
+        writeU16(out, type)
         writeU16(out, CLASS_IN)
         return out.toByteArray()
     }
 
     private fun sendPacket(sock: MulticastSocket, bytes: ByteArray) {
-        try {
-            sock.send(DatagramPacket(bytes, bytes.size, InetSocketAddress(MDNS_GROUP, MDNS_PORT)))
-        } catch (e: Exception) {
-            if (running.get()) AppLog.w("CarPlayWireless: mDNS send failed (${e.message})")
+        val failed = synchronized(sendLock) {
+            if (closed.get() || !running.get() || !multicastJoined || membershipInvalidated) return
+            try {
+                sock.send(DatagramPacket(bytes, bytes.size, InetSocketAddress(MDNS_GROUP, MDNS_PORT)))
+                null
+            } catch (e: Exception) {
+                e
+            }
+        }
+        if (failed == null) {
+            promptRecoveryUsed = false
+            sendFailureLogged = false
+            return
+        }
+        if (running.get() && !closed.get()) {
+            membershipInvalidated = true
+            socketNeedsReset = true
+            if (!sendFailureLogged) {
+                sendFailureLogged = true
+                AppLog.w("CarPlayWireless: mDNS send failed (${failed.message}); marking membership for recovery")
+            }
         }
     }
 
@@ -312,6 +618,7 @@ class CarPlayMdnsResponder(
         private const val DEFAULT_TTL = 120
         private const val RECV_TIMEOUT_MS = 500
         private const val ANNOUNCE_INTERVAL_MS = 10_000L
+        private const val JOIN_RETRY_INTERVAL_MS = 2_000L
 
         private const val TYPE_A = 1
         private const val TYPE_PTR = 12

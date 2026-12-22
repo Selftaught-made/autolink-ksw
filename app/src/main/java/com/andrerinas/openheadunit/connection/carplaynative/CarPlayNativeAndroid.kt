@@ -166,7 +166,8 @@ object CarPlayNativeWiring {
             // Read at each attach, so a setting or an identity changed mid-session counts at the next one.
             inputs = {
                 CarPlayNativeInputs(
-                    enabled = enabled(context),
+                    // Wired CarPlay: only the imported identity counts, never the unit's chip.
+                    enabled = enabled(context, wired = true),
                     sdk = Build.VERSION.SDK_INT,
                     // Userspace IPv6/TCP/UDP stack runs directly over USB CDC-NCM without VpnService.
                     tunAvailable = true,
@@ -186,6 +187,7 @@ object CarPlayNativeWiring {
         service: Context,
         aaSessionLive: () -> Boolean,
         onRaiseScreen: () -> Unit,
+        androidAutoHostsGroup: () -> Boolean,
     ): com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager? {
         if (Build.VERSION.SDK_INT < IphoneUsbPolicy.API_FLOOR) return null
         val context = service.applicationContext
@@ -200,18 +202,11 @@ object CarPlayNativeWiring {
             displaySize = { metrics.widthPixels to metrics.heightPixels },
             densityDpi = { metrics.densityDpi },
             onRaiseScreen = onRaiseScreen,
+            androidAutoHostsGroup = androidAutoHostsGroup,
             options = { optionsFor(context, app.settings) },
             link = {
                 com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager.LinkConfig(
                     app.settings.carPlayWirelessLink, app.settings.carPlayNetworkSsid, app.settings.carPlayNetworkPassword,
-                )
-            },
-            nativeWifiDirectActive = {
-                com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessLinkPolicy.shouldWaitForNativeWifiDirect(
-                    showsAndroidAuto = app.settings.showsAndroidAuto(),
-                    showsWifi = app.settings.showsWifi(),
-                    wifiModeIsNative = app.settings.wifiConnectionMode == com.andrerinas.openheadunit.connection.wifi.WifiLauncherMode.NATIVE,
-                    nativeStrategyIsWifiDirect = app.settings.nativeApStrategy == com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.NativeStrategy.WIFI_DIRECT,
                 )
             },
         )
@@ -238,12 +233,13 @@ object CarPlayNativeWiring {
     }
 
     /** The setting as every reader takes it: off while this unit cannot run native CarPlay. Cheap enough for the main thread. */
-    fun enabled(context: Context): Boolean {
+    /** [wired]: the unit's own Apple chip counts for wireless CarPlay only; wired CarPlay needs the imported identity. */
+    fun enabled(context: Context, wired: Boolean = false): Boolean {
         val settings = com.andrerinas.openheadunit.App.provide(context).settings
         if (!settings.showsCarPlay() || !settings.carPlayNativeEnabled) return false
         val sdk = android.os.Build.VERSION.SDK_INT
         // A file stat, not a parse: the session parses the identity when it starts.
-        val signer = CarPlaySignerPolicy.choose(chipConfirmed = false, linkReachable = false, identityFileValid = CarPlayIdentityFile.present(context, sdk))
+        val signer = CarPlaySignerPolicy.choose(chipConfirmed = !wired && com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay.wanted(context), linkReachable = false, identityFileValid = CarPlayIdentityFile.present(context, sdk))
         val unavailable = CarPlayNativeAvailability.check(sdk, tunAvailable = true, signerChoice = signer)
         return CarPlayNativeAvailability.effectiveEnabled(true, unavailable)
     }

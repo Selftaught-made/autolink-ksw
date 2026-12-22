@@ -152,4 +152,31 @@ class SessionEndGroupPolicyTest {
             )
         )
     }
+
+    @Test
+    fun `Stop stays ready only for a wireless phone that already left`() {
+        for (native in listOf(true, false)) for (left in listOf(true, false)) for (closes in listOf(true, false)) {
+            assertEquals(
+                "native=$native left=$left closes=$closes",
+                native && left && !closes,
+                SessionEndGroupPolicy.stopStaysReady(native, left, closes),
+            )
+        }
+    }
+
+    /** In the car the phone left, was back after 4.0 s, and Stop was pressed 0.2 s later. */
+    @Test
+    fun `a phone that is only just back still counts as having left`() {
+        val left = 480_141L
+        assertTrue(SessionEndGroupPolicy.phoneLeft(left, inGroup = true, nowMs = left + 4_195))
+        assertTrue(SessionEndGroupPolicy.phoneLeft(left, inGroup = false, nowMs = left + 600_000))
+    }
+
+    @Test
+    fun `a phone that stayed or settled again is connected`() {
+        assertFalse(SessionEndGroupPolicy.phoneLeft(0L, inGroup = true, nowMs = 5_000))
+        assertFalse(SessionEndGroupPolicy.phoneLeft(0L, inGroup = false, nowMs = 5_000))
+        val left = 480_141L
+        assertFalse(SessionEndGroupPolicy.phoneLeft(left, inGroup = true, nowMs = left + SessionEndGroupPolicy.REJOIN_SETTLE_MS))
+    }
 }

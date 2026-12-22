@@ -19,8 +19,9 @@ class PairVerify(
     private var ephemeralPublicKey: ByteArray? = null
     private var clientEphemeralPublicKey: ByteArray? = null
     private var encryptionKey: ByteArray? = null
+    private var pendingSharedSecret: ByteArray? = null
 
-    /** The X25519 secret. The stream and event keys derive from it. */
+    /** The committed X25519 secret, populated only once M4 verifies the controller. */
     var sharedSecret: ByteArray? = null
         private set
     var controlKeys: ControlKeys? = null
@@ -32,7 +33,11 @@ class PairVerify(
 
     /** One TLV8 message in, one out. A bad message gets an error reply, never an exception. */
     fun handle(body: ByteArray): ByteArray {
-        val tlv = Tlv8.decode(body)
+        val tlv = try {
+            Tlv8.decode(body, strict = true)
+        } catch (_: RuntimeException) {
+            return PairingTlv.error(0)
+        }
         val state = PairingTlv.state(tlv)
         return try {
             when (state) {
@@ -48,6 +53,8 @@ class PairVerify(
     private fun m2(tlv: Map<Int, ByteArray>): ByteArray? {
         controlKeys = null
         verifiedControllerId = null
+        sharedSecret = null
+        pendingSharedSecret = null
         val client = tlv[PairingTlv.PUBLIC_KEY] ?: return null
         if (client.size != KEY_SIZE) return null
         val pair = CarPlayCrypto.x25519Generate()
@@ -55,7 +62,7 @@ class PairVerify(
         val key = CarPlayCrypto.hkdfSha512(shared, ascii(ENCRYPT_SALT), ascii(ENCRYPT_INFO))
         ephemeralPublicKey = pair.publicKey
         clientEphemeralPublicKey = client
-        sharedSecret = shared
+        pendingSharedSecret = shared
         encryptionKey = key
 
         val accessoryId = identity.pairingId.toByteArray(Charsets.UTF_8)
@@ -78,19 +85,22 @@ class PairVerify(
     private fun m4(tlv: Map<Int, ByteArray>): ByteArray? {
         val encrypted = tlv[PairingTlv.ENCRYPTED_DATA]
         val key = encryptionKey
-        val shared = sharedSecret
+        val shared = pendingSharedSecret
         val own = ephemeralPublicKey
         val client = clientEphemeralPublicKey
         if (encrypted == null || key == null || shared == null || own == null || client == null) return null
 
         val plain = CarPlayCrypto.chachaOpen(key, Nonces.label(MSG03), encrypted) ?: return null
-        val sub = Tlv8.decode(plain)
+        val sub = Tlv8.decode(plain, strict = true)
         val controllerId = sub[PairingTlv.IDENTIFIER] ?: return null
         val signature = sub[PairingTlv.SIGNATURE] ?: return null
         val id = String(controllerId, Charsets.UTF_8)
         val controllerKey = pairings.get(id) ?: return null
         if (!CarPlayCrypto.ed25519Verify(controllerKey, client + controllerId + own, signature)) return null
 
+        // Commit the shared secret and control keys only once controller proof succeeds.
+        sharedSecret = shared
+        pendingSharedSecret = null
         // The phone reads with our write key, so the two labels cross.
         controlKeys = ControlKeys(
             readKey = CarPlayCrypto.hkdfSha512(shared, ascii(CONTROL_SALT), ascii(CONTROL_WRITE_KEY_INFO)),

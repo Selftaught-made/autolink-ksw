@@ -16,22 +16,36 @@ class PairSetup(
 ) {
     private var srp: Srp6aServer? = null
     private var sessionKey: ByteArray? = null
+    private var failedAttempts: Int = 0
 
     var complete: Boolean = false
         private set
 
     /** One TLV8 message in, one out. A bad message gets an error reply, never an exception. */
     fun handle(body: ByteArray): ByteArray {
-        val tlv = Tlv8.decode(body)
+        val tlv = try {
+            Tlv8.decode(body, strict = true)
+        } catch (_: RuntimeException) {
+            failedAttempts++
+            return PairingTlv.error(0)
+        }
         val state = PairingTlv.state(tlv)
+        if (failedAttempts >= MAX_FAILED_ATTEMPTS) return PairingTlv.error(state)
         return try {
-            when (state) {
+            val reply = when (state) {
                 1 -> m2()
                 3 -> m4(tlv)
                 5 -> m6(tlv)
-                else -> PairingTlv.error(state)
-            } ?: PairingTlv.error(state)
+                else -> null
+            }
+            if (reply == null) {
+                failedAttempts++
+                PairingTlv.error(state)
+            } else {
+                reply
+            }
         } catch (_: RuntimeException) {
+            failedAttempts++
             PairingTlv.error(state)
         }
     }
@@ -74,17 +88,18 @@ class PairSetup(
 
         val encryptionKey = CarPlayCrypto.hkdfSha512(key, ascii(ENCRYPT_SALT), ascii(ENCRYPT_INFO))
         val plain = CarPlayCrypto.chachaOpen(encryptionKey, Nonces.label(MSG05), encrypted) ?: return null
-        val sub = Tlv8.decode(plain)
+        val sub = Tlv8.decode(plain, strict = true)
         val controllerId = sub[PairingTlv.IDENTIFIER]
         val controllerKey = sub[PairingTlv.PUBLIC_KEY]
         val controllerSignature = sub[PairingTlv.SIGNATURE]
         if (controllerId == null || controllerKey == null || controllerSignature == null) return null
+        if (controllerId.isEmpty() || controllerId.size > MAX_CONTROLLER_ID_BYTES) return null
         if (controllerKey.size != KEY_SIZE) return null
 
         val controllerSignKey = CarPlayCrypto.hkdfSha512(key, ascii(CONTROLLER_SIGN_SALT), ascii(CONTROLLER_SIGN_INFO))
         val signed = controllerSignKey + controllerId + controllerKey
         if (!CarPlayCrypto.ed25519Verify(controllerKey, signed, controllerSignature)) return null
-        pairings.save(String(controllerId, Charsets.UTF_8), controllerKey)
+        if (!pairings.save(String(controllerId, Charsets.UTF_8), controllerKey)) return null
 
         val accessoryId = identity.pairingId.toByteArray(Charsets.UTF_8)
         val accessorySignKey = CarPlayCrypto.hkdfSha512(key, ascii(ACCESSORY_SIGN_SALT), ascii(ACCESSORY_SIGN_INFO))
@@ -109,6 +124,8 @@ class PairSetup(
         const val SETUP_USERNAME = "Pair-Setup"
         const val SETUP_CODE = "3939"
         const val KEY_SIZE = 32
+        const val MAX_FAILED_ATTEMPTS = 5
+        const val MAX_CONTROLLER_ID_BYTES = 256
         const val ENCRYPT_SALT = "Pair-Setup-Encrypt-Salt"
         const val ENCRYPT_INFO = "Pair-Setup-Encrypt-Info"
         const val CONTROLLER_SIGN_SALT = "Pair-Setup-Controller-Sign-Salt"

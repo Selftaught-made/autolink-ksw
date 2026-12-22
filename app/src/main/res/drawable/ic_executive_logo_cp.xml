@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Apple CarPlay emerald rounded-square badge -->
+    <path
+        android:fillColor="#22B957"
+        android:pathData="M6,1H18A5,5 0 0,1 23,6V18A5,5 0 0,1 18,23H6A5,5 0 0,1 1,18V6A5,5 0 0,1 6,1Z" />
+    <!-- Subtle upper highlight -->
+    <path
+        android:fillColor="#24FFFFFF"
+        android:pathData="M6,1H18A5,5 0 0,1 23,6V11.5H1V6A5,5 0 0,1 6,1Z" />
+    <!-- Symmetrical white C-ring wrapping cleanly around the play arrow -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18.11,15.82A7.2,7.2 0 1,1 18.11,8.18"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.3" />
+    <!-- Optically centered white right-pointing play triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M9.8,8.1L16.8,12.0L9.8,15.9Z" />
+</vector>
