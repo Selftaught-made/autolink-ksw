@@ -60,18 +60,19 @@ Open KSW **Factory Settings** (and/or inspect `/mnt/vendor/persist/OEM/FACTORY_S
 
 ---
 
-### Step 2 — Build & Install AutoLink In-Place (Keep Existing Data!)
-```powershell
-# Run the full unit test suite first
-.\gradlew.bat :app:testGithubDebugUnitTest
+### Step 2 — Download or Build & Install AutoLink In-Place (Keep Existing Data!)
 
-# Assemble the debug APK
+**Prebuilt Pre-Release APK:** Download [`AutoLink-KSW-v4.2.1-r1-debug.apk`](https://github.com/Selftaught-made/autolink-ksw/releases/download/v4.2.1-autolink-ksw-r1/AutoLink-KSW-v4.2.1-r1-debug.apk) from the [Releases page](https://github.com/Selftaught-made/autolink-ksw/releases/tag/v4.2.1-autolink-ksw-r1), **or** build from source:
+
+```powershell
+# Optional: build from source (JDK 17 + Android SDK)
+.\gradlew.bat :app:testGithubDebugUnitTest
 .\gradlew.bat :app:assembleGithubDebug
 ```
 Connect ADB and install **in-place** (`-r` preserves all existing profiles, avatars, and settings — never uninstall unless starting fresh):
 ```powershell
 adb connect <HEAD_UNIT_IP>:5555
-adb install -r app\build\outputs\apk\github\debug\com.andrerinas.headunitrevived_4.2.1_debug.apk
+adb install -r AutoLink-KSW-v4.2.1-r1-debug.apk
 
 # AOT-compile for fastest cold-boot UI launch on Snapdragon 625
 adb shell "su 0 cmd package compile -m speed -f com.andrerinas.headunitrevived"

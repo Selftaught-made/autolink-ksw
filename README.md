@@ -49,13 +49,19 @@ flowchart LR
 
 ## Quick Start & Full Playbook
 
-For the complete step-by-step installation, KSW Factory Settings checklist, Option 1 vs. Option 2 OEM Bluetooth setup, reverse-camera config, optional custom startup assets guide, and vehicle header/icon customization instructions, read:
+### Option 1 — Download Pre-Release APK (No Build Tools Needed)
+- **Latest Pre-Release:** [AutoLink (KSW Edition) v4.2.1-r1](https://github.com/Selftaught-made/autolink-ksw/releases/tag/v4.2.1-autolink-ksw-r1)
+- **Direct APK Download:** [`AutoLink-KSW-v4.2.1-r1-debug.apk`](https://github.com/Selftaught-made/autolink-ksw/releases/download/v4.2.1-autolink-ksw-r1/AutoLink-KSW-v4.2.1-r1-debug.apk) (`41.07 MB`, SHA-256 `C4ED91D0813123B8DF499F07F47CBE285F0611A7B9F1AE8C0D423E5730B6CDCE`)
 
-👉 **[docs/KSW_EDITION.md — Complete KSW Setup, Architecture & Customization Guide](docs/KSW_EDITION.md)**
-
-### Quick Build & In-Place Update (Preserves Profiles & Settings)
 ```powershell
-# 1. Run unit tests (JDK 17 + Android SDK required)
+# Install in-place (keeps existing profiles & settings when signatures match)
+adb install -r AutoLink-KSW-v4.2.1-r1-debug.apk
+adb shell "su 0 cmd package compile -m speed -f com.andrerinas.headunitrevived"
+```
+
+### Option 2 — Build From Source (JDK 17 + Android SDK)
+```powershell
+# 1. Run unit tests
 .\gradlew.bat :app:testGithubDebugUnitTest
 
 # 2. Build debug APK
@@ -63,8 +69,12 @@ For the complete step-by-step installation, KSW Factory Settings checklist, Opti
 
 # 3. Install in-place over an existing install (NEVER uninstall — keeps all profiles & settings)
 adb install -r app\build\outputs\apk\github\debug\com.andrerinas.headunitrevived_4.2.1_debug.apk
-adb shell su 0 cmd package compile -m speed -f com.andrerinas.headunitrevived
+adb shell "su 0 cmd package compile -m speed -f com.andrerinas.headunitrevived"
 ```
+
+For the complete step-by-step installation, KSW Factory Settings checklist, Option 1 vs. Option 2 OEM Bluetooth setup, reverse-camera config, optional custom startup assets guide, and vehicle header/icon customization instructions, read:
+
+👉 **[docs/KSW_EDITION.md — Complete KSW Setup, Architecture & Customization Guide](docs/KSW_EDITION.md)**
 
 ---
 
