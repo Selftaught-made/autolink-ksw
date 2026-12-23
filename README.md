@@ -1,4 +1,12 @@
-# Open Headunit
+# Open Headunit (KSW Native CarPlay & Executive Edition)
+
+> **Modified Fork Notice:** This repository (`Selftaught-made/open-headunit-ksw`) is a modified **AGPL-3.0** fork of [andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit) (originally based on Michael A. Reid's [HeadUnit](https://github.com/mikereidis/headunit)). All credit for upstream Open Headunit belongs to André Rinas and Michael A. Reid.
+>
+> For full details on this fork's additions (native wireless CarPlay on Qualcomm KSW head units, Executive Multi-Driver Launcher, fail-closed OEM Bluetooth call safety, reverse-camera protection, and instructions for customizing the vehicle header and boot assets), see **[docs/KSW_EDITION.md](docs/KSW_EDITION.md)**.
+
+---
+
+## Upstream Open Headunit README
 
 <a href='https://play.google.com/store/apps/details?id=com.andrerinas.headunitrevived'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' width="200"/></a>
 <a href='http://www.amazon.com/gp/mas/dl/android?p=com.andrerinas.headunitrevived'><img alt='Available at Amazon Appstore' src='https://images-na.ssl-images-amazon.com/images/G/01/mobile-apps/devportal2/res/images/amazon-appstore-badge-english-black.png' width="200"/></a>
