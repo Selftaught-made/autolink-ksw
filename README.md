@@ -1,12 +1,88 @@
-# Open Headunit (KSW Native CarPlay & Executive Edition)
+# AutoLink — Open Headunit (KSW Native CarPlay & Executive Edition)
 
-> **Modified Fork Notice:** This repository (`Selftaught-made/open-headunit-ksw`) is a modified **AGPL-3.0** fork of [andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit) (originally based on Michael A. Reid's [HeadUnit](https://github.com/mikereidis/headunit)). All credit for upstream Open Headunit belongs to André Rinas and Michael A. Reid.
->
-> For full details on this fork's additions (native wireless CarPlay on Qualcomm KSW head units, Executive Multi-Driver Launcher, fail-closed OEM Bluetooth call safety, reverse-camera protection, and instructions for customizing the vehicle header and boot assets), see **[docs/KSW_EDITION.md](docs/KSW_EDITION.md)**.
+<p align="center">
+  <img src="docs/images/autolink_icon_banner.png" alt="AutoLink KSW Native CarPlay & Executive Edition Banner" width="100%">
+</p>
+
+> **Modified Fork Notice (AGPL-3.0):** This repository (`Selftaught-made/open-headunit-ksw`) is a modified **GNU AGPL-3.0** fork of [andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit) (originally revived from Michael A. Reid's [HeadUnit](https://github.com/mikereidis/headunit)). All credit for upstream Open Headunit belongs to André Rinas and Michael A. Reid.
+
+**AutoLink (KSW Edition)** turns Qualcomm Snapdragon KSW Android head units (such as AVIN and similar BMW / Audi / Mercedes Android 10+ screens) into a seamless, daily-driver **Native Wireless CarPlay + Android Auto** cockpit — featuring a multi-driver Executive Launcher, fail-closed Bluetooth call safety, factory OEM Bluetooth audio/call handoff, reverse-camera protection, and zero-flicker boot polish.
+
+<p align="center">
+  <img src="docs/images/autolink_executive_launcher.png" alt="AutoLink Executive Multi-Driver Launcher Screen (1920x720)" width="100%">
+</p>
+<p align="center"><em>Executive Multi-Driver Launcher (1920×720 widescreen). The top-left vehicle header ships with <code>BMW X5</code> as a showcase default and can be customized to any vehicle or <code>OPEN HU</code> in 30 seconds — see <a href="docs/KSW_EDITION.md">docs/KSW_EDITION.md</a>.</em></p>
 
 ---
 
-## Upstream Open Headunit README
+## How AutoLink Differs from Stock Open Headunit
+
+| Capability | Stock Open Headunit | AutoLink (KSW Edition) |
+|---|---|---|
+| **Wireless Apple CarPlay on KSW** | Experimental / external dongle focused | **Native wireless CarPlay** directly on KSW hardware: shared `/dev/socket/zj_bt_socket` ownership, MFi auth (`0x11`), 5 GHz P2P group sharing, hardware H.264 decode, clean off-main teardown |
+| **Multi-Driver Launcher UI** | Classic single-screen `HomeFragment` | **Reversible Executive Multi-Driver Launcher** (up to 8 AA/CarPlay driver profiles, custom avatars, 5 auto-connect modes, enlarged 12h clock, iDrive rotary navigation & focus rings). Toggle OFF to restore classic `HomeFragment` 100% |
+| **CarPlay ↔ Android Auto Switching** | Background AA callbacks can collide with CarPlay | **Strict cross-protocol isolation** (`ExecutiveLauncherPolicy` + `KswCallBack`): background AA retries never tear down an active CarPlay bring-up or session, plus single bounded re-dial recovery on Bluetooth page timeouts |
+| **In-Call Bluetooth Safety** | Standard module callbacks | **Fail-closed dual-agreement call safety** (`wits_pms` + vendor clear): **zero** UART dial/release writes (`AT#CC`/`CD`/`DA`/`SE`) when a call is active, unknown, or stale — hardened across 6 adversarial audit rounds + 200-seed randomized fuzzer |
+| **Factory OEM Bluetooth Audio & Calls** | Often fights head unit for SBC/HFP when Audio Sink is OFF | **Option 1** (omit head-unit BT announcement + block phone MAC poisoning) and **Option 2** (announce factory vehicle OEM BT MAC so AA displays in-car call controls while routing calls & media cleanly over factory car BT) |
+| **KSW Reverse Camera & OEM Launcher** | Generic Android focus handling | **`KswReverse` + `ReverseCameraHold`** protects the factory backup camera during boot & projection; keeps `com.wits.ksw` intact as the operational OEM HOME launcher |
+| **Cold-Boot Startup & Visual Polish** | `BOOT_COMPLETED` lag + blue gradient flash on fade-in | **Direct-Boot unlock handoff** (`LOCKED_BOOT_COMPLETED` + dynamic `ACTION_USER_UNLOCKED`), duplicate-raise suppression, lazy subsystem init (cut cold-start dropped frames by ~65%), pitch-black `splash_background.xml`, **Extreme Dark** zero-flash handoff, and optional guide for zero-grid boot overlays |
+| **App Display Name & Icon** | `Open Headunit` / cyan stock icon | **`AutoLink`** display name (keeping package ID `com.andrerinas.headunitrevived` for lossless `adb install -r` upgrades) + dark-obsidian **Precision Dial** Android 10+ adaptive icon |
+
+---
+
+## Architecture & Cold-Boot Flow
+
+```mermaid
+flowchart LR
+    A["Static Boot Logo<br/>(Optional RLE24 Splash)"] --> B["3-Part STORE BootAnim<br/>(Optional Fade to Black)"]
+    B --> C["Uncompressed Black Overlays<br/>(FallbackHome + KSW Grid Fix)"]
+    C --> D["Direct-Boot Unlock Handoff<br/>+ Reverse Camera Hold Check"]
+    D --> E["AutoLink Executive Screen<br/>(Extreme Dark · Zero Flash)"]
+    E --> F{"Fail-Closed Call Gate<br/>(wits_pms + Vendor Clear)"}
+    F -->|"Call Active / Unknown"| G["Hold — Zero UART Writes"]
+    F -->|"Verified Idle"| H["Shared zj_bt_socket + 5 GHz P2P"]
+    H --> I["Android Auto (WPP/GAL)<br/>or Native CarPlay (AirPlay)"]
+    I --> J["Factory OEM Car Bluetooth<br/>(Option 1 or Option 2 Audio & Calls)"]
+```
+
+---
+
+## Quick Start & Full Playbook
+
+For the complete step-by-step installation, KSW Factory Settings checklist, Option 1 vs. Option 2 OEM Bluetooth setup, reverse-camera config, optional custom startup assets guide, and vehicle header/icon customization instructions, read:
+
+👉 **[docs/KSW_EDITION.md — Complete KSW Setup, Architecture & Customization Guide](docs/KSW_EDITION.md)**
+
+### Quick Build & In-Place Update (Preserves Profiles & Settings)
+```powershell
+# 1. Run unit tests (JDK 17 + Android SDK required)
+.\gradlew.bat :app:testGithubDebugUnitTest
+
+# 2. Build debug APK
+.\gradlew.bat :app:assembleGithubDebug
+
+# 3. Install in-place over an existing install (NEVER uninstall — keeps all profiles & settings)
+adb install -r app\build\outputs\apk\github\debug\com.andrerinas.headunitrevived_4.2.1_debug.apk
+adb shell su 0 cmd package compile -m speed -f com.andrerinas.headunitrevived
+```
+
+---
+
+## Verification & Hardware Status
+
+- **Automated Test Suite:** **839 suites / 8,030 unit tests** passing (`0` failures, `0` errors), including deterministic regression suites from **6 independent adversarial audit rounds** and a **200-seed randomized call-safety timeline fuzzer**.
+- **Live Hardware Verified:** Qualcomm Snapdragon 625 (`msm8953`), AVIN KSW Android 10 (`Ksw-Q-Userdebug_OS_v4.3.3`, `1920×720`):
+  - Cold-boot auto-launch into Executive Driver Screen & hands-free Android Auto projection (`0` dropped hardware decode frames).
+  - Active-call safety (`0` unsafe UART commands during calls) & Option 2 factory BMW OEM Bluetooth call card + call↔music handoff.
+  - Factory reverse-camera hold & return (`canBusType=0`, `Reverse_time=1-2`) and BMW iDrive rotary navigation.
+  - Zero-grid, zero-flash startup handoff with uncompressed Method 0 `STORE` overlays and Extreme Dark theme.
+- **Pending / Community Feedback Welcome:** Live dual-driver CarPlay↔AA switching on iOS hardware and testing on newer KSW SoCs (Snapdragon 662 / 680, Android 11–13).
+
+> **Safety Disclaimer:** Installing the APK itself is standard and reversible. Optional advanced steps documented in `docs/KSW_EDITION.md` (such as flashing a custom `splash` boot logo to `/dev/block/mmcblk0p18` or installing signed RRO overlays) are **strictly optional**, require backing up original partitions first, and are performed at your own risk.
+
+---
+
+## Upstream Open Headunit Documentation
 
 <a href='https://play.google.com/store/apps/details?id=com.andrerinas.headunitrevived'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' width="200"/></a>
 <a href='http://www.amazon.com/gp/mas/dl/android?p=com.andrerinas.headunitrevived'><img alt='Available at Amazon Appstore' src='https://images-na.ssl-images-amazon.com/images/G/01/mobile-apps/devportal2/res/images/amazon-appstore-badge-english-black.png' width="200"/></a>

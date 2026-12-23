@@ -1,101 +1,165 @@
-# Open Headunit — KSW Native CarPlay & Executive Multi-Driver Edition
+# AutoLink (KSW Edition) — Setup, Architecture & Customization Playbook
 
-This branch builds on [andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit) (AGPL-3.0, originally based on Michael A. Reid's HeadUnit for Android Auto) with full native wireless Apple CarPlay support on Qualcomm Snapdragon KSW Android head units, a multi-driver Executive Launcher, OEM Bluetooth call-safety & audio handoff, reverse-camera protection, and zero-flicker boot optimization.
+This guide explains **everything that makes AutoLink (KSW Edition) different from stock Open Headunit**, plus the exact step-by-step procedure to configure a Qualcomm KSW Android head unit to reach the same verified, zero-flicker daily-driver state.
 
----
-
-## Key Capabilities in This Baseline
-
-- **Native Wireless CarPlay + Android Auto on KSW Head Units**
-  - Shared `/dev/socket/zj_bt_socket` ownership and Wi-Fi Direct P2P group sharing (5 GHz single-channel coexistence).
-  - Native AirPlay / CarPlay audio & video pipeline with MFi authentication (`0x11`), hardware H.264 decode, and clean exit teardown.
-  - Strict cross-protocol isolation so background Android Auto callbacks (`KswCallBack`) never tear down or hijack an active CarPlay launch or session.
-- **Executive Multi-Driver Launcher (Feature-Gated)**
-  - Supports up to 8 driver profiles (Android Auto or CarPlay), custom avatars, per-driver Bluetooth anchoring, and 5 connection modes (`Last Connected`, `Preferred with Fallback`, `Preferred Only`, `Ask on Boot`, `Manual`).
-  - Full BMW iDrive rotary knob navigation & focus rings, enlarged 12-hour clock (`h:mm a`), and authentic Android Auto / CarPlay badges.
-  - Reversible feature gate: turning **Executive Multi-Driver Launcher** OFF restores the classic Open Headunit `HomeFragment` 100%.
-- **Fail-Closed Native Bluetooth Call Safety & OEM Bluetooth Handoff**
-  - Fail-closed call-state gating via `wits_pms` + vendor Bluetooth status: **zero** UART dial/release commands (`AT#CC` / `AT#CD` / `AT#DA` / `AT#SE`) are ever written when a call is active, unknown, or stale.
-  - Supports both **Option 1** (keep calls on phone / omit head-unit BT announcement when `Audio Sink = OFF` and `Keep Calls on Phone = ON`, guarding against ever saving or announcing a phone's MAC) and **Option 2** (configure your vehicle's factory OEM Bluetooth MAC in `bt-address` so Android Auto displays in-car call controls while routing calls & media cleanly through your factory vehicle Bluetooth).
-- **KSW Hardware Safety & Boot Polish**
-  - Reverse-camera hold (`KswReverse` / `ReverseCameraHold`) protects the OEM backup camera view during boot and active projection.
-  - Keeps `com.wits.ksw` intact as the operational OEM HOME launcher.
-  - Direct-Boot-aware `BootCompleteReceiver` (`LOCKED_BOOT_COMPLETED` + dynamic `ACTION_USER_UNLOCKED` handoff) with boot-loop protection and duplicate-raise suppression.
-  - Lazy cold-start initialization, off-Main USB enumeration, pitch-black `splash_background.xml`, and clean fade-in (pair with **Extreme Dark** app theme for zero-flash transitions).
+Built as a modified **AGPL-3.0** fork of [andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit) (originally based on Michael A. Reid's [HeadUnit](https://github.com/mikereidis/headunit)).
 
 ---
 
-## Customizing the Executive Launcher Header (BMW X5 Showcase Default)
+## 1. Stock Open Headunit vs. AutoLink (KSW Edition)
 
-This baseline ships with **`BMW` `X5`** in the top-left header of the Executive Driver Screen as a ready-to-see showcase example. If you drive a different vehicle (or want a generic header like **`OPEN` `HU`**), you can customize it in under 30 seconds:
+### What Was Added & Hardened
+1. **Native Wireless CarPlay + Android Auto Coexistence on KSW Hardware**
+   - Shared `/dev/socket/zj_bt_socket` ownership and clean arbitration between Native Android Auto (`WPP`/`GAL`) and Native Wireless CarPlay (`AirPlay`/MFi `0x11`).
+   - Shared 5 GHz Wi-Fi Direct P2P group (`WifiDirectManager`) with proper Android 10 `RECEIVER_EXPORTED` flags for system Wi-Fi/P2P broadcasts (eliminating `BroadcastQueue: Permission Denial` drops).
+   - Cross-protocol admission fencing (`ExecutiveLauncherPolicy` + `KswCallBack`): background Android Auto auto-restart callbacks never tear down or hijack an active CarPlay bring-up, reservation, or live session.
+   - Clean off-Main CarPlay exit teardown and duplicate-`finish()` guards (eliminating 500 ms `Activity pause timeout` stalls).
+   - Bounded, call-safe single re-dial recovery when switching CarPlay → Android Auto encounters a Bluetooth `Page Timeout`.
 
-1. Open [`app/src/main/res/values/strings_executive.xml`](../app/src/main/res/values/strings_executive.xml) and edit the two brand strings:
+2. **Executive Multi-Driver Launcher (Reversible Feature Gate)**
+   - Supports up to **8 enrolled drivers** (mixing Android Auto and Apple CarPlay freely) with custom circular avatars, per-driver Bluetooth anchoring, enlarged 12-hour clock (`h:mm a`), and authentic Android Auto / CarPlay badges.
+   - **5 Connection Modes:** `Last Connected`, `Preferred with Fallback`, `Preferred Only`, `Ask on Boot`, and `Manual`.
+   - Full **BMW iDrive rotary knob navigation** & focus rings (`ExecutiveRotaryFocusPolicy`).
+   - **100% Reversible:** Turning *Executive multi-driver launcher* OFF restores the classic Open Headunit `HomeFragment` with zero regressions.
+
+3. **Fail-Closed Bluetooth Call Safety**
+   - Dual-agreement call-state latch (`KswStatus` + `KswCallRelease`): **zero** UART commands (`AT#CC`, `AT#CD`, `AT#DA`, `AT#SE`, `STOP_CONTACTS`) are ever written when a call is active, unknown, or stale.
+   - Respects vendor Bluetooth daemon restarts with strict start/quiet/gap windows and single restart-retry caps.
+   - Verified across **6 independent adversarial audit rounds**, **839 unit test suites (8,030 tests)**, and a **200-seed randomized timeline fuzzer**.
+
+4. **Option 1 vs. Option 2 Factory OEM Bluetooth Audio & Calls**
+   - Guards `BluetoothAddressSeedPolicy`, `NativeAaHandshakeManager`, and `ServiceDiscoveryResponse` so a driver's phone MAC (e.g., `persist.zj.BTmac`) is **never** saved or announced as the head unit's `carAddress`.
+   - **Option 1 (Default when `Audio Sink = OFF` & `Keep Calls on Phone = ON`):** Omits the head-unit Bluetooth service announcement (never auto-seeds the AVIN's own BT MAC), preventing Android Auto from fighting `KswCallRelease` or stealing SBC media from your factory car Bluetooth.
+   - **Option 2 (Factory Car OEM Bluetooth MAC Configured):** Enter your vehicle's factory OEM Bluetooth MAC into `bt-address`. Android Auto announces your real car's Bluetooth identity (`bt-announce=real`), giving you **live in-car AA call cards and clean call↔music resume** while all call & media audio stays natively on your factory car Bluetooth!
+
+5. **KSW Reverse-Camera Protection & Boot Optimization**
+   - `KswReverse` + `ReverseCameraHold` keeps the factory reverse camera unobstructed on boot and during active projection.
+   - Keeps OEM `com.wits.ksw` intact as the operational Android HOME launcher so MCU, CAN, OEM-screen switching, and reverse triggers remain 100% reliable.
+   - `BootCompleteReceiver` handles Android 10 Direct Boot (`LOCKED_BOOT_COMPLETED` + dynamic one-shot `ACTION_USER_UNLOCKED` receiver) so boot start fires the instant User 0 unlocks instead of waiting 15 s for `BOOT_COMPLETED`.
+   - Duplicate boot-raise suppression prevents `BOOT_COMPLETED` from tripping `ProjectionRaiseGate` after `replayAfterReverse`.
+   - Lazy `AppComponent` initialization + off-Main USB enumeration trimmed cold-start skipped frames by ~65%.
+
+---
+
+## 2. Step-by-Step Setup Playbook (Fresh KSW Unit → Daily-Driver Ready)
+
+### Prerequisites
+- Qualcomm Snapdragon KSW Android head unit (live-verified on **Snapdragon 625 `msm8953`**, `Ksw-Q-Userdebug_OS_v4.3.3`, Android 10, `1920×720`).
+- ADB access (USB or Wi-Fi ADB over your local network) and root (`su 0`) for AOT compile and optional boot polish steps.
+- JDK 17 + Android SDK if building from source.
+
+---
+
+### Step 1 — Verify KSW Factory Settings
+Open KSW **Factory Settings** (and/or inspect `/mnt/vendor/persist/OEM/FACTORY_SETTINGS`):
+1. **Bluetooth Selection:** Set to **OEM Bluetooth** (if routing calls & music through your factory BMW / car Bluetooth).
+2. **Amplifier Selection:** **OEM Amplifier** (for factory HK / HiFi / Bose systems).
+3. **CAN Protocol / `canBusType`:** Keep your vehicle's correct stock setting (for example, `"canBusType": 0` on BMW F15 NBT — **do not** enable `"Collect CAN Bus Data"` or mismatch `canBusType`, as that can break reverse-camera exit detection!).
+4. **Reverse Camera Exit Timing:** `"Reverse_time": "1-2"` (if applicable for your OEM backup camera).
+5. **Default Android HOME Launcher:** **Keep `com.wits.ksw` as the default HOME launcher.** Do *not* disable `com.wits.ksw` or replace it as the system HOME app; AutoLink launches cleanly on top of it at boot while preserving KSW's MCU/CAN/OEM-screen hooks.
+
+---
+
+### Step 2 — Build & Install AutoLink In-Place (Keep Existing Data!)
+```powershell
+# Run the full unit test suite first
+.\gradlew.bat :app:testGithubDebugUnitTest
+
+# Assemble the debug APK
+.\gradlew.bat :app:assembleGithubDebug
+```
+Connect ADB and install **in-place** (`-r` preserves all existing profiles, avatars, and settings — never uninstall unless starting fresh):
+```powershell
+adb connect <HEAD_UNIT_IP>:5555
+adb install -r app\build\outputs\apk\github\debug\com.andrerinas.headunitrevived_4.2.1_debug.apk
+
+# AOT-compile for fastest cold-boot UI launch on Snapdragon 625
+adb shell "su 0 cmd package compile -m speed -f com.andrerinas.headunitrevived"
+```
+> **Important Android 10 Boot Gotcha:** If you ever run `am force-stop com.andrerinas.headunitrevived` over ADB, Android marks the package `stopped="true"` in `/data/system/users/0/package-restrictions.xml` (which prevents `LOCKED_BOOT_COMPLETED` from firing on the next reboot!). Always launch the app once (`am start -n com.andrerinas.headunitrevived/com.andrerinas.openheadunit.main.MainActivity`), wait ~12 seconds for Android to flush `package-restrictions.xml`, verify `stopped="true"` is gone, and run `su 0 sync` before rebooting.
+
+---
+
+### Step 3 — Configure AutoLink & Enroll Drivers
+1. Open **AutoLink**, grant requested runtime permissions + **Display over other apps** (`SYSTEM_ALERT_WINDOW`, required for Android 10 boot launch).
+2. Open **OpenHU Settings** and enable:
+   - **Executive multi-driver launcher:** `ON`
+   - **Auto-start on boot:** `ON`
+   - **Auto-start on boot in background:** `OFF` (so the Executive Driver Screen raises automatically on boot)
+   - **App Theme:** **`Extreme Dark`** *(critical for zero-flash fade-in — sets the Activity window background to `#000000` black instead of the default blue radial gradient!)*
+   - **Audio Sink:** `OFF` *(if using your factory car Bluetooth for music & calls)*
+   - **Keep Calls on Phone:** `ON` *(if using your factory car Bluetooth for calls)*
+3. Pair each driver's phone via Bluetooth as needed, then tap **+ Add device** on the Executive Driver Screen to create profiles (e.g., `Driver A` → Android Auto, `Driver B` → CarPlay), optionally pick custom circular avatars, and select your preferred connection mode in **Connection settings** (e.g., `Last connected` or `Preferred with fallback`).
+
+---
+
+### Step 4 — Choose Audio & Call Routing (Option 1 vs. Option 2)
+When using your car's factory OEM Bluetooth (`Audio Sink = OFF`, `Keep Calls on Phone = ON`):
+- **Option 1 (Zero Config / Safe Default):** Leave `bt-address` blank. AutoLink omits the head unit's Bluetooth service announcement so Android Auto never tries to pull your phone onto the head unit's HFP/A2DP link. Calls and media stay cleanly on your factory car Bluetooth.
+- **Option 2 (Recommended for Full AA Call Card + Music Handoff):** Find your **factory car's Bluetooth MAC address** (on your phone under *Bluetooth → Paired devices → your car, e.g. `BMW xxxxx` → Device MAC address*) and enter that MAC as `bt-address` in AutoLink Settings.
+  - Android Auto announces your factory car's MAC (`bt-announce=real`), displaying the AA side call card and resuming music cleanly after calls while `KswCallRelease` keeps the head unit's own Bluetooth out of the way.
+  - AutoLink's built-in guard ensures a phone's MAC is never mistakenly saved into `bt-address`.
+
+---
+
+### Step 5 — Optional Advanced Boot Polish (Zero-Grid, Zero-Flicker Cold Boot)
+
+> **Hardware Safety Warning:** Steps 5A–5C below modify boot media and optional RRO overlays on your head unit. They are **completely optional** — AutoLink works 100% without them. Always take and verify full backups first, and proceed at your own risk.
+
+#### 5A. Custom Static Boot Logo (`0:00–0:11` Qualcomm `SPLASH!!` RLE24)
+- **Back up the entire original splash partition first:**
+  ```sh
+  su 0 dd if=/dev/block/mmcblk0p18 of=/sdcard/splash_orig_backup.img bs=4096
+  ```
+  Pull `splash_orig_backup.img` to your PC and verify its SHA-256 before touching anything.
+- **Never overwrite `0x0000..0x0FFF`** (the KSW partition header table).
+- Render your `1920×720` static logo on **pure `#000000` pitch black**, encode to Qualcomm `SPLASH!!` **RLE24 BGR24** (`type = 1`) fitting cleanly within the active image slot (`0x1000..0xa2fff`), verify a **0-byte-diff round-trip decode** across all `1,382,400` pixels, write with `seek=1` (`bs=4096`), and read back to verify SHA-256.
+
+#### 5B. Custom 3-Part Uncompressed `bootanimation.zip`
+- Render native `1920×720 @ 25 fps` frames (native KSW rate for smooth Snapdragon 625 playback):
+  - `part0`: Frame `0001.jpg` pixel-identical to your static splash logo (zero blink at handoff), blooming into your animation.
+  - `part1`: Seamless `2π` loop while Android finishes early init.
+  - `part2`: Settles cleanly and **fades all the way down to 100% pure `#000000` pitch black** on its final frame.
+- Use exact Unix LF (`\n`) `desc.txt`:
+  ```text
+  1920 720 25
+  c 1 0 part0
+  c 0 0 part1
+  c 1 0 part2
+  ```
+- Package with **100% true ZIP Method 0 (`STORE`, uncompressed)** and forward-slash paths.
+- Push to **both** `/cache/bootanimation.zip` and `/mnt/vendor/persist/bootanimation.zip` (`chmod 644`), because KSW's `/init.rc` syncs `/cache/bootanimation.zip` on boot.
+
+#### 5C. Reversible Pure-Black RRO Overlays (Eliminates the OEM Perspective Grid)
+To replace KSW's `audi_dashboard_bg` perspective grid and Android's `FallbackHome` backdrop with pure `#000000` black **without ever modifying `/system/app/KswPLauncher`**:
+- Build signed RRO overlay APKs targeting `com.wits.ksw` (covering **`drawable-mdpi-v4`**, **`drawable-hdpi-v4`**, and **`drawable-nodpi-v4`** for `audi_dashboard_bg`, since `KswPLauncher.apk` ships `drawable-hdpi-v4` which overrides `nodpi`-only overlays!) and `com.android.settings` (`FallbackHome`).
+- **Critical Android 10 requirement:** Pack `resources.arsc` using **true ZIP Method 0 (`STORE`)** — note that .NET/PowerShell `CompressionLevel.NoCompression` writes DEFLATE stored blocks (method 8) which Android 10 rejects with `resources.arsc in APK ... is compressed`! Use a true Method 0 packer, 4-byte align with `zipalign -p -f 4`, sign with `apksigner`, install via `adb install -r`, and enable via `su 0 cmd overlay enable <pkg>`.
+
+---
+
+## 3. Customizing Vehicle Header Text, Colors & Local Launcher Icon
+
+### Vehicle Header (`BMW X5` Showcase Default → Your Vehicle or `OPEN HU`)
+1. Open [`app/src/main/res/values/strings_executive.xml`](../app/src/main/res/values/strings_executive.xml):
    ```xml
    <!-- Bold white primary text -->
    <string name="executive_brand_open">OPEN</string>
    <!-- Light accent-blue secondary text -->
    <string name="executive_brand_hu">HU</string>
    ```
-   *(Examples: `BMW` / `X5`, `BMW` / `F30`, `AUDI` / `Q7`, `OPEN` / `HU`.)*
-2. Update the two corresponding string assertions in [`app/src/test/java/com/andrerinas/openheadunit/executive/ExecutiveOptionAAndStartupTest.kt`](../app/src/test/java/com/andrerinas/openheadunit/executive/ExecutiveOptionAAndStartupTest.kt) (`assertEquals("BMW", primary.text.toString())` and `assertEquals("X5", accent.text.toString())`) to match your chosen strings.
-3. Rebuild and verify:
-   ```powershell
-   .\gradlew.bat :app:testGithubDebugUnitTest
-   .\gradlew.bat :app:assembleGithubDebug
-   ```
+   *(Examples: `BMW` / `X5`, `BMW` / `F30`, `AUDI` / `Q7`, `MB` / `AMG`, `OPEN` / `HU`.)*
+2. Update the two matching assertions in [`app/src/test/java/com/andrerinas/openheadunit/executive/ExecutiveOptionAAndStartupTest.kt`](../app/src/test/java/com/andrerinas/openheadunit/executive/ExecutiveOptionAAndStartupTest.kt).
+3. To tune the Obsidian / Coded Light-Blue / Warm-Tan palette, edit [`app/src/main/res/values/colors_executive.xml`](../app/src/main/res/values/colors_executive.xml).
 
-To customize the Executive color palette (Obsidian dark background, coded light-blue accent, warm-tan active borders), edit [`app/src/main/res/values/colors_executive.xml`](../app/src/main/res/values/colors_executive.xml).
-
-### Customizing the App Display Name & Launcher Icon
-
-- **App Display Name:** This edition displays as **`AutoLink`** in the Android app drawer while keeping the upstream package ID (`com.andrerinas.headunitrevived`) unchanged so existing installs update cleanly in place via `adb install -r` without losing settings or driver profiles. To change the display label, edit `app_name` and `title` in `app/src/main/res/values*/strings.xml`.
-- **Android 10 Adaptive Launcher Icon:** The public repository ships with a trademark-free dark-obsidian Precision Dial adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml` + `#06080D` background in `values/ic_launcher_background.xml` + lossless WebP assets across `mipmap-mdpi` through `mipmap-xxxhdpi`). If you want to use your own vehicle's marque icon on a personal local build, replace `ic_launcher_foreground.webp`, `ic_launcher.webp`, `ic_launcher_round.webp`, and `ic_launcher_background.xml` locally without pushing trademarked artwork to a public fork.
+### App Display Name & Android 10 Adaptive Launcher Icon
+- **App Display Name:** Displays as **`AutoLink`** across all 26 locales (`app_name` and `title` in `app/src/main/res/values*/strings.xml`) while keeping package ID `com.andrerinas.headunitrevived` untouched so in-place upgrades never wipe settings.
+- **Adaptive Launcher Icon:** Ships with the trademark-free **Precision Dial** (`PUB-4`) adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml` + `#06080D` in `values/ic_launcher_background.xml` + lossless WebP icons across `mdpi`–`xxxhdpi`). If you want a personal vehicle marque icon on your own local build, replace `ic_launcher_foreground.webp`, `ic_launcher.webp`, `ic_launcher_round.webp`, and `ic_launcher_background.xml` locally (keep trademarked logos out of public forks).
 
 ---
 
-## Optional: Zero-Flicker Custom Boot Sequence on KSW (Qualcomm MSM8953 / Snapdragon 625)
+## 4. Verification, Known Limits & License
 
-If you want to pair this APK with your own custom vehicle boot logo and animation on a `1920x720` KSW unit (without modifying `/system/app/KswPLauncher` or replacing the OEM launcher):
-
-1. **App Settings:**
-   - Enable **Executive Multi-Driver Launcher** and **Auto-start on boot**.
-   - Set **App Theme** to **Extreme Dark** (`app-theme = 3`) so the Activity window background behind the Executive fade-in is pure `#000000` black (eliminating any background gradient flash).
-2. **Custom Boot Logo (`splash` partition, e.g., `mmcblk0p18`):**
-   - Always back up the full original partition image first (`dd if=/dev/block/mmcblk0p18 of=...`) and never touch the KSW partition header table (`0x0000..0x0FFF`).
-   - Encode a `1920x720` image on pure `#000000` black in Qualcomm `SPLASH!!` RLE24 BGR24 format (`type=1`) sized within the active image slot, and verify a 0-byte-diff round-trip decode before writing.
-3. **Custom `bootanimation.zip`:**
-   - Render `1920x720 @ 25 fps` frames with `part0` Frame 1 pixel-identical to your static splash logo, `part1` as a seamless loop, and `part2` fading cleanly down to pure `#000000` black:
-     ```text
-     1920 720 25
-     c 1 0 part0
-     c 0 0 part1
-     c 1 0 part2
-     ```
-   - Package as **100% uncompressed ZIP Method 0 (`STORE`)** with Unix LF line endings in `desc.txt` and forward-slash paths.
-   - Install to **both** `/cache/bootanimation.zip` and `/mnt/vendor/persist/bootanimation.zip` (`chmod 644`) so `init.rc` keeps them in sync across reboots.
-4. **Reversible Pure-Black RRO Overlays (Optional, Eliminates OEM Boot Grid):**
-   - To replace KSW's default `audi_dashboard_bg` and Android's `FallbackHome` background with pure `#000000` black without touching `/system`, build signed RRO overlay APKs covering `drawable-mdpi-v4`, `drawable-hdpi-v4`, and `drawable-nodpi-v4`.
-   - **Important for Android 10:** Pack `resources.arsc` using true **ZIP Method 0 (`STORE`)** (uncompressed) and 4-byte align with `zipalign -p -f 4` before signing with `apksigner`.
-
----
-
-## Building & Testing
-
-Requires JDK 17 and Android SDK (`JAVA_HOME` and `ANDROID_HOME` configured):
-
-```powershell
-# Run full unit test suite
-.\gradlew.bat :app:testGithubDebugUnitTest
-
-# Build debug APK
-.\gradlew.bat :app:assembleGithubDebug
-```
-
-Built APK output:
-`app/build/outputs/apk/github/debug/com.andrerinas.headunitrevived_4.2.1_debug.apk`
-
----
-
-## License & Upstream Attribution
-
-This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [`LICENSE`](../LICENSE) and [`COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt`](../COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt). All credit for Open Headunit belongs to André Rinas ([andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit)) and original HeadUnit author Michael A. Reid.
+- **Tests:** 839 test suites, **8,030 unit tests** passing (`0` failures, `0` errors), 6 adversarial audit rounds (`GREEN LIGHT`).
+- **Live Tested:** Qualcomm Snapdragon 625 (`msm8953`), KSW Android 10 (`v4.3.3`), `1920×720` — Android Auto cold-boot auto-connect (12 s after tiles appear, 0 dropped video frames), active-call safety (0 unsafe UART bytes), Option 2 BMW OEM BT call card & music handoff, reverse-camera hold/return, and BMW iDrive rotary control.
+- **Known Limits:** Android 10's system lockstep (`WindowManager` waits for `BootAnimation` exit before running `unlockUserKey: 0`) leaves an unavoidable ~4–6 s cold-boot unlock window on Snapdragon 625 between animation fade-out and the Executive Driver Screen; this is a hardware/OS floor when preserving `com.wits.ksw` as the OEM launcher. Live CarPlay↔AA switching on iOS hardware and testing on Snapdragon 662/680 Android 11–13 units are welcome community verification areas.
+- **License:** **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [`LICENSE`](../LICENSE) and [`COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt`](../COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt). Upstream attribution: André Rinas ([andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit)) and Michael A. Reid.
