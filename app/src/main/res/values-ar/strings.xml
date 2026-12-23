@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Open Headunit</string>
+    <string name="app_name">AutoLink</string>
     <string name="menu">القائمة</string>
     <string name="settings">الإعدادات</string>
 
@@ -20,7 +20,7 @@
     <string name="no_apps_found">لم يتم العثور على تطبيقات</string>
     <string name="video">Android Auto</string>
     <string name="self_mode">الوضع الذاتي</string>
-    <string name="title">Open Headunit</string>
+    <string name="title">AutoLink</string>
     <string name="remove">إزالة</string>
     <string name="usb">USB</string>
     <string name="wifi">WiFi</string>

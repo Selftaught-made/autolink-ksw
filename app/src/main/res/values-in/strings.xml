@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Open Headunit</string>
+    <string name="app_name">AutoLink</string>
     <string name="menu">Menu</string>
     <string name="settings">Setelan</string>
 
@@ -234,7 +234,7 @@
     <string name="no_apps_found">Tidak ada aplikasi yang ditemukan</string>
     <string name="video">Android Auto</string>
     <string name="self_mode">Mode Mandiri</string>
-    <string name="title">Open Headunit</string>
+    <string name="title">AutoLink</string>
     <string name="remove">Hapus</string>
     <string name="usb">USB</string>
     <string name="wifi">Wi-Fi</string>

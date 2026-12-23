@@ -46,6 +46,11 @@ This baseline ships with **`BMW` `X5`** in the top-left header of the Executive 
 
 To customize the Executive color palette (Obsidian dark background, coded light-blue accent, warm-tan active borders), edit [`app/src/main/res/values/colors_executive.xml`](../app/src/main/res/values/colors_executive.xml).
 
+### Customizing the App Display Name & Launcher Icon
+
+- **App Display Name:** This edition displays as **`AutoLink`** in the Android app drawer while keeping the upstream package ID (`com.andrerinas.headunitrevived`) unchanged so existing installs update cleanly in place via `adb install -r` without losing settings or driver profiles. To change the display label, edit `app_name` and `title` in `app/src/main/res/values*/strings.xml`.
+- **Android 10 Adaptive Launcher Icon:** The public repository ships with a trademark-free dark-obsidian Precision Dial adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml` + `#06080D` background in `values/ic_launcher_background.xml` + lossless WebP assets across `mipmap-mdpi` through `mipmap-xxxhdpi`). If you want to use your own vehicle's marque icon on a personal local build, replace `ic_launcher_foreground.webp`, `ic_launcher.webp`, `ic_launcher_round.webp`, and `ic_launcher_background.xml` locally without pushing trademarked artwork to a public fork.
+
 ---
 
 ## Optional: Zero-Flicker Custom Boot Sequence on KSW (Qualcomm MSM8953 / Snapdragon 625)
