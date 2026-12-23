@@ -4,7 +4,7 @@
   <img src="docs/images/autolink_icon_banner.png" alt="AutoLink KSW Native CarPlay & Executive Edition Banner" width="100%">
 </p>
 
-> **Modified Fork Notice (AGPL-3.0):** This repository (`Selftaught-made/open-headunit-ksw`) is a modified **GNU AGPL-3.0** fork of [andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit) (originally revived from Michael A. Reid's [HeadUnit](https://github.com/mikereidis/headunit)). All credit for upstream Open Headunit belongs to André Rinas and Michael A. Reid.
+> **Modified Fork Notice (AGPL-3.0):** This repository (`Selftaught-made/autolink-ksw`) is a modified **GNU AGPL-3.0** fork of [andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit) (originally revived from Michael A. Reid's [HeadUnit](https://github.com/mikereidis/headunit)). All credit for upstream Open Headunit belongs to André Rinas and Michael A. Reid.
 
 **AutoLink (KSW Edition)** turns Qualcomm Snapdragon KSW Android head units (such as AVIN and similar BMW / Audi / Mercedes Android 10+ screens) into a seamless, daily-driver **Native Wireless CarPlay + Android Auto** cockpit — featuring a multi-driver Executive Launcher, fail-closed Bluetooth call safety, factory OEM Bluetooth audio/call handoff, reverse-camera protection, and zero-flicker boot polish.
 
