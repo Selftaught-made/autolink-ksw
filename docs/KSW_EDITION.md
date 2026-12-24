@@ -18,14 +18,14 @@ Built as a modified **AGPL-3.0** fork of [andreknieriem/open-headunit](https://g
 
 2. **Executive Multi-Driver Launcher (Reversible Feature Gate)**
    - Supports up to **8 enrolled drivers** (mixing Android Auto and Apple CarPlay freely) with custom circular avatars, per-driver Bluetooth anchoring, enlarged 12-hour clock (`h:mm a`), and authentic Android Auto / CarPlay badges.
-   - **5 Connection Modes:** `Last Connected`, `Preferred with Fallback`, `Preferred Only`, `Ask on Boot`, and `Manual`.
+   - **5 Connection Modes:** `Last connected`, `Preferred driver`, `Preferred with fallback`, `First available`, and `Manual selection`.
    - Full **BMW iDrive rotary knob navigation** & focus rings (`ExecutiveRotaryFocusPolicy`).
    - **100% Reversible:** Turning *Executive multi-driver launcher* OFF restores the classic Open Headunit `HomeFragment` with zero regressions.
 
 3. **Fail-Closed Bluetooth Call Safety**
-   - Dual-agreement call-state latch (`KswStatus` + `KswCallRelease`): **zero** UART commands (`AT#CC`, `AT#CD`, `AT#DA`, `AT#SE`, `STOP_CONTACTS`) are ever written when a call is active, unknown, or stale.
-   - Respects vendor Bluetooth daemon restarts with strict start/quiet/gap windows and single restart-retry caps.
-   - Verified across **6 independent adversarial audit rounds**, **839 unit test suites (8,030 tests)**, and a **200-seed randomized timeline fuzzer**.
+   - Dual-agreement call-state latch (`KswStatus` + `KswCallRelease`): is built so that no Bluetooth dial or release commands are sent (`AT#CC`, `AT#CD`, `AT#DA`, `AT#SE`, `STOP_CONTACTS`) when a call is active, unknown, or stale.
+   - Respects vendor Bluetooth daemon restarts with strict start/quiet/gap windows and single restart-retry caps, waits 1 s after any disconnect before dialing, sends no follow-up after the unit's 20 s connect timeout, and reads `Settings.System.btSwitch` (read-only) to hold calls with `"Unit Bluetooth is off"` when the unit's Bluetooth switch is off (`0`).
+   - Verified across **11 independent audit rounds plus car-test remediation rounds**, **870 unit test suites (8,249 tests)**, and randomized timeline fuzzers.
 
 4. **Option 1 vs. Option 2 Factory OEM Bluetooth Audio & Calls**
    - Guards `BluetoothAddressSeedPolicy`, `NativeAaHandshakeManager`, and `ServiceDiscoveryResponse` so a driver's phone MAC (e.g., `persist.zj.BTmac`) is **never** saved or announced as the head unit's `carAddress`.
@@ -62,17 +62,17 @@ Open KSW **Factory Settings** (and/or inspect `/mnt/vendor/persist/OEM/FACTORY_S
 
 ### Step 2 — Download or Build & Install AutoLink In-Place (Keep Existing Data!)
 
-**Prebuilt Pre-Release APK:** Download [`AutoLink-KSW-v4.2.1-r1-debug.apk`](https://github.com/Selftaught-made/autolink-ksw/releases/download/v4.2.1-autolink-ksw-r1/AutoLink-KSW-v4.2.1-r1-debug.apk) from the [Releases page](https://github.com/Selftaught-made/autolink-ksw/releases/tag/v4.2.1-autolink-ksw-r1), **or** build from source:
+**Prebuilt Pre-Release APK:** Download [`AutoLink-KSW-v4.2.1-r2-debug.apk`](https://github.com/Selftaught-made/autolink-ksw/releases/download/v4.2.1-autolink-ksw-r2/AutoLink-KSW-v4.2.1-r2-debug.apk) from the [Releases page](https://github.com/Selftaught-made/autolink-ksw/releases/tag/v4.2.1-autolink-ksw-r2), **or** build from source:
 
 ```powershell
 # Optional: build from source (JDK 17 + Android SDK)
 .\gradlew.bat :app:testGithubDebugUnitTest
 .\gradlew.bat :app:assembleGithubDebug
 ```
-Connect ADB and install **in-place** (`-r` preserves all existing profiles, avatars, and settings — never uninstall unless starting fresh):
+Connect ADB and install **in-place** (`-r` preserves all existing profiles, avatars, and settings — never uninstall r1 first):
 ```powershell
 adb connect <HEAD_UNIT_IP>:5555
-adb install -r AutoLink-KSW-v4.2.1-r1-debug.apk
+adb install -r AutoLink-KSW-v4.2.1-r2-debug.apk
 
 # AOT-compile for fastest cold-boot UI launch on Snapdragon 625
 adb shell "su 0 cmd package compile -m speed -f com.andrerinas.headunitrevived"
@@ -160,7 +160,14 @@ To replace KSW's `audi_dashboard_bg` perspective grid and Android's `FallbackHom
 
 ## 4. Verification, Known Limits & License
 
-- **Tests:** 839 test suites, **8,030 unit tests** passing (`0` failures, `0` errors), 6 adversarial audit rounds (`GREEN LIGHT`).
-- **Live Tested:** Qualcomm Snapdragon 625 (`msm8953`), KSW Android 10 (`v4.3.3`), `1920×720` — Android Auto cold-boot auto-connect (12 s after tiles appear, 0 dropped video frames), active-call safety (0 unsafe UART bytes), Option 2 BMW OEM BT call card & music handoff, reverse-camera hold/return, and BMW iDrive rotary control.
-- **Known Limits:** Android 10's system lockstep (`WindowManager` waits for `BootAnimation` exit before running `unlockUserKey: 0`) leaves an unavoidable ~4–6 s cold-boot unlock window on Snapdragon 625 between animation fade-out and the Executive Driver Screen; this is a hardware/OS floor when preserving `com.wits.ksw` as the OEM launcher. Live CarPlay↔AA switching on iOS hardware and testing on Snapdragon 662/680 Android 11–13 units are welcome community verification areas.
+- **Tests:** 870 test suites, **8,249 unit tests** (`0` failures, `0` errors, `2` skipped), 11 independent audit rounds plus car-test remediation rounds.
+- **Confirmed in the Car (r2):** Qualcomm Snapdragon 625 (`msm8953`), AVIN KSW Android 10 (`v4.3.3`), `1920×720` — cold-boot auto-connect and 3/3 clean Android Auto reconnects (~2.8 s tap-to-connected, ~3.5 s to projecting), zero `gocsdk` restarts / connect timeouts / `written:-1` / crashes when `btSwitch` is on, clean `KswCallRelease` hands-free release during Android Auto, and zero GPS coordinates in `OPENHU` logs. Previously verified on r1: Option 2 factory OEM BT call card & music handoff, reverse-camera hold/return, and BMW iDrive rotary control.
+- **Not Yet Confirmed in the Car on r2:** Live wireless CarPlay sessions and CarPlay ↔ Android Auto switching with an iPhone parked in the car, voice calls on both sides during an extended drive, unreachable-phone 20 s timeout handling, `"Unit Bluetooth is off"` tile message, ignition off/on short-stop and deep-sleep cycles, live CarPlay night mode, separate CarPlay FPS setting, return to live CarPlay from driver tiles, and iDrive highlight auto-hide.
+- **Known Limits:**
+  - **Do not use "Check for updates" in the app.** It still checks the original Open Headunit project, and that APK cannot be installed over AutoLink. Get updates from this repository's Releases page only.
+  - **"Report an issue" in the app** also opens the original project's page. Please do not report AutoLink problems there.
+  - On units with a ZBT Bluetooth module, a tap may do nothing after a session while the phone is still connected to the module. Reconnect the phone's Bluetooth.
+  - With the SurfaceView screen setting, the picture may need a few seconds to come back after reversing or a call. The default setting is not affected.
+  - Android 10's system lockstep (`WindowManager` waits for `BootAnimation` exit before running `unlockUserKey: 0`) leaves an unavoidable ~4–6 s cold-boot unlock window on Snapdragon 625 between animation fade-out and the Executive Driver Screen; this is a hardware/OS floor when preserving `com.wits.ksw` as the OEM launcher.
+  - Newer KSW units (Snapdragon 662 / 680, Android 11–13) are untested.
 - **License:** **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [`LICENSE`](../LICENSE) and [`COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt`](../COPYRIGHT_MICHAEL_REID_GPLv3AFFERO.txt). Upstream attribution: André Rinas ([andreknieriem/open-headunit](https://github.com/andreknieriem/open-headunit)) and Michael A. Reid.

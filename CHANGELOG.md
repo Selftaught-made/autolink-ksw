@@ -1,5 +1,15 @@
 # Changelog
-### 4.2.2 (unreleased)
+### AutoLink KSW r2 (`v4.2.1-autolink-ksw-r2`)
+- Bluetooth: fix a crash of the head unit's Bluetooth service by opening the replacement module socket before the old one is closed and always holding one open
+- Bluetooth: fix taps that did nothing because a phone was wrongly believed to be connected; one owner for all calls, attempts of up to 60 seconds, at least 15 seconds between two calls to the same phone (different phones wait only until the earlier call has a result, at most 6 seconds)
+- Bluetooth timeout and switch safety: send no second follow-up call after the head unit's own 20-second connect timeout, wait 1 second after any disconnect before sending another dial command, and hold calls with a clear `"Unit Bluetooth is off"` tile message when the unit's `btSwitch` setting reads `0` (read-only; never written by AutoLink)
+- Hands-free release & privacy: do not hold back Android Auto hands-free release solely because an iPhone channel is parked, suppress contact-stop commands during active Android Auto sessions, cancel the CarPlay Wi-Fi join-limit rebuild timer when an unverified iPhone connects (with safe guards), log dropped pending redial reasons, and omit GPS coordinates from AutoLink logs
+- Connecting: accept a phone up to 2 minutes after its attempt timed out, and retry the same phone up to three times after an unplanned drop
+- Wi-Fi Direct: use one network name and password for CarPlay and Android Auto, keep the network for 60 seconds after a session, and never remove it while the other side needs it
+- Ignition: on units that report it, end sessions cleanly when the car is switched off and bring the right driver back when it is switched on, also after a short stop or deep sleep
+- CarPlay: change night mode during a live session, add a separate frame rate setting, and hide the iDrive knob highlight when it is not in use
+- Driver tiles: return to a live CarPlay session, larger driver photos with better face cropping, clearer status text and colours
+- App name: show AutoLink in more places
 - Native CarPlay test stability: wait for the event channel to open before sending touch events in `CarPlayNativeManagerTest` (#1495), thanks to Oscar Cardenas
 - Android Auto video focus: release video focus when intentionally exiting projection to the OEM launcher, App Home, or driver tiles while keeping reverse camera, call screen, and phone keyboard covers intact (#1490), thanks to savaha
 - Audio focus: notify Android Auto with an unsolicited `STATE_LOSS` and re-acquire focus on the next Media Start after a permanent external focus takeover (e.g. car FM radio) when Audio Sink is enabled (#1488), thanks to savaha
@@ -7,6 +17,8 @@
 - Apple CarPlay Box: accept bare `1314:1521` Magic Communication Tec. / Auto Box dongles reporting interface subclass `0xF0` (#1469), thanks to Ian Gabriel Sanchez
 - Native AA (ZBT): keep watching the external ZBT Bluetooth module after a session so reconnecting the phone restarts Android Auto while respecting AutoLink Stop, Manual, profile, active-session, and ignition rules (#1465), thanks to Pyroka
 - Apple CarPlay identity import: add a local folder picker fallback when `ACTION_OPEN_DOCUMENT` is missing on the head unit (#1472), thanks to Andre Rinas, and list `.pk8` / `.p8` key files in the local picker (#1473), thanks to mohammed-just
+
+### 4.2.2 (unreleased)
 - Apple CarPlay: add a dedicated CarPlay DPI setting (`carplay-dpi`, independent from Android Auto DPI) for Native CarPlay and USB CarPlay boxes, with quick Small / Medium / Large / Auto presets and collapsible slider/input in both Settings → Graphic → DPI and the Setup Wizard across all 26 locales (#1464), thanks to @o-jcardenass for testing and edge-case fixes
 - Apple CarPlay: support Native CarPlay down to Android 4.2 (API 17, via libusb) and add Wireless CarPlay over the head unit's own hotspot as a second wireless transport alongside Wi-Fi Direct (#1446), thanks to @o-jcardenass
 - Dark mode: support the "System theme signal" (e.g. BAIC BJ30 / BJ30E `key_c52x_skin` or custom key) for Android Auto and Native CarPlay night mode as well (#1462), thanks to @V-Ad

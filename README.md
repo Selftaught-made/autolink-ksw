@@ -22,7 +22,7 @@
 | **Wireless Apple CarPlay on KSW** | Experimental / external dongle focused | **Native wireless CarPlay** directly on KSW hardware: shared `/dev/socket/zj_bt_socket` ownership, MFi auth (`0x11`), 5 GHz P2P group sharing, hardware H.264 decode, clean off-main teardown |
 | **Multi-Driver Launcher UI** | Classic single-screen `HomeFragment` | **Reversible Executive Multi-Driver Launcher** (up to 8 AA/CarPlay driver profiles, custom avatars, 5 auto-connect modes, enlarged 12h clock, iDrive rotary navigation & focus rings). Toggle OFF to restore classic `HomeFragment` 100% |
 | **CarPlay ↔ Android Auto Switching** | Background AA callbacks can collide with CarPlay | **Strict cross-protocol isolation** (`ExecutiveLauncherPolicy` + `KswCallBack`): background AA retries never tear down an active CarPlay bring-up or session, plus single bounded re-dial recovery on Bluetooth page timeouts |
-| **In-Call Bluetooth Safety** | Standard module callbacks | **Fail-closed dual-agreement call safety** (`wits_pms` + vendor clear): **zero** UART dial/release writes (`AT#CC`/`CD`/`DA`/`SE`) when a call is active, unknown, or stale — hardened across 6 adversarial audit rounds + 200-seed randomized fuzzer |
+| **In-Call Bluetooth Safety** | Standard module callbacks | **Fail-closed dual-agreement call safety** (`wits_pms` + vendor clear): is built so that no Bluetooth dial or release commands are sent (`AT#CC`/`CD`/`DA`/`SE`) when a call is active, unknown, or stale — hardened across 11 independent audit rounds + car-test remediation rounds and a 200-seed randomized fuzzer |
 | **Factory OEM Bluetooth Audio & Calls** | Often fights head unit for SBC/HFP when Audio Sink is OFF | **Option 1** (omit head-unit BT announcement + block phone MAC poisoning) and **Option 2** (announce factory vehicle OEM BT MAC so AA displays in-car call controls while routing calls & media cleanly over factory car BT) |
 | **KSW Reverse Camera & OEM Launcher** | Generic Android focus handling | **`KswReverse` + `ReverseCameraHold`** protects the factory backup camera during boot & projection; keeps `com.wits.ksw` intact as the operational OEM HOME launcher |
 | **Cold-Boot Startup & Visual Polish** | `BOOT_COMPLETED` lag + blue gradient flash on fade-in | **Direct-Boot unlock handoff** (`LOCKED_BOOT_COMPLETED` + dynamic `ACTION_USER_UNLOCKED`), duplicate-raise suppression, lazy subsystem init (cut cold-start dropped frames by ~65%), pitch-black `splash_background.xml`, **Extreme Dark** zero-flash handoff, and optional guide for zero-grid boot overlays |
@@ -50,12 +50,12 @@ flowchart LR
 ## Quick Start & Full Playbook
 
 ### Option 1 — Download Pre-Release APK (No Build Tools Needed)
-- **Latest Pre-Release:** [AutoLink (KSW Edition) v4.2.1-r1](https://github.com/Selftaught-made/autolink-ksw/releases/tag/v4.2.1-autolink-ksw-r1)
-- **Direct APK Download:** [`AutoLink-KSW-v4.2.1-r1-debug.apk`](https://github.com/Selftaught-made/autolink-ksw/releases/download/v4.2.1-autolink-ksw-r1/AutoLink-KSW-v4.2.1-r1-debug.apk) (`41.07 MB`, SHA-256 `C4ED91D0813123B8DF499F07F47CBE285F0611A7B9F1AE8C0D423E5730B6CDCE`)
+- **Latest Pre-Release:** [AutoLink (KSW Edition) v4.2.1-r2](https://github.com/Selftaught-made/autolink-ksw/releases/tag/v4.2.1-autolink-ksw-r2)
+- **Direct APK Download:** [`AutoLink-KSW-v4.2.1-r2-debug.apk`](https://github.com/Selftaught-made/autolink-ksw/releases/download/v4.2.1-autolink-ksw-r2/AutoLink-KSW-v4.2.1-r2-debug.apk) (`43,090,799` bytes / `41.09 MB`, SHA-256 `ce13b13b5039f739383939ae2f6a3eed53be77a49e354f57432be67c77ac967c`)
 
 ```powershell
-# Install in-place (keeps existing profiles & settings when signatures match)
-adb install -r AutoLink-KSW-v4.2.1-r1-debug.apk
+# Install in-place (keeps existing profiles & settings when signatures match — DO NOT uninstall r1 first)
+adb install -r AutoLink-KSW-v4.2.1-r2-debug.apk
 adb shell "su 0 cmd package compile -m speed -f com.andrerinas.headunitrevived"
 ```
 
@@ -80,13 +80,22 @@ For the complete step-by-step installation, KSW Factory Settings checklist, Opti
 
 ## Verification & Hardware Status
 
-- **Automated Test Suite:** **839 suites / 8,030 unit tests** passing (`0` failures, `0` errors), including deterministic regression suites from **6 independent adversarial audit rounds** and a **200-seed randomized call-safety timeline fuzzer**.
-- **Live Hardware Verified:** Qualcomm Snapdragon 625 (`msm8953`), AVIN KSW Android 10 (`Ksw-Q-Userdebug_OS_v4.3.3`, `1920×720`):
-  - Cold-boot auto-launch into Executive Driver Screen & hands-free Android Auto projection (`0` dropped hardware decode frames).
-  - Active-call safety (`0` unsafe UART commands during calls) & Option 2 factory BMW OEM Bluetooth call card + call↔music handoff.
-  - Factory reverse-camera hold & return (`canBusType=0`, `Reverse_time=1-2`) and BMW iDrive rotary navigation.
-  - Zero-grid, zero-flash startup handoff with uncompressed Method 0 `STORE` overlays and Extreme Dark theme.
-- **Pending / Community Feedback Welcome:** Live dual-driver CarPlay↔AA switching on iOS hardware and testing on newer KSW SoCs (Snapdragon 662 / 680, Android 11–13).
+- **Automated Test Suite:** **870 suites / 8,249 unit tests** (`0` failures, `0` errors, `2` skipped), including deterministic regression suites from **11 independent audit rounds plus car-test remediation rounds** and randomized timeline fuzzers.
+- **Confirmed in the Car (AVIN KSW Snapdragon 625 `msm8953`, Android 10, `1920×720`, same code with a different local app icon):**
+  - Cold-boot auto-connect and back-to-back Android Auto reconnects (3/3 clean sessions on r2, ~2.8 s tap-to-connected, ~3.5 s to projecting).
+  - Zero `gocsdk` restarts, zero connect timeouts, zero `written:-1`, zero `AT#P0`, and zero crashes during the r2 session when the unit's Bluetooth switch (`btSwitch`) is on.
+  - Clean `KswCallRelease` hands-free release during Android Auto, and zero GPS coordinates in `OPENHU` logs (`GpsLocation` logs only presence and age).
+  - Previously verified on r1: factory OEM Bluetooth call card, reverse-camera hold/return (`canBusType=0`, `Reverse_time=1-2`), iDrive rotary navigation, and zero-grid startup overlays.
+- **Not Yet Confirmed in the Car on r2:**
+  - Live wireless CarPlay sessions and CarPlay ↔ Android Auto switching with an iPhone parked in the car.
+  - Voice calls on both CarPlay and Android Auto during an extended drive.
+  - Unreachable-phone 20 s timeout handling (`B1`/`B2`), `"Unit Bluetooth is off"` tile message (`B3`), ignition off/on short-stop and deep-sleep cycles, live CarPlay night mode, separate CarPlay FPS setting, return to live CarPlay from driver tiles, and iDrive highlight auto-hide.
+  - Newer KSW units (Snapdragon 662 / 680, Android 11–13) are untested.
+- **Known Limitations:**
+  - **Do not use "Check for updates" in the app.** It still checks the original Open Headunit project, and that APK cannot be installed over AutoLink. Get updates from this repository's Releases page only.
+  - **"Report an issue" in the app** also opens the original project's page. Please do not report AutoLink problems there.
+  - On units with a ZBT Bluetooth module, a tap may do nothing after a session while the phone is still connected to the module. Reconnect the phone's Bluetooth.
+  - With the SurfaceView screen setting, the picture may need a few seconds to come back after reversing or a call. The default setting is not affected.
 
 > **Safety Disclaimer:** Installing the APK itself is standard and reversible. Optional advanced steps documented in `docs/KSW_EDITION.md` (such as flashing a custom `splash` boot logo to `/dev/block/mmcblk0p18` or installing signed RRO overlays) are **strictly optional**, require backing up original partitions first, and are performed at your own risk.
 
