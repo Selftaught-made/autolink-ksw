@@ -60,6 +60,8 @@ class AirPlayServer(
     private val voiceDecoder: (AirPlayAudioRouting.Format, Int) -> VoiceDecoder = { format, frames ->
         if (format.codec == AirPlayAudioRouting.Codec.OPUS) Opus.decoder() else AacEld.decoder(format.sampleRate, format.channels, frames)
     },
+    /** CR7-11: live night mode evaluated on each GET /info so the connect value always equals the live value. */
+    private val currentNightMode: (() -> Boolean)? = null,
 ) : Closeable {
 
     interface Listener {
@@ -99,6 +101,10 @@ class AirPlayServer(
         fun onBootstrapComplete(connection: Int) = Unit
         fun onEnded(reason: String, connection: Int) = onEnded(reason)
         fun onEndedBeforeSetup(reason: String, connection: Int) = onEndedBeforeSetup(reason)
+        /** An unverified wireless control connection was accepted (after peer check, before pair-verify) (F3). */
+        fun onPendingConnectionOpened(connection: Int) = Unit
+        /** A still-pending wireless control connection ended before promotion/pair-verify (F3). */
+        fun onPendingConnectionEnded(connection: Int) = Unit
     }
 
     private val closed = AtomicBoolean(false)
@@ -143,6 +149,14 @@ class AirPlayServer(
     /** Sends an arbitrary HID report (media, telephony, knob) on the event channel. */
     fun sendHidReport(uid: Long, report: ByteArray): Boolean =
         current?.send(AirPlayCommands.hidSendReport(uid, report)) == true
+
+    /**
+     * CR7-11: sends `setNightMode` on the active connection's event channel once RECORD has been
+     * answered and `eventReady` is true; holds the last wanted value until then and deduplicates.
+     */
+    fun setNightMode(nightMode: Boolean) {
+        current?.setNightMode(nightMode)
+    }
 
     /** Asks the phone for a key frame of the main screen, at most once a second. [reason] goes to the log. */
     fun requestKeyframe(reason: String) {
@@ -204,6 +218,7 @@ class AirPlayServer(
                     retireAsync(old, "replaced by a newer pending connection")
                 }
                 if (closed.get()) { candidate.close("server closed", quiet = true); return }
+                runCatching { listener.onPendingConnectionOpened(number) }
                 candidate.start()
                 continue
             }
@@ -280,6 +295,7 @@ class AirPlayServer(
     private fun promote(candidate: Connection): Boolean {
         var replaced: Connection? = null
         var rollbackAdmission = false
+        var refusedPending = false
         val ok = synchronized(admissionLock) {
             if (closed.get()) return@synchronized false
             val stillPending = synchronized(currentLock) { !closed.get() && pending === candidate }
@@ -292,7 +308,12 @@ class AirPlayServer(
             }
             if (!admitted) {
                 AppLog.w("CarPlayNative: AirPlay connection from ${candidate.peerText} refused by listener")
-                synchronized(currentLock) { if (pending === candidate) pending = null }
+                synchronized(currentLock) {
+                    if (pending === candidate) {
+                        pending = null
+                        refusedPending = true
+                    }
+                }
                 return@synchronized false
             }
             val swapped = synchronized(currentLock) {
@@ -319,6 +340,9 @@ class AirPlayServer(
             runCatching { listener.onEndedBeforeSetup("server closed during promotion", candidate.number) }
             return false
         }
+        if (refusedPending && !closed.get()) {
+            runCatching { listener.onPendingConnectionEnded(candidate.number) }
+        }
         if (!ok) return false
         runCatching { listener.onControlConnection(candidate.peerText, candidate.number) }
         replaced?.let { old ->
@@ -329,14 +353,20 @@ class AirPlayServer(
 
     /** Told with the connection's own number: a listener ends only that connection's session, never a newer one's. */
     private fun connectionEnded(connection: Connection, reason: String) {
+        var pendingEnded = false
         synchronized(currentLock) {
             if (closed.get()) return
             if (pending === connection) {
                 pending = null
-                return
+                pendingEnded = true
+            } else {
+                if (current !== connection) return
+                current = null
             }
-            if (current !== connection) return
-            current = null
+        }
+        if (pendingEnded) {
+            runCatching { listener.onPendingConnectionEnded(connection.number) }
+            return
         }
         if (!connection.setupDone) {
             AppLog.i("CarPlayNative: AirPlay connection ended before SETUP ($reason)")
@@ -452,6 +482,10 @@ class AirPlayServer(
             private set
         @Volatile var setupDone = false
             private set
+        private val nightModeLock = Any()
+        @Volatile private var recordAnswered = false
+        private var pendingNightMode: Boolean? = null
+        private var lastSentNightMode: Boolean? = null
 
         /** Once per connection: the wireless manager keeps one server for many sessions. */
         val ended = AtomicBoolean(false)
@@ -481,6 +515,27 @@ class AirPlayServer(
             if (!queued && queueLogged.compareAndSet(false, true)) AppLog.w("CarPlayNative: the event queue is full ($EVENT_QUEUE); a command was dropped")
             if (queued) noteDepth(eventQueue.size)
             return queued
+        }
+
+        /** CR7-11: holds the latest wanted night mode until both RECORD is answered and eventReady is true. */
+        fun setNightMode(nightMode: Boolean) {
+            synchronized(nightModeLock) {
+                pendingNightMode = nightMode
+                flushPendingNightModeLocked()
+            }
+        }
+
+        private fun flushPendingNightModeLocked() {
+            if (!recordAnswered || !eventReady) return
+            val wanted = pendingNightMode ?: return
+            if (lastSentNightMode == wanted) {
+                pendingNightMode = null
+                return
+            }
+            if (send(AirPlayCommands.setNightMode(wanted))) {
+                lastSentNightMode = wanted
+                pendingNightMode = null
+            }
         }
 
         /**
@@ -615,6 +670,7 @@ class AirPlayServer(
             plain = parsed.rest
             for ((index, request) in parsed.requests.withIndex()) {
                 inFlight = request.method
+                val route = RtspRoutes.route(request.method, request.path, authenticated)
                 val response = try { handle(request, authenticated) } catch (e: SignerException) {
                     AppLog.w("CarPlayNative: the MFi signer failed (${e.message})")
                     Rtsp.Response(500)
@@ -651,6 +707,12 @@ class AirPlayServer(
                 }
                 output.write(active?.encrypt(wire) ?: wire)
                 output.flush()
+                if (route == Route.Record && response.status in 200..299) {
+                    synchronized(nightModeLock) {
+                        recordAnswered = true
+                        flushPendingNightModeLocked()
+                    }
+                }
                 inFlight = null
             }
             return null
@@ -683,12 +745,13 @@ class AirPlayServer(
                 }
             }
             Route.Info -> {
-                val body = if (info.kswMainMedia && !info.disableAudioOutput) {
-                    KswAudioProfile.encode(info, pcmSupported)
+                val effectiveInfo = currentNightMode?.invoke()?.let { info.withNightMode(it) } ?: info
+                val body = if (effectiveInfo.kswMainMedia && !effectiveInfo.disableAudioOutput) {
+                    KswAudioProfile.encode(effectiveInfo, pcmSupported)
                 } else {
-                    InfoPlist.encode(info)
+                    InfoPlist.encode(effectiveInfo)
                 }
-                AppLog.i("CarPlayNative: /info sent (audio=${!info.disableAudioOutput}, rate=${info.entertainmentSampleRate}, wirelessMedia=${info.wirelessMediaAudio}, kswLivi=$pcmSupported)")
+                AppLog.i("CarPlayNative: /info sent (audio=${!effectiveInfo.disableAudioOutput}, rate=${effectiveInfo.entertainmentSampleRate}, wirelessMedia=${effectiveInfo.wirelessMediaAudio}, kswLivi=$pcmSupported, night=${effectiveInfo.main.uiNight})")
                 Rtsp.Response(
                     headers = listOf("Content-Type" to RtspRoutes.CONTENT_PLIST),
                     body = body,
@@ -791,6 +854,7 @@ class AirPlayServer(
                 eventSocket = event
                 group.spawn("carplay-event-write") { writeEvents() }
                 eventReady = true
+                synchronized(nightModeLock) { flushPendingNightModeLocked() }
                 checkHandoff()
                 AppLog.i("CarPlayNative: event channel open")
                 var pending = ByteArray(0)
@@ -825,10 +889,18 @@ class AirPlayServer(
                 val status = message.path.toIntOrNull()
                 if (status != null && status in 200..299) {
                     val answered = tracker.answered(cseq) ?: return
-                    if (answered.shouldLog) AppLog.i("CarPlayNative: command ${answered.type} answered (#${answered.count})")
+                    if (answered.type == AirPlayCommands.TYPE_NIGHT_MODE) {
+                        AppLog.i("CarPlayNative: setNightMode answered (#${answered.count})")
+                    } else if (answered.shouldLog) {
+                        AppLog.i("CarPlayNative: command ${answered.type} answered (#${answered.count})")
+                    }
                 } else {
                     val rejected = tracker.rejected(cseq) ?: return
-                    AppLog.w("CarPlayNative: command $rejected rejected (status=${status ?: "malformed"})")
+                    if (rejected == AirPlayCommands.TYPE_NIGHT_MODE) {
+                        AppLog.w("CarPlayNative: setNightMode rejected (status=${status ?: "malformed"})")
+                    } else {
+                        AppLog.w("CarPlayNative: command $rejected rejected (status=${status ?: "malformed"})")
+                    }
                 }
                 return
             }

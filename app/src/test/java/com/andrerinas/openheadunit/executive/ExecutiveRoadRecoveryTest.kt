@@ -141,13 +141,13 @@ class ExecutiveRoadRecoveryTest {
         val aaTile = outAa.snapshot.tiles.first { it.profile.id == driverAa.id }
         val cpTile = outAa.snapshot.tiles.first { it.profile.id == driverCp.id }
         assertEquals(TileStatus.WAITING, aaTile.status)
-        assertEquals(ExecutiveLauncherPolicy.BLUETOOTH_READY_LABEL, aaTile.statusLabel)
+        assertEquals(ExecutiveLauncherPolicy.bluetoothReadyLabelFor(driverAa.driverName), aaTile.statusLabel)
         assertEquals(TileStatus.IDLE, cpTile.status)
 
         // Wrong protocol MAC must not falsely light up the AA tile.
         val outWrongProto = policy.onBluetoothReadyChanged(androidAddress = driverCp.bluetoothAddress, iphoneAddress = driverCp.bluetoothAddress)
         assertEquals(TileStatus.IDLE, outWrongProto.snapshot.tiles.first { it.profile.id == driverAa.id }.status)
-        assertEquals(ExecutiveLauncherPolicy.BLUETOOTH_READY_LABEL, outWrongProto.snapshot.tiles.first { it.profile.id == driverCp.id }.statusLabel)
+        assertEquals(ExecutiveLauncherPolicy.bluetoothReadyLabelFor(driverCp.driverName), outWrongProto.snapshot.tiles.first { it.profile.id == driverCp.id }.statusLabel)
 
         // Disconnect clears the cue cleanly.
         val outCleared = policy.onBluetoothReadyChanged(androidAddress = null, iphoneAddress = null)
@@ -192,7 +192,7 @@ class ExecutiveRoadRecoveryTest {
         // Drop -> schedules retry #1 (2 s).
         val drop = policy.onSessionEnded(tok, DisconnectReason.TRANSIENT_TRANSPORT_LOSS, nowMs = 10_000L)
         val s1 = drop.effects.filterIsInstance<ExecutiveLauncherPolicy.Effect.ScheduleRecovery>().single()
-        assertEquals(2_000L, s1.delayMs)
+        assertEquals(0L, s1.delayMs)
         assertEquals(1, s1.attemptNumber)
 
         // Fire #1 -> fails -> retires -> schedules #2 (8 s).
@@ -249,7 +249,7 @@ class ExecutiveRoadRecoveryTest {
         val drop = policy.onSessionEnded(tok, DisconnectReason.TRANSIENT_TRANSPORT_LOSS, nowMs = 90_000L)
         val sched = drop.effects.filterIsInstance<ExecutiveLauncherPolicy.Effect.ScheduleRecovery>().single()
         assertEquals(1, sched.attemptNumber)
-        assertEquals(2_000L, sched.delayMs)
+        assertEquals(0L, sched.delayMs)
     }
 
     @Test
@@ -340,7 +340,7 @@ class ExecutiveRoadRecoveryTest {
         btState.set(driverAa.bluetoothAddress to null)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ExecutiveLauncherController.BLUETOOTH_READY_POLL_MS + 100L))
         assertEquals(
-            ExecutiveLauncherPolicy.BLUETOOTH_READY_LABEL,
+            ExecutiveLauncherPolicy.bluetoothReadyLabelFor(driverAa.driverName),
             controller.snapshot.value.tiles.first { it.profile.id == driverAa.id }.statusLabel,
         )
         assertEquals(0, aaStarts.get())
@@ -686,24 +686,26 @@ class ExecutiveRoadRecoveryTest {
             var sched = policy.onSessionEnded(initTok, DisconnectReason.TRANSIENT_TRANSPORT_LOSS, nowMs = now)
                 .effects.filterIsInstance<ExecutiveLauncherPolicy.Effect.ScheduleRecovery>().single()
 
-            val expectedDelays = longArrayOf(2_000L, 8_000L, 15_000L)
+            val expectedDelays = longArrayOf(0L, 8_000L, 15_000L)
             for ((idx, expectedDelay) in expectedDelays.withIndex()) {
                 assertEquals("backoff #${idx + 1} delay in $mode", expectedDelay, sched.delayMs)
                 assertEquals(idx + 1, sched.attemptNumber)
 
-                // BEFORE timer fires: same iPhone trying direct AirPlay final reservation MUST be rejected!
-                val earlySame = policy.tryReserveAdmission(
-                    transportToken = "cp:early-$idx",
-                    protocol = ProjectionProtocol.CARPLAY,
-                    verifiedAddress = driverCp.bluetoothAddress,
-                    carPlayPairingId = driverCp.carPlayPairingId,
-                    nowMs = now + expectedDelay / 2,
-                )
-                assertEquals(
-                    "same peer must NOT bypass ${expectedDelay}ms backoff in $mode",
-                    ExecutiveLauncherPolicy.AdmissionDecision.REJECT_RECOVERY_PENDING,
-                    earlySame.decision,
-                )
+                // BEFORE timer fires: when backoff > 0 ms, same iPhone must NOT bypass backoff (CR7-07 allows immediate rejoin on 0 ms try #1).
+                if (expectedDelay > 0L) {
+                    val earlySame = policy.tryReserveAdmission(
+                        transportToken = "cp:early-$idx",
+                        protocol = ProjectionProtocol.CARPLAY,
+                        verifiedAddress = driverCp.bluetoothAddress,
+                        carPlayPairingId = driverCp.carPlayPairingId,
+                        nowMs = now + expectedDelay / 2,
+                    )
+                    assertEquals(
+                        "same peer must NOT bypass ${expectedDelay}ms backoff in $mode",
+                        ExecutiveLauncherPolicy.AdmissionDecision.REJECT_RECOVERY_PENDING,
+                        earlySame.decision,
+                    )
+                }
 
                 // BEFORE timer fires: other enrolled peer (AA over TCP 5288) MUST also be rejected!
                 val earlyOther = policy.tryReserveAdmission(

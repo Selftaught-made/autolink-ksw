@@ -1145,7 +1145,11 @@ class DarkModeFragment : Fragment(), SensorEventListener {
         // App theme contextual sub-options (Location has its own group below)
         if (pendingAppTheme == Settings.AppTheme.AUTO_SUNRISE) addSunriseReference(items, "app")
 
-        val nightModeLabelRes = if (settings.showsAndroidAuto()) R.string.night_mode else R.string.night_mode_carplay
+        val nightModeLabelRes = when {
+            settings.showsAndroidAuto() && settings.showsCarPlay() -> R.string.night_mode_both
+            settings.showsAndroidAuto() -> R.string.night_mode
+            else -> R.string.night_mode_carplay
+        }
         // --- Projection Night Mode ---
         items.add(SettingItem.CategoryHeader("aaNightMode", nightModeLabelRes))
 

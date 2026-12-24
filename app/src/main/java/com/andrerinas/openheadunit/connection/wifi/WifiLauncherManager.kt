@@ -221,7 +221,14 @@ open class WifiLauncherManager(val service: AapService) {
         // replace it with new one
         active = newLauncher
         sharedServices.update(newLauncher)
-        P2pGroupClaims.locked { groupClaimed = true }
+        P2pGroupClaims.locked {
+            groupClaimed = true
+            P2pGroupClaims.acquire(
+                P2pGroupClaims.Owner.ANDROID_AUTO,
+                P2pGroupClaims.ClaimKind.STARTING,
+                P2pGroupClaims.DEFAULT_STARTING_MS,
+            )
+        }
         active?.start(noInfoToasts)
         activeIsStarted = true
     }
@@ -247,6 +254,9 @@ open class WifiLauncherManager(val service: AapService) {
             sharedServices.stopAll(keepNativeGroup)
             active = null
             ConnectionStageTracker.clear()
+        }
+        if (!keepNativeGroup) {
+            P2pGroupClaims.release(P2pGroupClaims.Owner.ANDROID_AUTO)
         }
     }
 
@@ -298,7 +308,257 @@ open class WifiLauncherManager(val service: AapService) {
     }
 }
 
-/** The one lock of the decisions about the unit's Wi-Fi Direct group that Android Auto and CarPlay both may use. */
+/**
+ * The single guard asked before EVERY Wi-Fi Direct group removal across Android Auto and CarPlay (CR7-05).
+ *
+ * Each owner holds an optional claim (`STARTING`, `WAITING`, `LIVE`, `KEEP`). Timed claims expire by
+ * `elapsedRealtime`; `LIVE` claims NEVER expire. Removals are refused only while the OTHER owner holds
+ * an active claim (unless overridden). A refused removal stays owed and runs EXACTLY ONCE when the last
+ * claim ends or expires.
+ */
 internal object P2pGroupClaims {
+
+    enum class Owner { ANDROID_AUTO, CARPLAY }
+
+    enum class ClaimKind { STARTING, WAITING, LIVE, KEEP }
+
+    enum class RemovalOverride {
+        NONE,
+        IGNITION_OFF,
+        SHUTDOWN,
+        FEATURE_OFF,
+        USER_BAND_OR_NAME_CHANGE,
+    }
+
+    enum class RemovalDecision { ALLOWED, REFUSED }
+
+    const val DEFAULT_STARTING_MS = 60_000L
+    const val DEFAULT_WAITING_MS = 60_000L
+
+    private data class Claim(val kind: ClaimKind, val expiresAtMs: Long)
+
+    private data class OwedRemoval(
+        val requester: Owner,
+        val fromKeep: Boolean,
+        val action: () -> Unit,
+        val onDiscarded: (() -> Unit)?,
+    )
+
+    private val claims = HashMap<Owner, Claim>(2)
+    private var owedRemoval: OwedRemoval? = null
+    private var cancelExpiryTimer: (() -> Unit)? = null
+
+    private fun defaultElapsedMs(): Long =
+        try {
+            android.os.SystemClock.elapsedRealtime()
+        } catch (_: RuntimeException) {
+            System.nanoTime() / 1_000_000L
+        }
+
+    internal var clockMs: () -> Long = { defaultElapsedMs() }
+    internal var scheduleTimer: ((delayMs: Long, action: () -> Unit) -> () -> Unit)? = null
+
     fun <T> locked(action: () -> T): T = synchronized(this) { action() }
+
+    private fun pruneExpiredLocked(now: Long) {
+        val it = claims.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            val c = entry.value
+            if (c.kind != ClaimKind.LIVE && c.expiresAtMs != Long.MAX_VALUE && now >= c.expiresAtMs) {
+                it.remove()
+            }
+        }
+    }
+
+    private fun rescheduleTimerLocked(now: Long) {
+        cancelExpiryTimer?.invoke()
+        cancelExpiryTimer = null
+        val nextExpiry = claims.values
+            .filter { it.kind != ClaimKind.LIVE && it.expiresAtMs != Long.MAX_VALUE }
+            .minOfOrNull { it.expiresAtMs }
+            ?: return
+        val delay = (nextExpiry - now).coerceAtLeast(1L)
+        val custom = scheduleTimer
+        cancelExpiryTimer = if (custom != null) {
+            custom(delay) { checkExpired() }
+        } else {
+            val h = android.os.Handler(android.os.Looper.getMainLooper())
+            val r = Runnable { checkExpired() }
+            h.postDelayed(r, delay)
+            ({ h.removeCallbacks(r) })
+        }
+    }
+
+    fun acquire(owner: Owner, kind: ClaimKind, durationMs: Long = Long.MAX_VALUE) {
+        val now = clockMs()
+        var discardAction: (() -> Unit)? = null
+        synchronized(this) {
+            pruneExpiredLocked(now)
+            val newExpiry = if (kind == ClaimKind.LIVE || durationMs == Long.MAX_VALUE) {
+                Long.MAX_VALUE
+            } else {
+                now + durationMs.coerceAtLeast(0L)
+            }
+            val existing = claims[owner]
+            if (kind == ClaimKind.KEEP && existing != null && existing.kind == ClaimKind.KEEP) {
+                // O1: a second Stop must never extend an existing keep deadline.
+                rescheduleTimerLocked(now)
+                return
+            }
+            claims[owner] = Claim(kind, newExpiry)
+            // CR8-09d: whenever an owner acquires a non-KEEP claim (e.g., AA or CarPlay starting again),
+            // cancel its own owed removal (both fromKeep and refused-removal owed actions).
+            if (kind != ClaimKind.KEEP && owedRemoval?.requester == owner) {
+                val prev = owedRemoval
+                owedRemoval = null
+                if (prev?.fromKeep == false) {
+                    discardAction = prev.onDiscarded
+                }
+            }
+            rescheduleTimerLocked(now)
+        }
+        discardAction?.invoke()
+    }
+
+    fun release(owner: Owner) {
+        val now = clockMs()
+        val toRun: (() -> Unit)? = synchronized(this) {
+            claims.remove(owner)
+            pruneExpiredLocked(now)
+            val owed = if (claims.isEmpty()) owedRemoval?.also { owedRemoval = null } else null
+            rescheduleTimerLocked(now)
+            owed?.action
+        }
+        toRun?.invoke()
+    }
+
+    fun hasActiveClaim(owner: Owner): Boolean {
+        val now = clockMs()
+        return synchronized(this) {
+            pruneExpiredLocked(now)
+            claims.containsKey(owner)
+        }
+    }
+
+    fun activeClaimKind(owner: Owner): ClaimKind? {
+        val now = clockMs()
+        return synchronized(this) {
+            pruneExpiredLocked(now)
+            claims[owner]?.kind
+        }
+    }
+
+    fun checkExpired() {
+        val now = clockMs()
+        val toRun: (() -> Unit)? = synchronized(this) {
+            pruneExpiredLocked(now)
+            val owed = if (claims.isEmpty()) owedRemoval?.also { owedRemoval = null } else null
+            rescheduleTimerLocked(now)
+            owed?.action
+        }
+        toRun?.invoke()
+    }
+
+    /**
+     * Records a deferred removal (e.g., when entering CarPlay's 60 s KEEP window) that will run
+     * EXACTLY ONCE when the last active claim ends or expires. Returns true if stored, false if
+     * it ran immediately or an owed removal was already registered.
+     */
+    fun recordOwedRemoval(
+        requester: Owner,
+        action: () -> Unit,
+        onDiscarded: (() -> Unit)? = null,
+    ): Boolean {
+        val now = clockMs()
+        var runImmediately = false
+        var discardAction: (() -> Unit)? = null
+        val stored = synchronized(this) {
+            pruneExpiredLocked(now)
+            when {
+                claims.isEmpty() -> {
+                    val prev = owedRemoval
+                    owedRemoval = null
+                    discardAction = prev?.onDiscarded
+                    runImmediately = true
+                    rescheduleTimerLocked(now)
+                    false
+                }
+                owedRemoval == null -> {
+                    owedRemoval = OwedRemoval(requester, fromKeep = true, action = action, onDiscarded = onDiscarded)
+                    rescheduleTimerLocked(now)
+                    true
+                }
+                else -> {
+                    discardAction = onDiscarded
+                    rescheduleTimerLocked(now)
+                    false
+                }
+            }
+        }
+        discardAction?.invoke()
+        if (runImmediately) action()
+        return stored
+    }
+
+    /**
+     * Asks the guard before removing the Wi-Fi Direct group.
+     * - Refused ONLY while the OTHER owner holds an active claim, unless [override] permits removal.
+     * - [RemovalOverride.USER_BAND_OR_NAME_CHANGE] overrides ONLY when the other owner is NOT [ClaimKind.LIVE].
+     * - [RemovalOverride.IGNITION_OFF], [RemovalOverride.SHUTDOWN], [RemovalOverride.FEATURE_OFF] always override.
+     */
+    fun requestRemoval(
+        requester: Owner,
+        override: RemovalOverride = RemovalOverride.NONE,
+        deferredRemoval: (() -> Unit)? = null,
+        onDeferredDiscarded: (() -> Unit)? = null,
+    ): RemovalDecision {
+        val now = clockMs()
+        var discardCallback: (() -> Unit)? = null
+        val decision = synchronized(this) {
+            pruneExpiredLocked(now)
+            val otherOwner = if (requester == Owner.ANDROID_AUTO) Owner.CARPLAY else Owner.ANDROID_AUTO
+            val otherClaim = claims[otherOwner]
+            val hardOverride = override == RemovalOverride.IGNITION_OFF ||
+                override == RemovalOverride.SHUTDOWN ||
+                override == RemovalOverride.FEATURE_OFF
+            val userChangeOverride = override == RemovalOverride.USER_BAND_OR_NAME_CHANGE &&
+                otherClaim?.kind != ClaimKind.LIVE
+            if (otherClaim == null || hardOverride || userChangeOverride) {
+                if (hardOverride) {
+                    claims.clear()
+                } else if (userChangeOverride) {
+                    claims.remove(otherOwner)
+                }
+                val prevOwed = owedRemoval
+                owedRemoval = null
+                discardCallback = prevOwed?.onDiscarded
+                rescheduleTimerLocked(now)
+                RemovalDecision.ALLOWED
+            } else {
+                if (deferredRemoval != null) {
+                    if (owedRemoval == null) {
+                        owedRemoval = OwedRemoval(requester, fromKeep = false, action = deferredRemoval, onDiscarded = onDeferredDiscarded)
+                    } else {
+                        discardCallback = onDeferredDiscarded
+                    }
+                }
+                rescheduleTimerLocked(now)
+                RemovalDecision.REFUSED
+            }
+        }
+        discardCallback?.invoke()
+        return decision
+    }
+
+    internal fun resetForTest() {
+        synchronized(this) {
+            cancelExpiryTimer?.invoke()
+            cancelExpiryTimer = null
+            claims.clear()
+            owedRemoval = null
+            clockMs = { defaultElapsedMs() }
+            scheduleTimer = null
+        }
+    }
 }

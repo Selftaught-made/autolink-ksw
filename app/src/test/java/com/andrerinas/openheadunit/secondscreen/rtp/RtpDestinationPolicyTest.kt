@@ -44,7 +44,7 @@ class RtpDestinationPolicyTest {
     @Test
     fun `the SDP is a complete description a receiver opens as is`() {
         val expected = listOf(
-            "v=0", "o=- 0 0 IN IP4 192.168.1.50", "s=Open Headunit second screen", "c=IN IP4 192.168.1.50",
+            "v=0", "o=- 0 0 IN IP4 192.168.1.50", "s=AutoLink second screen", "c=IN IP4 192.168.1.50",
             "t=0 0", "m=video 25000 RTP/AVP 96", "a=rtpmap:96 H264/90000", "a=fmtp:96 packetization-mode=1",
         ).joinToString("\n")
         assertEquals(expected, RtpDestinationPolicy.sdp("192.168.1.50", 25000))

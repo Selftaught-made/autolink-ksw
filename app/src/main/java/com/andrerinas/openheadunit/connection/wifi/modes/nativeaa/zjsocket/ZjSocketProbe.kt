@@ -2,11 +2,14 @@ package com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.zjsocket
 
 import android.os.SystemClock
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjSharedStream
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjSocketKeeper
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjSocketOwner
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.hct.HctLocalSocket
 import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.ExternalBtPolicy
 import java.io.File
+import java.io.IOException
 
 /**
  * The connect answer for the ZJ socket. [answer] is the only read a UI path may make and never
@@ -14,10 +17,18 @@ import java.io.File
  */
 object ZjSocketProbe {
 
+    internal data class ProbeDialResult(
+        val stream: ZjSharedStream?,
+        val outcome: ZjSocketPolicy.Outcome,
+        val detail: String?,
+    )
+
     @Volatile private var verdict: ZjSocketPolicy.Verdict? = null
     @Volatile private var connectedPath: String? = null
+    @Volatile internal var existsForTest: ((String) -> Boolean)? = null
+    @Volatile internal var dialForTest: ((String) -> ProbeDialResult)? = null
 
-    private fun exists(path: String): Boolean = try { File(path).exists() } catch (e: Exception) { false }
+    private fun exists(path: String): Boolean = existsForTest?.invoke(path) ?: try { File(path).exists() } catch (e: Exception) { false }
 
     /** False with no socket file, else the cached answer; null means not measured yet. */
     fun answer(): Boolean? {
@@ -40,14 +51,25 @@ object ZjSocketProbe {
                 detail = if (module.socketLive) "open by CarPlay's module" else "held by CarPlay's module"
                 return@probe if (module.socketLive || module.socketOpened) ZjSocketPolicy.Outcome.CONNECTS else ZjSocketPolicy.Outcome.TIMED_OUT
             }
+            if (ZjSocketKeeper.holding) {
+                detail = "held by socket keeper"
+                return@probe ZjSocketPolicy.Outcome.CONNECTS
+            }
             // Dialled only as the socket's one owner; held by anyone else, also a module that still lets go, it is not.
             ownedDial(held = {
                 detail = "held by another user of the socket"
-                if (KswModule.socketOpenedByAny) ZjSocketPolicy.Outcome.CONNECTS else ZjSocketPolicy.Outcome.TIMED_OUT
+                if (KswModule.socketOpenedByAny || ZjSocketKeeper.holding) ZjSocketPolicy.Outcome.CONNECTS else ZjSocketPolicy.Outcome.TIMED_OUT
             }) {
-                val attempt = ZjSocketConnector.connect(path)
+                if (ZjSocketKeeper.holding) {
+                    detail = "held by socket keeper"
+                    return@ownedDial ZjSocketPolicy.Outcome.CONNECTS
+                }
+                val attempt = dialStream(path)
                 detail = attempt.detail
-                attempt.socket?.let { HctLocalSocket.close(it) }
+                attempt.stream?.let { stream ->
+                    ZjSocketKeeper.newerOpened()
+                    ZjSocketKeeper.keep(stream, false)
+                }
                 attempt.outcome
             }
         }
@@ -56,6 +78,19 @@ object ZjSocketProbe {
         val shown = result.path ?: ExternalBtPolicy.ZJ_SOCKET_PATHS.first()
         AppLog.i("NativeAA: [ZJ] probe $shown: ${result.outcome}" + (detail?.let { " ($it)" } ?: ""))
         return result
+    }
+
+    private fun dialStream(path: String): ProbeDialResult {
+        dialForTest?.let { return it(path) }
+        val attempt = ZjSocketConnector.connect(path)
+        val sock = attempt.socket ?: return ProbeDialResult(null, attempt.outcome, attempt.detail)
+        val stream = try {
+            ZjSharedStream(sock.inputStream, sock.outputStream, drains = false) { HctLocalSocket.close(sock) }
+        } catch (e: IOException) {
+            HctLocalSocket.close(sock)
+            return ProbeDialResult(null, ZjSocketPolicy.Outcome.TIMED_OUT, "stream setup failed: ${e.message}")
+        }
+        return ProbeDialResult(stream, attempt.outcome, attempt.detail)
     }
 
     /**

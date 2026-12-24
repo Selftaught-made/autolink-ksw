@@ -32,9 +32,11 @@ class KswModuleTest {
     private fun control() = object : ZjControlPort {
         init { mostReaders.accumulateAndGet(readers.incrementAndGet(), ::maxOf); controls.incrementAndGet() }
         override fun read(timeoutMs: Int) = lines.poll(2, TimeUnit.MILLISECONDS)?.toByteArray() ?: ByteArray(0)
-        override fun write(bytes: ByteArray) = true
+        override fun write(bytes: ByteArray): Boolean { if (String(bytes).contains("AT#IR")) present?.let(lines::add); return true }
         override fun close() { readers.decrementAndGet() }
     }
+    /** The phone that is on the module: like the real one, it is announced again after AT#IR. */
+    @Volatile private var present: String? = null
 
     private fun data(): ZjSharedStream {
         opened.incrementAndGet()
@@ -66,7 +68,9 @@ class KswModuleTest {
         live.set(true)
         assertTrue(m.preservePhone())
         iphones.single().close()
-        await("router has retired the lease") { time.addAndGet(10); !m.socketLive }
+        await("router has retired the lease") { time.addAndGet(10); !iphones.single().active }
+        Thread.sleep(50)
+        assertTrue("the socket stays open", m.socketLive)
         assertEquals("01:23:45:67:89:AB", KswModule.sessionPhone(true))
         assertNull(KswModule.sessionPhone(false))
         m.forgetPhone()
@@ -127,16 +131,18 @@ class KswModuleTest {
     }
 
     @Test
-    fun `the socket stays closed while Android Auto or CarPlay is busy`() {
+    fun `while Android Auto or CarPlay is busy the socket is only held open`() {
         val carPlay = java.util.concurrent.atomic.AtomicBoolean()
         KswModule.androidAuto = { true }
-        module(carPlay::get).ready()
+        val m = module(carPlay::get).also { it.ready() }
+        await("held open") { m.socketOpened }
+        lines.add("IS100123456789ABIE\r\n")
         Thread.sleep(100)
-        assertEquals(0, opened.get())
         carPlay.set(true)
         KswModule.androidAuto = { false }
         Thread.sleep(100)
-        assertEquals(0, opened.get())
+        assertEquals(1, opened.get())
+        assertEquals("nobody is served", 0, iphones.size)
     }
 
     @Test
@@ -191,6 +197,7 @@ class KswModuleTest {
         time.addAndGet(60_000)
         Thread.sleep(50)
         assertEquals("stopped means stopped, also when it comes back", 1, iphones.size)
+        present = "IS100123456789ABIE\r\n"
         m.ready()
         time.addAndGet(ZjModuleRouter.REARM_MS)
         await("brought back by the user") { iphones.size == 2 }
@@ -244,7 +251,7 @@ class KswModuleTest {
     }
 
     @Test
-    fun `the next one listens at once, but opens no socket while a phone still talks into the old one`() {
+    fun `the next one opens its socket at once, and the old one stays open until then`() {
         val first = module().also { it.ready() }
         await("armed") { first.socketOpened }
         fromPhone.add(byteArrayOf(8))
@@ -255,9 +262,7 @@ class KswModuleTest {
         Thread.sleep(50)
         lines.add("IS100123456789ABIE\r\n")
         await("iPhone seen") { KswModule.iphoneConnected }
-        assertEquals(1, opened.get())
-        assertEquals(0, iphones.size)
-        await("served once the phone is silent") { iphones.size == 1 }
+        await("served") { iphones.size == 1 }
         assertEquals(2, opened.get())
         assertEquals(1, mostReaders.get())
     }
@@ -331,10 +336,7 @@ class KswModuleTest {
         val second = module()
         second.close()
         await("the second one ended") { second.gone }
-        assertFalse("the first one still lets go of the socket", first.gone)
         val third = module().also { it.ready() }
-        Thread.sleep(300)
-        assertEquals("no second socket while the first one holds it", 1, opened.get())
         await("the first one let go") { first.gone }
         await("the third one opens it then") { opened.get() == 2 }
         // Set by the module right after the open returned.

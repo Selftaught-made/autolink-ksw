@@ -34,6 +34,7 @@ import com.andrerinas.openheadunit.connection.ConnectionStage
 import com.andrerinas.openheadunit.connection.ConnectionStageTracker
 import com.andrerinas.openheadunit.connection.wifi.FiveGhzChannelPolicy
 import com.andrerinas.openheadunit.connection.wifi.MacAddressPolicy
+import com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims
 import com.andrerinas.openheadunit.connection.wifi.WifiLauncherMode
 import com.andrerinas.openheadunit.connection.wifi.WirelessSleepHold
 import com.andrerinas.openheadunit.connection.wifi.modes.helper.HelperStrategy
@@ -61,9 +62,99 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class WifiDirectManager(private val context: Context) : WifiP2pManager.ConnectionInfoListener, WifiP2pManager.GroupInfoListener {
 
-    private companion object {
+    companion object {
         /** How many two-second rounds to spend waiting for the WiFi radio before saying it will not come on. */
         private const val MAX_WIFI_ENABLE_ATTEMPTS = 5
+
+        internal data class SharedGroupBand(
+            val band: NativeGroupBandPolicy.Band,
+            val requestedFrequencyMhz: Int,
+            val skipBandedRequest: Boolean,
+        )
+
+        internal fun nativeGroupNameSuffixSource(context: Context): String? =
+            AapService.wifiDirectName.value
+                ?: try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                        Settings.Global.getString(context.contentResolver, "device_name")
+                    } else null
+                } catch (_: Exception) {
+                    null
+                }
+
+        internal fun endpointRetirementOwed(context: Context): Boolean {
+            val s = App.provide(context).settings
+            return EndpointRetirementPolicy.owed(
+                s.wifiDirectAdvertisedIdentity, s.wifiDirectStableIdentity, s.wifiDirectGroupIdentity,
+                Build.VERSION.SDK_INT >= P2pIdentityRotationPolicy.NAMED_CREATE_SDK, s.wifiDirectRotationPending,
+            )
+        }
+
+        /**
+         * Shared group identity selection used by both Android Auto ([WifiDirectManager]) and
+         * CarPlay ([CarPlayWirelessManager]) so both phones see the same network name and respect
+         * pending endpoint retirement (CR7-04).
+         */
+        internal fun chooseSharedGroupIdentity(context: Context): P2pGroupIdentity.Named {
+            val appSettings = App.provide(context).settings
+            val advertised = appSettings.wifiDirectAdvertisedIdentity
+            if (advertised != null && endpointRetirementOwed(context)) {
+                AppLog.i(
+                    "WifiDirectManager: group identity: bringing up ${advertised.networkName} once more, " +
+                        "the network a WPP endpoint was advertised under, so a phone that stored it can " +
+                        "be told to drop it before the new identity goes on the air."
+                )
+                return P2pGroupIdentity.Named(advertised.networkName, advertised.passphrase, persistent = true)
+            }
+            val choice = P2pGroupIdentityPolicy.decide(
+                keepIdentity = appSettings.wifiDirectStableIdentity,
+                stored = appSettings.wifiDirectGroupIdentity,
+                deviceName = nativeGroupNameSuffixSource(context),
+                userSet = appSettings.wifiDirectIdentityUserSet,
+            )
+            choice.toStore?.let { appSettings.wifiDirectGroupIdentity = it }
+            AppLog.i("WifiDirectManager: ${choice.reason}")
+            return choice.identity
+        }
+
+        internal fun currentAssociatedStationFrequencyMhz(context: Context): Int = try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) 0
+            else {
+                val wifiManager = context.applicationContext
+                    .getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                val info = wifiManager?.connectionInfo
+                if (info != null && info.supplicantState == SupplicantState.COMPLETED && info.frequency > 0) {
+                    info.frequency
+                } else 0
+            }
+        } catch (_: Exception) {
+            0
+        }
+
+        /** Shared band/frequency policy used by both Android Auto and CarPlay on API 29+ (CR7-04). */
+        internal fun resolveSharedGroupBand(context: Context): SharedGroupBand {
+            val appSettings = App.provide(context).settings
+            val preference = P2pBandPreference.fromSetting(appSettings.wifiDirectBand)
+            val supports5Ghz = WifiBandCapability.supports5Ghz(context)
+            val band = NativeGroupBandPolicy.bandFor(preference, supports5Ghz)
+            val chosenChannel = appSettings.fiveGhzChannel
+            val userPinnedFrequency = NativeGroupBandPolicy.requestedFrequencyMhz(band, chosenChannel)
+            val stationMatchedFrequency = if (userPinnedFrequency > 0) 0
+                else NativeGroupBandPolicy.stationMatchedFrequencyMhz(band, chosenChannel, currentAssociatedStationFrequencyMhz(context))
+            val requestedFrequency = if (userPinnedFrequency > 0) userPinnedFrequency else stationMatchedFrequency
+            val skipBanded = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                NativeGroupBandPolicy.skipsBandedRequest(
+                    preference = preference,
+                    channelPinned = userPinnedFrequency > 0,
+                    refusedOnFingerprint = appSettings.wifiDirectBandedRefusedOn,
+                    currentFingerprint = Build.FINGERPRINT ?: "",
+                )
+            return SharedGroupBand(
+                band = band,
+                requestedFrequencyMhz = requestedFrequency,
+                skipBandedRequest = skipBanded,
+            )
+        }
 
         /** Where a head unit's baked-in WiFi country tends to live when telephony has none. */
         private val COUNTRY_PROPERTY_KEYS = listOf(
@@ -103,6 +194,8 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
     @Volatile private var manager: WifiP2pManager? = context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
     private var channel: WifiP2pManager.Channel? = null
     private var isGroupOwner = false
+    internal val isP2pClientConnectedForRecovery: Boolean?
+        get() = if (isGroupOwner) isClientConnected else null
     private var isConnected = false
     // Fields for checkStuckRetryBurst() below: track how tightly consecutive
     // CONNECTION_CHANGED broadcasts repeat, to detect a stuck retry loop.
@@ -489,15 +582,30 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             AppLog.i("WifiDirectManager: a later bring-up owns the group now, so the abandoned create leaves it alone.")
             return true
         }
-        markP2pRequest()
-        mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() {
-                AppLog.i("WifiDirectManager: the group that create made was removed with it.")
+        val removeNow = {
+            markP2pRequest()
+            runCatching {
+                mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        AppLog.i("WifiDirectManager: the group that create made was removed with it.")
+                    }
+                    override fun onFailure(reason: Int) {
+                        AppLog.w("WifiDirectManager: the group that create made could not be removed (${getP2pErrorString(reason)}).")
+                    }
+                })
             }
-            override fun onFailure(reason: Int) {
-                AppLog.w("WifiDirectManager: the group that create made could not be removed (${getP2pErrorString(reason)}).")
-            }
-        })
+            Unit
+        }
+        if (P2pGroupClaims.requestRemoval(
+                requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                override = P2pGroupClaims.RemovalOverride.NONE,
+                deferredRemoval = removeNow,
+            ) == P2pGroupClaims.RemovalDecision.ALLOWED
+        ) {
+            removeNow()
+        } else {
+            AppLog.i("WifiDirectManager: abandoned createGroup removal deferred — CarPlay holds a claim on the P2P group.")
+        }
         return true
     }
 
@@ -570,6 +678,8 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
 
     /** Set by [stop], cleared by the next bring-up. A group-info answer that lands between them describes a group that is going away. */
     @Volatile private var stopped = false
+    internal val isStopped: Boolean get() = stopped
+    internal val hasOpenChannel: Boolean get() = channel != null
 
     /** One token per checkGroupAndCreate run, so a stale safety timer cannot clear a later run's guard. */
     private var checkGroupAndCreateToken = 0
@@ -1099,13 +1209,27 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             val mgr = manager
             val ch = channel
             if (mgr != null && ch != null) {
-                mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() { createNewGroup(0) }
-                    override fun onFailure(reason: Int) {
-                        AppLog.w("WifiDirectManager: removeGroup during stuck-loop self-heal failed: ${getP2pErrorString(reason)}")
-                        createNewGroup(0)
-                    }
-                })
+                if (P2pGroupClaims.requestRemoval(
+                        requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                        override = P2pGroupClaims.RemovalOverride.NONE,
+                    ) == P2pGroupClaims.RemovalDecision.ALLOWED
+                ) {
+                    mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                        override fun onSuccess() { createNewGroup(0) }
+                        override fun onFailure(reason: Int) {
+                            AppLog.w("WifiDirectManager: removeGroup during stuck-loop self-heal failed: ${getP2pErrorString(reason)}")
+                            createNewGroup(0)
+                        }
+                    })
+                } else {
+                    adoptExistingOrCreateWhenRemovalRefused(
+                        mgr = mgr,
+                        ch = ch,
+                        gen = generation,
+                        why = "stuck-loop self-heal",
+                        onNoGroupExists = { createNewGroup(0) },
+                    )
+                }
             }
         }
     }
@@ -2057,6 +2181,18 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             lastKnownBssidIface = null
             if (supersededByStop(gen, "group recreate")) return@requestGroupInfo
             val groupCh = channel ?: return@requestGroupInfo
+            if (P2pGroupClaims.requestRemoval(
+                    requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                    override = P2pGroupClaims.RemovalOverride.NONE,
+                ) != P2pGroupClaims.RemovalDecision.ALLOWED
+            ) {
+                AppLog.i("WifiDirectManager: checkGroupAndCreate removal refused (CarPlay holds group); using existing group.")
+                checkGroupAndCreateInFlight = false
+                isGroupOwner = group.isGroupOwner
+                manager?.requestConnectionInfo(groupCh, this)
+                onGroupInfoAvailable(group)
+                return@requestGroupInfo
+            }
             manager?.removeGroup(groupCh, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
                     checkGroupAndCreateInFlight = false
@@ -2189,7 +2325,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             "WifiDirectManager: a new WiFi Direct identity was asked for now (" +
                 "${P2pIdentityRotationPolicy.mechanism(Build.VERSION.SDK_INT)}); recreating the group."
         )
-        startNativeAaQuietHost()
+        startNativeAaQuietHost(userBandOrNameOverride = true)
     }
 
     /**
@@ -2218,7 +2354,7 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
     }
 
     @SuppressLint("MissingPermission")
-    fun startNativeAaQuietHost() {
+    fun startNativeAaQuietHost(userBandOrNameOverride: Boolean = false) {
         // Two bring-ups fight over BUSY and the loser removes the winner's group; see
         // NativeBringUpReentryPolicy. The claim window covers the callers that hold one, this
         // covers the ones that cannot.
@@ -2401,11 +2537,21 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                     mgr.requestGroupInfo(ch, this)
                 } else {
                     nativeAdoptDecisionPending = false
-                    recreateNativeGroup(forceStandard = false)
+                    val override = if (userBandOrNameOverride) {
+                        P2pGroupClaims.RemovalOverride.USER_BAND_OR_NAME_CHANGE
+                    } else {
+                        P2pGroupClaims.RemovalOverride.NONE
+                    }
+                    recreateNativeGroup(forceStandard = false, override = override)
                 }
             }
         } else {
-            recreateNativeGroup(forceStandard = false)
+            val override = if (userBandOrNameOverride) {
+                P2pGroupClaims.RemovalOverride.USER_BAND_OR_NAME_CHANGE
+            } else {
+                P2pGroupClaims.RemovalOverride.NONE
+            }
+            recreateNativeGroup(forceStandard = false, override = override)
         }
     }
 
@@ -2805,6 +2951,20 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
             handler.postDelayed({ createQuietGroup(nextRetry) }, 2000L)
             return
         }
+        if (P2pGroupClaims.requestRemoval(
+                requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                override = P2pGroupClaims.RemovalOverride.NONE,
+            ) != P2pGroupClaims.RemovalDecision.ALLOWED
+        ) {
+            adoptExistingOrCreateWhenRemovalRefused(
+                mgr = mgr,
+                ch = ch,
+                gen = generation,
+                why = "retryQuietGroup",
+                onNoGroupExists = { handler.postDelayed({ createQuietGroup(nextRetry) }, 2000L) },
+            )
+            return
+        }
         invalidateNativeGroupCredentials("the create was refused and is being retried")
         markP2pRequest()
         mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
@@ -2819,53 +2979,15 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
      * install runs before the P2P name has arrived, which is how a unit ended up called "HeadUnit"
      * for good.
      */
-    private fun nativeGroupNameSuffixSource(): String? =
-        AapService.wifiDirectName.value
-            ?: try {
-                // Global and its device_name setting were introduced in API 17.
-                // A missing name uses the existing suffix fallback, not a failed group creation.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-                    Settings.Global.getString(context.contentResolver, "device_name")
-                } else null
-            } catch (e: Exception) {
-                null
-            }
+    private fun nativeGroupNameSuffixSource(): String? = nativeGroupNameSuffixSource(context)
 
     /**
      * The name and passphrase to ask for. The rules are [P2pGroupIdentityPolicy]'s; this only reads
      * the kept pair, writes one back when the policy has just drawn it, and logs which it was.
      */
-    private fun chooseNativeGroupIdentity(): P2pGroupIdentity.Named {
-        val appSettings = App.provide(context).settings
-        val advertised = appSettings.wifiDirectAdvertisedIdentity
-        if (advertised != null && endpointRetirementOwed()) {
-            // A phone that stored the endpoint joins this pair or nothing, so it goes up once more
-            // for that phone's dial to be rejected before the new identity replaces it.
-            AppLog.i(
-                "WifiDirectManager: group identity: bringing up ${advertised.networkName} once more, " +
-                    "the network a WPP endpoint was advertised under, so a phone that stored it can " +
-                    "be told to drop it before the new identity goes on the air."
-            )
-            return P2pGroupIdentity.Named(advertised.networkName, advertised.passphrase, persistent = true)
-        }
-        val choice = P2pGroupIdentityPolicy.decide(
-            keepIdentity = appSettings.wifiDirectStableIdentity,
-            stored = appSettings.wifiDirectGroupIdentity,
-            deviceName = nativeGroupNameSuffixSource(),
-            userSet = appSettings.wifiDirectIdentityUserSet,
-        )
-        choice.toStore?.let { appSettings.wifiDirectGroupIdentity = it }
-        AppLog.i("WifiDirectManager: ${choice.reason}")
-        return choice.identity
-    }
+    private fun chooseNativeGroupIdentity(): P2pGroupIdentity.Named = chooseSharedGroupIdentity(context)
 
-    private fun endpointRetirementOwed(): Boolean {
-        val s = App.provide(context).settings
-        return EndpointRetirementPolicy.owed(
-            s.wifiDirectAdvertisedIdentity, s.wifiDirectStableIdentity, s.wifiDirectGroupIdentity,
-            Build.VERSION.SDK_INT >= P2pIdentityRotationPolicy.NAMED_CREATE_SDK, s.wifiDirectRotationPending,
-        )
-    }
+    private fun endpointRetirementOwed(): Boolean = endpointRetirementOwed(context)
 
     private fun isRetiringGroup(ssid: String, psk: String): Boolean {
         val s = App.provide(context).settings
@@ -2929,6 +3051,20 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                             return
                         }
                         if (reason == 2 && retryCount < MAX_NATIVE_STANDARD_CREATE_RETRIES) {
+                            if (P2pGroupClaims.requestRemoval(
+                                    requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                                    override = P2pGroupClaims.RemovalOverride.NONE,
+                                ) != P2pGroupClaims.RemovalDecision.ALLOWED
+                            ) {
+                                adoptExistingOrCreateWhenRemovalRefused(
+                                    mgr = mgr,
+                                    ch = ch,
+                                    gen = gen,
+                                    why = "standard createGroup BUSY",
+                                    onNoGroupExists = { handler.postDelayed({ standardCreateGroup(mgr, ch, retryCount + 1, groupMode) }, 2000L) },
+                                )
+                                return
+                            }
                             AppLog.w("WifiDirectManager: standard createGroup failed ($reasonStr), removing group and retrying standard in 2s...")
                             invalidateNativeGroupCredentials("the standard create was refused and is being retried")
                             markP2pRequest()
@@ -2975,6 +3111,20 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                     return
                 }
                 if (reason == 2 && retryCount < MAX_NATIVE_STANDARD_CREATE_RETRIES) {
+                    if (P2pGroupClaims.requestRemoval(
+                            requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                            override = P2pGroupClaims.RemovalOverride.NONE,
+                        ) != P2pGroupClaims.RemovalDecision.ALLOWED
+                    ) {
+                        adoptExistingOrCreateWhenRemovalRefused(
+                            mgr = mgr,
+                            ch = ch,
+                            gen = gen,
+                            why = "plain standard createGroup BUSY",
+                            onNoGroupExists = { handler.postDelayed({ standardCreateGroup(mgr, ch, retryCount + 1, groupMode) }, 2000L) },
+                        )
+                        return
+                    }
                     AppLog.w("WifiDirectManager: standard createGroup failed ($reasonStr), removing group and retrying standard in 2s...")
                     invalidateNativeGroupCredentials("the standard create was refused and is being retried")
                     markP2pRequest()
@@ -3103,6 +3253,21 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
     private fun removeGroupAndRetryNative5Ghz() {
         val mgr = manager ?: return
         val ch = channel ?: return
+        // CR7-05: automatic 5 GHz band-mismatch retry is NOT an override of another owner's claim.
+        if (P2pGroupClaims.requestRemoval(
+                requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                override = P2pGroupClaims.RemovalOverride.NONE,
+            ) != P2pGroupClaims.RemovalDecision.ALLOWED
+        ) {
+            adoptExistingOrCreateWhenRemovalRefused(
+                mgr = mgr,
+                ch = ch,
+                gen = generation,
+                why = "5 GHz band-mismatch retry",
+                onNoGroupExists = { delayedCreateQuietGroup(0) },
+            )
+            return
+        }
         invalidateNativeGroupCredentials("retrying the 5 GHz band")
         val gen = generation
         mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
@@ -3129,10 +3294,38 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
      * deletePersistentGroup is refused from Android 11, which is well above that range.
      */
     @SuppressLint("MissingPermission")
-    private fun recreateNativeGroup(forceStandard: Boolean) {
+    private fun recreateNativeGroup(forceStandard: Boolean) =
+        recreateNativeGroup(forceStandard, P2pGroupClaims.RemovalOverride.NONE)
+
+    @SuppressLint("MissingPermission")
+    private fun recreateNativeGroup(
+        forceStandard: Boolean,
+        override: P2pGroupClaims.RemovalOverride,
+    ) {
         nativeGroupWasRead = false
         val mgr = manager ?: return
         val ch = channel ?: return
+        val create = {
+            if (forceStandard) standardCreateGroup(mgr, ch, 0, NATIVE_GROUP_MODE_STANDARD_FALLBACK)
+            else delayedCreateQuietGroup(0)
+        }
+        if (P2pGroupClaims.requestRemoval(
+                requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                override = override,
+            ) != P2pGroupClaims.RemovalDecision.ALLOWED
+        ) {
+            adoptExistingOrCreateWhenRemovalRefused(
+                mgr = mgr,
+                ch = ch,
+                gen = generation,
+                why = "recreateNativeGroup",
+                onNoGroupExists = {
+                    claimNativeCreateWindow("creating group after refused removal with no group up")
+                    create()
+                },
+            )
+            return
+        }
         // Before the async removeGroup below, not after it: the manual poke re-inits the mode and
         // immediately asks for a credential refresh, which landed in this gap and started a second
         // create chain.
@@ -3140,10 +3333,6 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
         invalidateNativeGroupCredentials("recreating the group")
         val gen = generation
         val appSettings = App.provide(context).settings
-        val create = {
-            if (forceStandard) standardCreateGroup(mgr, ch, 0, NATIVE_GROUP_MODE_STANDARD_FALLBACK)
-            else delayedCreateQuietGroup(0)
-        }
         val createFresh = {
             // The removeGroup below is the teardown a user exit relies on. If stop() ran while it was
             // in flight, recreating here puts a group back up that nothing is managing and that the
@@ -3524,42 +3713,64 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
         ch: WifiP2pManager.Channel?,
         stamp: Long,
         closable: Boolean,
+        override: P2pGroupClaims.RemovalOverride = P2pGroupClaims.RemovalOverride.NONE,
+        onRemovalDone: (() -> Unit)? = null,
     ) {
         if (mgr == null || ch == null) {
-            finishTeardown(ch, stamp, "now", closable)
+            finishTeardown(ch, stamp, "now", closable, onRemovalDone)
             return
         }
-        val done = AtomicBoolean(false)
-        val timer = Handler(Looper.getMainLooper())
-        val finish = { how: String ->
-            if (done.compareAndSet(false, true)) {
-                finishTeardown(ch, stamp, how, closable)
+        val executeNow = {
+            val done = AtomicBoolean(false)
+            val timer = Handler(Looper.getMainLooper())
+            val finish = { how: String ->
+                if (done.compareAndSet(false, true)) {
+                    finishTeardown(ch, stamp, how, closable, onRemovalDone)
+                }
+            }
+            val fallback = Runnable { finish("fallback") }
+            timer.postDelayed(fallback, P2pChannelClosePolicy.CLOSE_FALLBACK_MS)
+            try {
+                mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        AppLog.d("WifiDirectManager: Final group removal success")
+                        timer.removeCallbacks(fallback)
+                        finish("after group removal")
+                    }
+                    override fun onFailure(reason: Int) {
+                        AppLog.d("WifiDirectManager: Final group removal failed: $reason")
+                        timer.removeCallbacks(fallback)
+                        finish("after group removal")
+                    }
+                })
+            } catch (e: Exception) {
+                AppLog.w("WifiDirectManager: Final group removal threw: ${e.message}")
+                timer.removeCallbacks(fallback)
+                finish("now")
             }
         }
-        val fallback = Runnable { finish("fallback") }
-        timer.postDelayed(fallback, P2pChannelClosePolicy.CLOSE_FALLBACK_MS)
-        try {
-            mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() {
-                    AppLog.d("WifiDirectManager: Final group removal success")
-                    timer.removeCallbacks(fallback)
-                    finish("after group removal")
-                }
-                override fun onFailure(reason: Int) {
-                    AppLog.d("WifiDirectManager: Final group removal failed: $reason")
-                    timer.removeCallbacks(fallback)
-                    finish("after group removal")
-                }
-            })
-        } catch (e: Exception) {
-            AppLog.w("WifiDirectManager: Final group removal threw: ${e.message}")
-            timer.removeCallbacks(fallback)
-            finish("now")
+        if (P2pGroupClaims.requestRemoval(
+                requester = P2pGroupClaims.Owner.ANDROID_AUTO,
+                override = override,
+                deferredRemoval = executeNow,
+                onDeferredDiscarded = { finishTeardown(ch, stamp, "deferred superseded", closable, onRemovalDone) },
+            ) == P2pGroupClaims.RemovalDecision.ALLOWED
+        ) {
+            executeNow()
+        } else {
+            AppLog.i("WifiDirectManager: Final group removal deferred — CarPlay holds a claim on the P2P group; keeping channel until owed removal runs.")
+            onRemovalDone?.invoke()
         }
     }
 
     /** Closes [ch] when [closable] and the platform allows it, and records what this stop finished. */
-    private fun finishTeardown(ch: WifiP2pManager.Channel?, stamp: Long, how: String, closable: Boolean = true) {
+    private fun finishTeardown(
+        ch: WifiP2pManager.Channel?,
+        stamp: Long,
+        how: String,
+        closable: Boolean = true,
+        onRemovalDone: (() -> Unit)? = null,
+    ) {
         var closed = ch == null
         if (ch != null && closable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             try {
@@ -3573,9 +3784,45 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
         P2pTeardownTracker.update {
             if (it?.stoppedAtMs == stamp) it.copy(groupRemoved = true, channelClosed = closed) else it
         }
+        onRemovalDone?.invoke()
     }
 
-    fun stop(keepGroup: Boolean = false) {
+    /**
+     * CR8-06: When CarPlay holds a claim so Android Auto cannot remove an existing group, check
+     * whether a group actually exists first. If one exists, adopt/read it; if NO group exists,
+     * proceed to create one without removal so neither side stalls with no network.
+     */
+    @SuppressLint("MissingPermission")
+    private fun adoptExistingOrCreateWhenRemovalRefused(
+        mgr: WifiP2pManager,
+        ch: WifiP2pManager.Channel,
+        gen: Int,
+        why: String,
+        onNoGroupExists: () -> Unit,
+    ) {
+        AppLog.i("WifiDirectManager: $why removal refused (CarPlay holds group); checking whether a group exists.")
+        markP2pRequest()
+        mgr.requestGroupInfo(ch) { group ->
+            if (supersededByStop(gen, "$why refused-removal check")) return@requestGroupInfo
+            if (group != null && group.isGroupOwner && !group.networkName.isNullOrBlank()) {
+                AppLog.i("WifiDirectManager: existing P2P group found (${group.networkName}); using it instead of recreating.")
+                isGroupOwner = true
+                mgr.requestConnectionInfo(ch, this)
+                onGroupInfoAvailable(group)
+            } else {
+                AppLog.i("WifiDirectManager: no P2P group exists despite CarPlay claim; proceeding to create one without removal.")
+                onNoGroupExists()
+            }
+        }
+    }
+
+    fun stop(keepGroup: Boolean = false) = stopWithOverride(keepGroup = keepGroup, override = P2pGroupClaims.RemovalOverride.NONE)
+
+    internal fun stopWithOverride(
+        keepGroup: Boolean = false,
+        override: P2pGroupClaims.RemovalOverride = P2pGroupClaims.RemovalOverride.NONE,
+        onRemovalDone: (() -> Unit)? = null,
+    ) {
         AppLog.i("WifiDirectManager: Stopping and cleaning up...")
         // Closed below, so nothing that lands after this stop can ask the framework on it.
         val ch = channel
@@ -3584,10 +3831,16 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
         P2pTeardownTracker.update {
             P2pTeardown(stopped = true, groupRemoved = false, channelClosed = false, keptGroup = false, stoppedAtMs = stamp)
         }
-        WifiBandCapability.reportSessionFrequency(0)
+        // CR8-01: withdraw old group credentials whenever the group is not being kept so
+        // NativeAaHandshakeManager never hands out credentials for a removed network.
+        if (!keepGroup) {
+            invalidateNativeGroupCredentials("stopping ($override)")
+        } else {
+            WifiBandCapability.reportSessionFrequency(0)
+            credentialsEpoch++
+        }
         generation++
         stopped = true
-        credentialsEpoch++
         isGroupCreatingOrCreated = false
         // Counted per bring-up, not per process: a mode the user re-arms is asking us to try again.
         wifiEnableAttempts = 0
@@ -3658,12 +3911,13 @@ class WifiDirectManager(private val context: Context) : WifiP2pManager.Connectio
                         closeChannel = { closeKeptChannel(ch) },
                     )
                 }
+                onRemovalDone?.invoke()
             }
             P2pChannelClosePolicy.Decision.CLOSE_AFTER_REMOVAL ->
-                removeGroupThenClose(mgr, ch, stamp, closable = true)
-            P2pChannelClosePolicy.Decision.CLOSE_NOW -> finishTeardown(ch, stamp, "now")
+                removeGroupThenClose(mgr, ch, stamp, closable = true, override = override, onRemovalDone = onRemovalDone)
+            P2pChannelClosePolicy.Decision.CLOSE_NOW -> finishTeardown(ch, stamp, "now", onRemovalDone = onRemovalDone)
             P2pChannelClosePolicy.Decision.NOT_CLOSABLE ->
-                if (removalOwed) removeGroupThenClose(mgr, ch, stamp, closable = false) else finishTeardown(ch, stamp, "now")
+                if (removalOwed) removeGroupThenClose(mgr, ch, stamp, closable = false, override = override, onRemovalDone = onRemovalDone) else finishTeardown(ch, stamp, "now", onRemovalDone = onRemovalDone)
         }
 
         isGroupOwner = false

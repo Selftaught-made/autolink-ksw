@@ -24,6 +24,9 @@ interface BoxVideoSink {
     fun unhookKeyframeRequests()
     fun stop(reason: String)
 
+    /** CR7-14: total frames dropped by the underlying video decoder so CarPlay can fall back to 30 fps next session. */
+    fun droppedFrames(): Long = 0L
+
     /** This sink as it is now: once it was stopped, what goes through the returned one reaches nothing. */
     fun lease(): BoxVideoSink = this
 }
@@ -66,6 +69,8 @@ class VideoDecoderBoxSink(private val videoDecoder: VideoDecoder) : BoxVideoSink
     override fun selectFormat(width: Int, height: Int, fps: Int) {
         videoDecoder.selectFormat(width, height, fps)
     }
+
+    override fun droppedFrames(): Long = videoDecoder.sessionHealth().framesDropped
 
     /** Advanced by [stop]; a lease decodes only while it is the one it was made at. */
     private val generation = java.util.concurrent.atomic.AtomicInteger()

@@ -28,6 +28,10 @@ data class CarPlayNativeOptions(
     val displaySizePreset: SystemOptimizer.DisplaySizePreset? = null,
     val showOemIcon: Boolean = true,
     val oemIcons: List<InfoPlist.Icon> = emptyList(),
+    /** CR7-14 / O6: CarPlay-only FPS setting (Automatic default, 30, 60). Independent of Android Auto's fpsLimit. */
+    val fpsMode: Settings.CarPlayFpsMode = Settings.CarPlayFpsMode.AUTO,
+    /** CR7-15: CarPlay test setting (OFF by default) switching primaryInputDevice from 3 (knobs) to 1 (touch). */
+    val primaryInputTouch: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_FPS = 60
@@ -46,15 +50,24 @@ data class CarPlayNativeOptions(
                 else -> systemNightNow
             }
             val showOem = !settings.hideExitButton
+            val cpFpsMode = settings.carPlayFpsMode
+            val cpRequestedFps = when (cpFpsMode) {
+                Settings.CarPlayFpsMode.FPS_30 -> CarPlayFpsPolicy.CAP_FPS
+                Settings.CarPlayFpsMode.FPS_60 -> DEFAULT_FPS
+                // CR8-12: Automatic uses today's rule including stored fpsLimit as the requested rate.
+                Settings.CarPlayFpsMode.AUTO -> settings.fpsLimit
+            }
             return CarPlayNativeOptions(
                 rightHandDrive = settings.rightHandDrive,
                 nightMode = night,
                 disableAudioOutput = !settings.enableAudioSink,
-                fps = settings.fpsLimit,
+                fps = cpRequestedFps,
                 overrideDpi = settings.carPlayDpi,
                 displaySizePreset = displaySizePreset,
                 showOemIcon = showOem,
                 oemIcons = if (showOem) oemIcons else emptyList(),
+                fpsMode = cpFpsMode,
+                primaryInputTouch = settings.carPlayTouchPrimaryInput,
             )
         }
     }
@@ -81,9 +94,45 @@ object CarPlayFpsPolicy {
         CAPABILITY_UNKNOWN,
         CAPPED_SUSTAINS_30,
         CAPPED_BEST_EFFORT_UNPROVEN_30,
+        FORCED_60_RATE_SUPPORTED,
+        CAPPED_RATE_UNSUPPORTED_30,
+        CAPPED_DROPPED_FRAMES_30,
     }
 
     data class Decision(val fps: Int, val reason: Reason)
+
+    /**
+     * CR7-14 / O6 / O9: CarPlay-only FPS policy.
+     * - [Settings.CarPlayFpsMode.AUTO] equals today's [decide] rule (30 on units reporting sustains=false).
+     * - [Settings.CarPlayFpsMode.FPS_30] always offers 30.
+     * - [Settings.CarPlayFpsMode.FPS_60] skips the `sustains=false` cap ONLY when [rateSupported] == true;
+     *   if [rateSupported] is false or null (O9), stays at 30.
+     * - [droppedFramesFallback] caps the NEXT session to 30 after dropped frames occurred in a >30 fps session.
+     */
+    fun decideForMode(
+        mode: Settings.CarPlayFpsMode,
+        requestedFps: Int = CarPlayNativeOptions.DEFAULT_FPS,
+        sustainsRequestedFps: Boolean? = null,
+        sustainsCapFps: Boolean? = null,
+        rateSupported: Boolean? = null,
+        droppedFramesFallback: Boolean = false,
+    ): Decision {
+        if (mode == Settings.CarPlayFpsMode.FPS_30) {
+            return Decision(CAP_FPS, Reason.WITHIN_CAP)
+        }
+        if (droppedFramesFallback) {
+            return Decision(CAP_FPS, Reason.CAPPED_DROPPED_FRAMES_30)
+        }
+        if (mode == Settings.CarPlayFpsMode.FPS_60) {
+            return if (rateSupported == true) {
+                val r = if (sustainsRequestedFps == true) Reason.REQUESTED_SUSTAINED else Reason.FORCED_60_RATE_SUPPORTED
+                Decision(CarPlayNativeOptions.MAX_FPS, r)
+            } else {
+                Decision(CAP_FPS, Reason.CAPPED_RATE_UNSUPPORTED_30)
+            }
+        }
+        return decide(requestedFps, sustainsRequestedFps, sustainsCapFps)
+    }
 
     fun decide(
         requestedFps: Int,
@@ -108,6 +157,16 @@ object CarPlayFpsPolicy {
         sustainsRequestedFps: Boolean? = null,
         sustainsCapFps: Boolean? = null,
     ): Int = decide(requestedFps, sustainsRequestedFps, sustainsCapFps).fps
+
+    /** CR7-14: formats MediaCodec supported performance points on API 29+ for diagnostic logging without altering DecoderCapabilityReport. */
+    internal fun formatPerformancePoints(codecName: String?, mimeType: String): String {
+        if (codecName.isNullOrBlank() || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return "n/a"
+        return runCatching {
+            val caps = com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport.capabilitiesOf(codecName, mimeType)
+            val pts = caps?.videoCapabilities?.supportedPerformancePoints
+            if (pts.isNullOrEmpty()) "none" else pts.joinToString(",") { it.toString() }
+        }.getOrDefault("unavailable")
+    }
 }
 
 /** The /info input of a session. Stage 2 plays media in LPCM only, so it offers no HEVC, no cluster, no AAC on 102 and no Opus; over Wi-Fi it has both. */
@@ -130,6 +189,8 @@ object CarPlayNativeInfo {
         overKswModule: Boolean = false,
         sustainsRequestedFps: Boolean? = null,
         sustains30Fps: Boolean? = null,
+        rateSupported: Boolean? = null,
+        droppedFramesFallback: Boolean = false,
     ): InfoPlist.Config {
         val (width, height) = CarPlayBoxMessages.openSize(displayWidth, displayHeight)
         val effectiveDpi = CarPlayDpiPolicy.effectiveDpi(
@@ -139,11 +200,14 @@ object CarPlayNativeInfo {
             systemDensityDpi = densityDpi,
             preset = options.displaySizePreset,
         )
-        val effectiveFps = CarPlayFpsPolicy.effectiveFps(
+        val effectiveFps = CarPlayFpsPolicy.decideForMode(
+            mode = options.fpsMode,
             requestedFps = options.fps,
             sustainsRequestedFps = sustainsRequestedFps,
             sustainsCapFps = sustains30Fps,
-        ).toLong()
+            rateSupported = rateSupported,
+            droppedFramesFallback = droppedFramesFallback,
+        ).fps.toLong()
         return InfoPlist.Config(
             deviceName = product.name,
             deviceId = deviceId,
@@ -175,6 +239,7 @@ object CarPlayNativeInfo {
             wirelessMediaAudio = wireless,
             kswMainMedia = wireless && overKswModule && !options.disableAudioOutput,
             kswModule = wireless && overKswModule,
+            primaryInputTouch = options.primaryInputTouch,
         )
     }
 }

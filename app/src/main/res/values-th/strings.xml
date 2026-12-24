@@ -16,7 +16,7 @@
 
     <!-- Connection mode selector -->
     <string name="connection_mode">โหมดการเชื่อมต่อ</string>
-    <string name="connection_mode_help">เลือกวิธีที่อุปกรณ์นี้เชื่อมต่อกับโทรศัพท์ ได้แก่ USB, Wi-Fi, โหมดตนเอง หรือผสมกัน หน้าจอหลักและการตั้งค่าจะแสดงเฉพาะตัวเลือกของวิธีที่คุณเลือก หากไม่ได้เลือก Wi-Fi แอปจะไม่เริ่มการเชื่อมต่อไร้สายในเบื้องหลัง</string>
+    <string name="connection_mode_help">เลือกวิธีที่อุปกรณ์นี้เชื่อมต่อกับโทรศัพท์ ได้แก่ USB, Wi-Fi, โหมดตนเอง หรือผสมกัน หน้าจอหลักและการตั้งค่าจะแสดงเฉพาะตัวเลือกของวิธีที่คุณเลือก หากไม่ได้เลือก Wi-Fi แอปจะไม่เริ่มการเชื่อมต่อไร้สายในเบื้องหลัง หากไม่ได้เลือก USB แอปจะไม่เชื่อมต่อโทรศัพท์ที่เสียบอยู่โดยอัตโนมัติ อะแดปเตอร์ไร้สายที่เสียบกับพอร์ต USB ต้องเลือก USB ไว้</string>
     <string name="connection_kind_usb_cable">สาย USB (โดยตรง)</string>
     <string name="connection_kind_usb_wireless_adapter">อะแดปเตอร์ไร้สาย USB</string>
     <string name="connection_kind_wifi">Wi-Fi</string>
@@ -26,7 +26,7 @@
     <string name="onb_next">ถัดไป</string>
     <string name="onb_skip">ข้าม</string>
     <string name="onb_ready_finish">เสร็จสิ้น</string>
-    <string name="onb_welcome_title">ยินดีต้อนรับสู่ Open Headunit</string>
+    <string name="onb_welcome_title">ยินดีต้อนรับสู่ AutoLink</string>
     <string name="onb_welcome_body">การตั้งค่าด่วนนี้จะสแกนอุปกรณ์ของคุณและเลือกการตั้งค่าวิดีโอ การแสดงผล และโหมดกลางคืนที่ดีที่สุดสำหรับคุณ คุณสามารถเปลี่ยนทุกอย่างได้ในภายหลังในการตั้งค่า</string>
     <string name="onb_safety_title">ปลอดภัยไว้ก่อน</string>
     <string name="onb_safety_accept">ฉันได้อ่านและยอมรับข้อกำหนดแล้ว</string>
@@ -121,7 +121,7 @@
     <string name="onb_vehicle_title">รถของคุณ</string>
     <string name="onb_vehicle_input_hint">ยี่ห้อหรือชื่อ</string>
     <string name="onb_vehicle_help_aa">ชื่อนี้จะถูกส่งไปยัง Android Auto โดยจะแสดงในประวัติการเชื่อมต่อของโทรศัพท์และบนหน้าจอต้อนรับของ Android Auto</string>
-    <string name="onb_vehicle_help_sideload">การเลือกยี่ห้อรถจริงจะแสดงโลโก้ของยี่ห้อนั้นบนปุ่มออกจาก Android Auto ด้วย แต่ Android Auto จะหยุดแสดงแอปที่คุณติดตั้งจากภายนอก Play Store คงค่า \"Google\" หรือ \"Open Headunit\" ไว้หากคุณใช้แอปเหล่านั้น</string>
+    <string name="onb_vehicle_help_sideload">การเลือกยี่ห้อรถจริงจะแสดงโลโก้ของยี่ห้อนั้นบนปุ่มออกจาก Android Auto ด้วย แต่ Android Auto จะหยุดแสดงแอปที่คุณติดตั้งจากภายนอก Play Store คงค่า \"Google\" หรือ \"AutoLink\" ไว้หากคุณใช้แอปเหล่านั้น</string>
     <string name="onb_vehicle_help_advanced">คุณสามารถปรับแต่งรายละเอียดรถของคุณได้ในแท็บขั้นสูง เราไม่ได้ใช้ข้อมูลนี้ ข้อมูลนี้จะถูกส่งไปยัง Android Auto เท่านั้นเนื่องจากจำเป็นต้องใช้</string>
     <string-array name="vehicle_brands">
         <item>Google</item>
@@ -308,6 +308,7 @@
     <string name="night_overlay_speed_value">%1$d กม./ชม.</string>
     <string name="night_mode">โหมดมืด (Android Auto)</string>
     <string name="night_mode_carplay">โหมดมืด (CarPlay)</string>
+    <string name="night_mode_both">Dark Mode (Android Auto &amp; CarPlay)</string>
     <string name="night_mode_help">เลือกว่า Android Auto จะแสดงหน้าตามืดเมื่อใด แอปบอกโทรศัพท์ว่าเป็นกลางวันหรือกลางคืน แล้วโทรศัพท์จะเปลี่ยนหน้าจอของตัวเอง Auto จะทำตามเวลาพระอาทิตย์ขึ้นและตก Car Headlight Signal อ่านสัญญาณ ILL+ ในอุปกรณ์ที่รายงานค่านี้ โหมดอื่นทำงานเหมือนการตั้งค่าของแอปด้านบน</string>
     <string name="night_mode_threshold">เกณฑ์โหมดกลางคืน</string>
     <string name="enter_threshold_value">ป้อนค่าเกณฑ์</string>
@@ -466,7 +467,7 @@
     <string name="aux_output_android_display">จอแสดงผล Android อื่น (HDMI, USB-C)</string>
     <string name="aux_output_network">สตรีมผ่านเครือข่าย</string>
     <string name="aux_output_ms912x">อะแดปเตอร์ USB HDMI (MacroSilicon)</string>
-    <string name="aux_output_usb_display">จอแสดงผล USB ของ Open Headunit</string>
+    <string name="aux_output_usb_display">จอแสดงผล USB ของ AutoLink</string>
     <string name="aux_output_rtp_push">ส่ง RTP ไปยังที่อยู่</string>
     <string name="aux_rtp_destination">ที่อยู่ของตัวรับ</string>
     <string name="aux_rtp_destination_unset">ไม่ได้ตั้งค่า</string>
@@ -482,9 +483,9 @@
     <string name="aux_ms912x_format">รูปแบบพิกเซลของอะแดปเตอร์</string>
     <string name="aux_ms912x_format_yuv">YUV 4:2:2 (เร็วกว่า)</string>
     <string name="aux_ms912x_format_rgb">RGB (คมชัดกว่า ใช้กับ 1920x1080 ไม่ได้)</string>
-    <string name="aux_ms912x_hint_attached">เสียบอะแดปเตอร์ MacroSilicon อยู่ เลือกโหมดที่จอของคุณรองรับ เพราะอะแดปเตอร์ไม่ปรับขนาดภาพ เมื่อ Android ถาม ให้อนุญาตให้ Open Headunit เปิดเป็นค่าเริ่มต้น เพื่อให้สิทธิ์คงอยู่</string>
+    <string name="aux_ms912x_hint_attached">เสียบอะแดปเตอร์ MacroSilicon อยู่ เลือกโหมดที่จอของคุณรองรับ เพราะอะแดปเตอร์ไม่ปรับขนาดภาพ เมื่อ Android ถาม ให้อนุญาตให้ AutoLink เปิดเป็นค่าเริ่มต้น เพื่อให้สิทธิ์คงอยู่</string>
     <string name="aux_ms912x_hint_missing">ไม่ได้เสียบอะแดปเตอร์ MacroSilicon ใช้ได้กับอะแดปเตอร์ USB-HDMI ที่ใช้ชิป MS9120, MS912x หรือ MS9132 (รหัส USB 534d:6021, 534d:0821, 345f:9132) และต้องใช้ Android 5.0 ขึ้นไป</string>
-    <string name="aux_usb_display_missing">ไม่ได้เสียบจอแสดงผล USB ของ Open Headunit อุปกรณ์ใดที่ใช้โปรโตคอลนี้ก็ใช้ได้ อุปกรณ์อ้างอิงคือ Raspberry Pi Zero 2 W ที่รันตัวรับใน tools/second-screen</string>
+    <string name="aux_usb_display_missing">ไม่ได้เสียบจอแสดงผล USB ของ AutoLink อุปกรณ์ใดที่ใช้โปรโตคอลนี้ก็ใช้ได้ อุปกรณ์อ้างอิงคือ Raspberry Pi Zero 2 W ที่รันตัวรับใน tools/second-screen</string>
     <string name="aux_usb_display_unread">เสียบจอแสดงผล USB อยู่ แต่ยังไม่ได้อ่านค่า แตะด้านล่างเพื่ออนุญาตการเข้าถึงและอ่านขนาดของจอ</string>
     <string name="aux_usb_display_ready">จอแสดงผล USB พร้อมใช้งาน: %1$dx%2$d ที่ %3$d dpi ขนาดนี้จะแจ้งในการเชื่อมต่อครั้งถัดไป</string>
     <string name="aux_usb_display_check">อนุญาตการเข้าถึงและอ่านจอแสดงผล USB</string>
@@ -599,7 +600,7 @@
     <string name="usb_auto_connect_description">เชื่อมต่อกับอุปกรณ์ USB ที่รู้จักโดยอัตโนมัติเมื่อเปิดแอปพลิเคชัน</string>
     <string name="auto_start_bt_label">เริ่มอัตโนมัติเมื่อเชื่อมต่อบลูทูธ</string>
     <string name="auto_start_overlay_missing_hint">ยังไม่ได้รับสิทธิ์แสดงทับบนแอปอื่นๆ การเริ่มอัตโนมัติจะแสดงการแจ้งเตือนแทนการเปิดหน้าจอ แตะเพื่ออนุญาต</string>
-    <string name="auto_start_bt_description">เปิด Open Headunit โดยอัตโนมัติเมื่ออุปกรณ์บลูทูธเฉพาะเชื่อมต่อ</string>
+    <string name="auto_start_bt_description">เปิด AutoLink โดยอัตโนมัติเมื่ออุปกรณ์บลูทูธเฉพาะเชื่อมต่อ</string>
     <string name="auto_start_bt_help">เปิดแอปเมื่ออุปกรณ์บลูทูธที่เลือกตัวใดตัวหนึ่งเชื่อมต่อกับอุปกรณ์นี้ เช่น โทรศัพท์หรือบลูทูธของรถ จะไม่มีอะไรเกิดขึ้นขณะที่ Android Auto เชื่อมต่ออยู่แล้ว หรือก่อนที่อุปกรณ์จะถูกปลดล็อกเป็นครั้งแรก หากไม่มีสิทธิ์แสดงทับบนแอปอื่นๆ แอปจะแสดงการแจ้งเตือนแทนหน้าจอ</string>
     <!-- Asked once, after the first connection, when this unit is paired to exactly one phone. -->
     <string name="auto_start_offer_title">เริ่มต้นโดยอัตโนมัติหรือไม่?</string>
@@ -609,7 +610,7 @@
     <string name="auto_start_offer_no">ไม่</string>
     <string name="auto_start_offer_countdown">ไม่ ในอีก %1$d วินาที</string>
     <string name="listen_for_usb_attach_label">ตรวจหาโทรศัพท์หรือดองเกิล AA ที่เสียบอยู่</string>
-    <string name="listen_for_usb_attach_description">Android เสนอ Open Headunit สำหรับโทรศัพท์หรือดองเกิล Android Auto ที่เสียบอยู่ และจดจำตัวเลือกของคุณ เมื่อปิดอยู่ Android จะไม่เสนอ ใช้ปุ่ม USB และตอบกล่องโต้ตอบทุกครั้ง</string>
+    <string name="listen_for_usb_attach_description">Android เสนอ AutoLink สำหรับโทรศัพท์หรือดองเกิล Android Auto ที่เสียบอยู่ และจดจำตัวเลือกของคุณ เมื่อปิดอยู่ Android จะไม่เสนอ ใช้ปุ่ม USB และตอบกล่องโต้ตอบทุกครั้ง</string>
     <string name="listen_for_usb_attach_summary">Android เสนอแอปนี้ได้เมื่อเสียบโทรศัพท์หรือดองเกิล</string>
     <string name="auto_request_usb_permission_label">ขอสิทธิ์ USB โดยอัตโนมัติ</string>
     <string name="auto_request_usb_permission_summary">ขอสิทธิ์เข้าถึง USB โดยอัตโนมัติหาก Android ไม่เปิดแอปนี้เมื่อเสียบอุปกรณ์</string>
@@ -622,12 +623,12 @@
     <string name="auto_start_usb_connect_summary">เริ่ม Android Auto เมื่อเสียบโทรศัพท์หรือดองเกิลที่ตรวจพบ</string>
     <string name="auto_start_usb_connect_needs_detect">เปิด \"%1$s\" ในการตั้งค่าทั่วไปก่อน</string>
     <string name="auto_start_usb_open_label">เปิดแอปเมื่อเสียบ</string>
-    <string name="auto_start_usb_open_description">เปิด Open Headunit เมื่อเสียบโทรศัพท์หรือดองเกิล และยังเริ่มแอปหลังบูตหรือหลังปลุกเครื่องเพื่อหาโทรศัพท์ที่เสียบอยู่ รวมถึงเฝ้าดูต่อหลังออก</string>
+    <string name="auto_start_usb_open_description">เปิด AutoLink เมื่อเสียบโทรศัพท์หรือดองเกิล และยังเริ่มแอปหลังบูตหรือหลังปลุกเครื่องเพื่อหาโทรศัพท์ที่เสียบอยู่ รวมถึงเฝ้าดูต่อหลังออก</string>
     <string name="auto_start_usb_open_summary">เปิดแอปเมื่อเสียบโทรศัพท์หรือดองเกิล</string>
     <string name="auto_start_settings">การตั้งค่าการเริ่มอัตโนมัติ</string>
     <string name="auto_start_settings_description">กำหนดค่าเมื่อแอปเริ่มต้นโดยอัตโนมัติ</string>
     <string name="auto_start_oem_warning">อุปกรณ์นี้อาจต้องเปิดการเริ่มอัตโนมัติ และปิดการเพิ่มประสิทธิภาพแบตเตอรี่หรือข้อจำกัดการทำงานเบื้องหลังสำหรับแอปนี้\n\nในเฮดยูนิตที่มี Quick Boot (บูตเร็ว) การเริ่มอัตโนมัติอาจไม่ทำงาน ให้หา \"DuraSpeed\" ในการตั้งค่าระบบ แล้วเปิดใช้กับแอปนี้ เฮดยูนิตบางรุ่นซ่อน DuraSpeed ไว้ คุณอาจต้องใช้แอปอย่าง \"Hidden Settings\" เพื่อหาเจอ หากไม่มี DuraSpeed ให้ลองปิด Quick Boot</string>
-    <string name="car_launcher_autostart_info">Open Headunit ถูกตั้งเป็นตัวเปิดแอปหลัก (Launcher) ของรถคุณ และจะเริ่มทำงานอัตโนมัติเมื่อระบบบูต</string>
+    <string name="car_launcher_autostart_info">AutoLink ถูกตั้งเป็นตัวเปิดแอปหลัก (Launcher) ของรถคุณ และจะเริ่มทำงานอัตโนมัติเมื่อระบบบูต</string>
     <string name="auto_start_on_boot_label">เริ่มเมื่อเปิดเครื่อง</string>
     <string name="auto_start_on_boot_description">เปิดแอปอัตโนมัติเมื่ออุปกรณ์เริ่มทำงาน ต้องใช้สิทธิ์ \"แสดงทับบนแอปอื่นๆ\" บน Android 10 ขึ้นไป</string>
     <string name="auto_start_on_boot_background_label">รอในเบื้องหลัง</string>
@@ -666,17 +667,17 @@
     <string name="external_power_screen_off_label">ปิดหน้าจอด้วย</string>
     <string name="external_power_screen_off_description">หรี่หน้าจอเมื่อไฟยังไม่กลับมา หลังเซสชันสิ้นสุดหรือเมื่อไม่มีอุปกรณ์เชื่อมต่อ และเปิดหน้าจออีกครั้งเมื่อไฟกลับมา</string>
     <string name="external_power_screen_off_summary">ปิดหน้าจอระหว่างที่ไม่มีไฟ</string>
-    <string name="external_power_grant_label">อนุญาตให้ Open Headunit ปิดหน้าจอ</string>
+    <string name="external_power_grant_label">อนุญาตให้ AutoLink ปิดหน้าจอ</string>
     <string name="external_power_grant_allowed">อนุญาตแล้ว</string>
     <string name="external_power_grant_missing">ไม่ได้รับอนุญาต</string>
     <string name="external_power_grant_uninstall_hint">Android จะไม่ให้ถอนการติดตั้งขณะที่ยังอนุญาตอยู่ โปรดลบสิทธิ์ที่นี่ก่อนถอนการติดตั้งแอป</string>
-    <string name="external_power_grant_explanation">Open Headunit ใช้สิทธิ์นี้เพื่อปิดหน้าจอเท่านั้น ไม่สามารถปลดล็อกอุปกรณ์หรืออ่านข้อมูลใดๆ ได้</string>
+    <string name="external_power_grant_explanation">AutoLink ใช้สิทธิ์นี้เพื่อปิดหน้าจอเท่านั้น ไม่สามารถปลดล็อกอุปกรณ์หรืออ่านข้อมูลใดๆ ได้</string>
     <string name="external_power_grant_remove_message">ลบสิทธิ์การปิดหน้าจอไหม</string>
     <string name="external_power_grant_remove">ลบ</string>
     <string name="screen_off_admin_label">ปิดหน้าจอ</string>
-    <string name="screen_off_admin_description">อนุญาตให้ Open Headunit ปิดหน้าจอเมื่อไฟภายนอกขาด</string>
+    <string name="screen_off_admin_description">อนุญาตให้ AutoLink ปิดหน้าจอเมื่อไฟภายนอกขาด</string>
     <string name="auto_start_wifi_label">เริ่มอัตโนมัติเมื่อเชื่อมต่อ Wi-Fi</string>
-    <string name="auto_start_wifi_description">เปิด Open Headunit อัตโนมัติเมื่อเชื่อมต่อกับ Wi-Fi SSID ที่ระบุ</string>
+    <string name="auto_start_wifi_description">เปิด AutoLink อัตโนมัติเมื่อเชื่อมต่อกับ Wi-Fi SSID ที่ระบุ</string>
     <string name="auto_start_wifi_help">เปิดแอปเมื่ออุปกรณ์นี้เชื่อมต่อเครือข่าย Wi-Fi ที่ระบุชื่อไว้ในแถวด้านล่าง จะไม่มีอะไรเกิดขึ้นขณะที่ Android Auto เชื่อมต่ออยู่แล้ว ตั้งแต่ Android 8 ข้อจำกัดการทำงานเบื้องหลังอาจหยุดฟีเจอร์นี้ได้ จึงควรนำแอปออกจากการเพิ่มประสิทธิภาพแบตเตอรี่</string>
     <string name="auto_start_wifi_ssid_label">Wi-Fi SSID</string>
     <string name="auto_start_wifi_ssid_description">เริ่มทำงานเฉพาะเมื่อเชื่อมต่อกับ Wi-Fi SSID นี้</string>
@@ -687,7 +688,7 @@
     <string name="bt_permission_denied_title">ต้องได้รับสิทธิ์บลูทูธ</string>
     <string name="bt_permission_denied_message">ต้องได้รับสิทธิ์บลูทูธเพื่อเลือกอุปกรณ์ที่จับคู่แล้ว โปรดให้สิทธิ์ในการตั้งค่าแอป</string>
     <string name="overlay_permission_title">สิทธิ์การเริ่มทำงานในพื้นหลัง</string>
-    <string name="overlay_permission_description">หากต้องการให้ Open Headunit เปิดอัตโนมัติเมื่อเชื่อมต่อบลูทูธ โปรดเปิดสิทธิ์ \"แสดงทับบนแอปอื่นๆ\" ในหน้าจอถัดไป</string>
+    <string name="overlay_permission_description">หากต้องการให้ AutoLink เปิดอัตโนมัติเมื่อเชื่อมต่อบลูทูธ โปรดเปิดสิทธิ์ \"แสดงทับบนแอปอื่นๆ\" ในหน้าจอถัดไป</string>
     <string name="open_settings">การตั้งค่า</string>
     <string name="cannot_open_settings">ไม่สามารถเปิดการตั้งค่าระบบได้</string>
     <string name="right_hand_drive">พวงมาลัยขวา</string>
@@ -781,14 +782,14 @@
     <string name="device_specific_pause_projection_reverse_help">ขณะที่รถอยู่ในเกียร์ถอย แอปจะปล่อยโฟกัสวิดีโอของ Android Auto เพื่อให้แสดงภาพกล้องหลังได้ เมื่อเลิกถอย การฉายภาพจะกลับมา แอปอ่านเกียร์จาก MCU ของอุปกรณ์ จึงใช้การแก้ไขนี้ได้เฉพาะที่แอปเข้าถึง MCU ได้</string>
     <string name="pref_enable_car_launcher_title">ใช้เป็น Car Launcher</string>
     <string name="pref_enable_car_launcher_summary">เปิดแอปด้วยปุ่มหน้าหลัก</string>
-    <string name="pref_enable_car_launcher_help">ลงทะเบียน Open Headunit เป็นแอปหน้าจอหลัก เพื่อให้เปิดขึ้นเมื่อกดปุ่ม Home ของรถหรือเฮดยูนิต</string>
+    <string name="pref_enable_car_launcher_help">ลงทะเบียน AutoLink เป็นแอปหน้าจอหลัก เพื่อให้เปิดขึ้นเมื่อกดปุ่ม Home ของรถหรือเฮดยูนิต</string>
     <string name="pref_set_default_launcher_title">แอปหน้าจอหลักเริ่มต้น</string>
     <string name="pref_set_default_launcher_help">แสดงว่าแอปนี้เป็นแอปหน้าแรกเริ่มต้นของอุปกรณ์หรือไม่ แตะเพื่อขอให้ระบบตั้งแอปนี้เป็นค่าเริ่มต้น ปุ่มหน้าแรกจะเปิดแอปนี้เฉพาะเมื่อแอปนี้เป็นค่าเริ่มต้น</string>
     <string name="pref_default_launcher_status_active">ใช้งานอยู่ (แตะเพื่อจัดการ)</string>
     <string name="pref_default_launcher_status_inactive">ไม่ได้ตั้งค่า (แตะเพื่อตั้งเป็นค่าเริ่มต้น)</string>
     <string name="pref_enable_floating_button_title">ปุ่มลอยตัวเปิดแอป</string>
-    <string name="pref_enable_floating_button_summary">แสดงปุ่มสำหรับกลับไปที่ Open Headunit</string>
-    <string name="pref_enable_floating_button_help">แสดงปุ่มลอยทับลอนเชอร์เดิมและแอปอื่นๆ เพื่อกลับสู่ Open Headunit ได้อย่างรวดเร็ว</string>
+    <string name="pref_enable_floating_button_summary">แสดงปุ่มสำหรับกลับไปที่ AutoLink</string>
+    <string name="pref_enable_floating_button_help">แสดงปุ่มลอยทับลอนเชอร์เดิมและแอปอื่นๆ เพื่อกลับสู่ AutoLink ได้อย่างรวดเร็ว</string>
     <string name="pref_floating_button_connection_status_title">ตัวบ่งชี้สถานะการเชื่อมต่อ</string>
     <string name="pref_floating_button_connection_status_summary">ทำให้ปุ่มจางลงขณะที่เชื่อมต่อโทรศัพท์</string>
     <string name="pref_floating_button_connection_status_help" formatted="false">ใช้ความทึบเมื่อไม่ได้เชื่อมต่อ เมื่อไม่มีโทรศัพท์เชื่อมต่อ และค่อยๆ จางเป็นความทึบของปุ่มลอยขณะที่มีโทรศัพท์เชื่อมต่อ ที่ 0% ปุ่มจะถูกซ่อนและปล่อยให้การแตะผ่านไป</string>
@@ -942,7 +943,7 @@
     <!-- Info Settings -->
     <string name="category_info">ข้อมูล</string>
     <string name="about">เกี่ยวกับและการสนับสนุน</string>
-    <string name="about_description">รับข้อมูลเพิ่มเติมเกี่ยวกับ Open Headunit</string>
+    <string name="about_description">รับข้อมูลเพิ่มเติมเกี่ยวกับ AutoLink</string>
 
     <!-- Support / report a problem screen -->
     <string name="support">รายงานปัญหา</string>
@@ -963,7 +964,7 @@
     <string name="support_rules_connection_title">ระบุวิธีที่คุณเชื่อมต่อ</string>
     <string name="support_rules_connection_desc">สาย USB, อะแดปเตอร์ไร้สาย USB, Wi-Fi Direct, Wi-Fi (เซิร์ฟเวอร์เฮดยูนิต) หรือ Self Mode หากเป็นแบบไร้สาย ให้ระบุรุ่นอะแดปเตอร์หรือดองเกิลด้วย</string>
     <string name="support_rules_appversion_title">ระบุรุ่นของแอป</string>
-    <string name="support_rules_appversion_desc">รุ่นของ Open Headunit ซึ่งแสดงในหน้าเกี่ยวกับ</string>
+    <string name="support_rules_appversion_desc">รุ่นของ AutoLink ซึ่งแสดงในหน้าเกี่ยวกับ</string>
     <string name="support_rules_logs_title">แนบไฟล์บันทึกทันทีหลังจากเกิดปัญหา</string>
     <string name="support_rules_logs_desc">ไปที่แท็บขั้นสูงในการตั้งค่า เปิดโหมดดีบักในส่วนดีบัก ทำให้เกิดปัญหาซ้ำ แล้วแตะส่งออกบันทึกทันที เพื่อให้บันทึกครอบคลุมช่วงที่เกิดปัญหา ไม่ใช่แค่ช่วงเริ่มต้น จากนั้นแนบไฟล์นั้นกับปัญหาของคุณ</string>
     <string name="support_rules_search_title">หลีกเลี่ยงการสร้างซ้ำ</string>
@@ -976,7 +977,7 @@
     <string name="support_rules_oneissue_desc">แต่ละปัญหาควรมีเพียงเรื่องเดียวเพื่อให้ติดตามและแก้ไขได้ หากเป็นปัญหาที่ไม่เกี่ยวข้องกัน ให้เปิดปัญหาแยกกัน</string>
     <string name="version">รุ่น</string>
     <string name="check_for_updates">ตรวจหาการอัปเดต</string>
-    <string name="check_for_updates_description">ตรวจสอบว่ามี Open Headunit รุ่นใหม่กว่าหรือไม่</string>
+    <string name="check_for_updates_description">ตรวจสอบว่ามี AutoLink รุ่นใหม่กว่าหรือไม่</string>
     <string name="checking_for_updates">กำลังตรวจหาการอัปเดต…</string>
     <string name="update_available_title">มีรุ่นใหม่</string>
     <string name="update_available_playstore_message">มีรุ่นใหม่กว่า (%1$s) โปรดไปที่ Google Play Store เพื่ออัปเดตแอป</string>
@@ -987,7 +988,7 @@
     <string name="open_play_store">เปิด Play Store</string>
     <string name="open_github_releases">เปิด GitHub Releases</string>
     <string name="download_apk">ดาวน์โหลด APK</string>
-    <string name="about_title">เกี่ยวกับ Open Headunit</string>
+    <string name="about_title">เกี่ยวกับ AutoLink</string>
     <string name="copyright">© 2025-%d André Rinas</string>
 
     <!-- Safety Disclaimer -->
@@ -998,7 +999,7 @@
         <b>1. มีสมาธิกับท้องถนน</b><br/>
         การใช้งานซอฟต์แวร์นี้ขณะขับรถอาจทำให้เสียสมาธิและเป็นอันตรายได้ ให้ความสำคัญกับการขับขี่อย่างปลอดภัยเสมอและปฏิบัติตามกฎจราจรในท้องถิ่นทั้งหมด ใช้งานแอปพลิเคชันนี้เมื่อปลอดภัยเท่านั้น<br/><br/>
         <b>2. ข้อจำกัดความรับผิดชอบ</b><br/>
-        Open Headunit จัดทำขึ้น "ตามสภาพ" โดยไม่มีการรับประกันใดๆ ผู้พัฒนาจะไม่รับผิดชอบต่ออุบัติเหตุ ความเสียหายต่อรถยนต์/อุปกรณ์ของคุณ หรือผลทางกฎหมายที่เกิดจากการใช้ซอฟต์แวร์นี้<br/><br/>
+        AutoLink จัดทำขึ้น "ตามสภาพ" โดยไม่มีการรับประกันใดๆ ผู้พัฒนาจะไม่รับผิดชอบต่ออุบัติเหตุ ความเสียหายต่อรถยนต์/อุปกรณ์ของคุณ หรือผลทางกฎหมายที่เกิดจากการใช้ซอฟต์แวร์นี้<br/><br/>
         <b>3. ไม่มีความเกี่ยวข้อง</b><br/>
         โครงการนี้เป็นโครงการโอเพ่นซอร์สอิสระ และไม่มีส่วนเกี่ยวข้อง ได้รับการรับรอง หรือเชื่อมต่อกับ Google LLC หรือแบรนด์ Android Auto แต่อย่างใด
     ]]></string>
@@ -1052,7 +1053,7 @@
     <string name="export_settings_app_folder">บันทึกลงในโฟลเดอร์สำรองของแอป</string>
     <string name="onb_restore_settings">คืนค่าการตั้งค่าจากข้อมูลสำรอง</string>
     <string name="import_settings">นำเข้าการตั้งค่า</string>
-    <string name="import_settings_description">กู้คืนการตั้งค่าจากข้อมูลสำรอง Open Headunit</string>
+    <string name="import_settings_description">กู้คืนการตั้งค่าจากข้อมูลสำรอง AutoLink</string>
     <string name="import_settings_choose_file">เลือกไฟล์สำรอง</string>
     <string name="import_settings_downloads">นำเข้าจากดาวน์โหลด</string>
     <string name="import_settings_app_folder">นำเข้าจากโฟลเดอร์สำรองของแอป</string>
@@ -1070,8 +1071,8 @@
     <string name="no_file_picker_title">ไม่มีตัวเลือกไฟล์ที่ใช้ได้</string>
     <string name="no_file_picker_message">อุปกรณ์นี้ไม่มีตัวเลือกไฟล์ที่เข้ากันได้ คุณสามารถใช้โฟลเดอร์ดาวน์โหลดหรือโฟลเดอร์สำรองของแอปแทนได้</string>
     <string name="no_settings_backups_title">ไม่พบข้อมูลสำรอง</string>
-    <string name="no_settings_backups_message">ไม่พบข้อมูลสำรอง Open Headunit ในโฟลเดอร์สำรองของแอป ให้ส่งออกข้อมูลสำรองไปยังโฟลเดอร์สำรองของแอปก่อน แล้วจึงนำเข้าจากที่นี่</string>
-    <string name="no_settings_backups_downloads_message">ไม่พบข้อมูลสำรอง Open Headunit ในโฟลเดอร์ดาวน์โหลด ให้ส่งออกข้อมูลสำรองไปยังดาวน์โหลดก่อน แล้วจึงนำเข้าจากที่นี่</string>
+    <string name="no_settings_backups_message">ไม่พบข้อมูลสำรอง AutoLink ในโฟลเดอร์สำรองของแอป ให้ส่งออกข้อมูลสำรองไปยังโฟลเดอร์สำรองของแอปก่อน แล้วจึงนำเข้าจากที่นี่</string>
+    <string name="no_settings_backups_downloads_message">ไม่พบข้อมูลสำรอง AutoLink ในโฟลเดอร์ดาวน์โหลด ให้ส่งออกข้อมูลสำรองไปยังดาวน์โหลดก่อน แล้วจึงนำเข้าจากที่นี่</string>
     <string name="share_settings_backup">แชร์ข้อมูลสำรองการตั้งค่า</string>
     <string name="logs_exported">ส่งออกบันทึกแล้ว</string>
     <string name="log_saved_to">บันทึกไฟล์ไว้ที่:\n%s</string>
@@ -1121,10 +1122,10 @@
     <string name="usb_disconnect_toast">Android Auto ยกเลิกการเชื่อมต่อ: การเชื่อมต่อ USB กับโทรศัพท์ล้มเหลว หากเกิดขึ้นบ่อย ให้ลองใช้สายเคเบิลอื่น พอร์ต USB อื่น หรือฮับ USB</string>
     <string name="reset_usb_option">รีเซ็ตการเชื่อมต่อ USB</string>
     <string name="reset_usb_timeout">ไม่พบอุปกรณ์ USB โปรดตรวจสอบการเชื่อมต่อ</string>
-    <string name="notification_service_running">Open Headunit กำลังทำงาน</string>
+    <string name="notification_service_running">AutoLink กำลังทำงาน</string>
     <string name="boot_loop_paused_title">หยุดการเริ่มต้นไร้สายชั่วคราว</string>
-    <string name="boot_loop_paused_generic">อุปกรณ์นี้รีสตาร์ทสามครั้งติดต่อกันหลังจาก Open Headunit เริ่มการทำงานแบบไร้สาย ดังนั้นจึงปิดระบบไร้สายไว้ในครั้งนี้ USB ยังคงใช้งานได้ เปิดแอปเพื่อเปิดใช้งานอีกครั้ง</string>
-    <string name="boot_loop_paused_native_wifi_direct">อุปกรณ์นี้รีสตาร์ทสามครั้งติดต่อกันหลังจาก Open Headunit เริ่มระบบไร้สาย จึงปิดระบบไร้สายไว้ในครั้งนี้ บนเฮดยูนิตบางรุ่น ชิป Wi-Fi จะทำให้ทั้งระบบล่มเมื่อโทรศัพท์เข้าร่วมเครือข่าย Wi-Fi Direct ลองเปลี่ยนโหมด Android Auto เป็นฮอตสปอตของเฮดยูนิต USB ยังคงใช้งานได้</string>
+    <string name="boot_loop_paused_generic">อุปกรณ์นี้รีสตาร์ทสามครั้งติดต่อกันหลังจาก AutoLink เริ่มการทำงานแบบไร้สาย ดังนั้นจึงปิดระบบไร้สายไว้ในครั้งนี้ USB ยังคงใช้งานได้ เปิดแอปเพื่อเปิดใช้งานอีกครั้ง</string>
+    <string name="boot_loop_paused_native_wifi_direct">อุปกรณ์นี้รีสตาร์ทสามครั้งติดต่อกันหลังจาก AutoLink เริ่มระบบไร้สาย จึงปิดระบบไร้สายไว้ในครั้งนี้ บนเฮดยูนิตบางรุ่น ชิป Wi-Fi จะทำให้ทั้งระบบล่มเมื่อโทรศัพท์เข้าร่วมเครือข่าย Wi-Fi Direct ลองเปลี่ยนโหมด Android Auto เป็นฮอตสปอตของเฮดยูนิต USB ยังคงใช้งานได้</string>
     <string name="notification_projection_active">Android Auto กำลังฉายภาพ</string>
     <string name="shortcut_connect_title">เชื่อมต่อ</string>
     <string name="shortcut_connect_desc">เชื่อมต่ออัตโนมัติกับโทรศัพท์เครื่องล่าสุด</string>
@@ -1260,7 +1261,7 @@
     <string name="reopen_on_reconnection_description">เมื่อคุณกดปุ่มออก แอปจะยังคงทำงานในพื้นหลังและติดตามการเชื่อมต่อ USB ต่อไป หากอุปกรณ์เชื่อมต่อใหม่ แอปจะเปิดขึ้นมาใหม่โดยอัตโนมัติ</string>
     <string name="reopen_on_reconnection_summary">หลังออก จะเฝ้าดู USB ต่อและเปิดใหม่เมื่ออุปกรณ์เชื่อมต่ออีกครั้ง</string>
     <string name="overlay_permission_required">การเริ่มอัตโนมัติต้องใช้สิทธิ์ \'แสดงทับบนแอปอื่นๆ\'</string>
-    <string name="usb_access_needed">Open Headunit ไม่มีสิทธิ์เข้าถึงอุปกรณ์ USB นี้ กด USB เพื่ออนุญาต หากมีแอปอื่นเปิดขึ้นมาสำหรับอุปกรณ์นี้ ให้ล้างค่าเริ่มต้น USB ของแอปนั้นในการตั้งค่า Android</string>
+    <string name="usb_access_needed">AutoLink ไม่มีสิทธิ์เข้าถึงอุปกรณ์ USB นี้ กด USB เพื่ออนุญาต หากมีแอปอื่นเปิดขึ้นมาสำหรับอุปกรณ์นี้ ให้ล้างค่าเริ่มต้น USB ของแอปนั้นในการตั้งค่า Android</string>
     <string name="usb_permission_denied">สิทธิ์ USB ถูกปฏิเสธ โปรดอนุญาตการเข้าถึง USB เพื่อเชื่อมต่อโดยอัตโนมัติ</string>
 
     <!-- Theme -->
@@ -1605,7 +1606,7 @@
     <string name="carplay_native_tunnel_checking">กำลังตรวจสอบอุโมงค์ VPN...</string>
     <string name="carplay_native_status">ผู้ลงนามของ Apple</string>
     <string name="carplay_native_checking">กำลังตรวจสอบอุปกรณ์นี้...</string>
-    <string name="carplay_ksw_chip_help">สำหรับเครื่อง KSW เท่านั้น CarPlay ไร้สายโดยไม่ต้องนำเข้าข้อมูลประจำตัว หลังรีสตาร์ตทุกครั้ง Open Headunit จะใช้สิทธิ์ root ไม่กี่วินาทีผ่าน ADB ของเครื่องเอง เปิดชิป Apple และปิดพอร์ต ADB บนเครือข่าย WiFi Direct</string>
+    <string name="carplay_ksw_chip_help">สำหรับเครื่อง KSW เท่านั้น CarPlay ไร้สายโดยไม่ต้องนำเข้าข้อมูลประจำตัว หลังรีสตาร์ตทุกครั้ง AutoLink จะใช้สิทธิ์ root ไม่กี่วินาทีผ่าน ADB ของเครื่องเอง เปิดชิป Apple และปิดพอร์ต ADB บนเครือข่าย WiFi Direct</string>
     <string name="carplay_native_signer_chip">ผู้ลงนาม: ชิป MFi</string>
     <string name="carplay_native_signer_file">ผู้ลงนาม: ไฟล์ที่นำเข้า</string>
     <string name="carplay_native_signer_link">ผู้ลงนาม: LIVI Link</string>
@@ -1619,6 +1620,11 @@
     <string name="carplay_native_import_corrupt">ไฟล์เสียหายหรือไม่สมบูรณ์</string>
     <string name="carplay_native_import_wrong_format">ไฟล์ต้องมีใบรับรอง PKCS#7 และคีย์ PKCS#8 ที่ไม่เข้ารหัส (P-256 หรือ RSA) ในรูปแบบ DER หรือ PEM</string>
     <string name="carplay_native_import_no_picker">อุปกรณ์นี้ไม่มีตัวเลือกไฟล์</string>
+    <string name="carplay_native_import_local_title">เลือกใบรับรองและคีย์</string>
+    <string name="carplay_native_import_local_confirm">นำเข้า</string>
+    <string name="carplay_native_import_local_none_selected">เลือกอย่างน้อยหนึ่งไฟล์</string>
+    <string name="carplay_native_import_other_picker">แอปจัดการไฟล์อื่น</string>
+    <string name="carplay_native_import_local_empty">ไม่พบไฟล์ใบรับรองหรือคีย์ (.pem, .crt, .cer, .key, .der, .p7b) ในโฟลเดอร์ Download, Documents หรือโฟลเดอร์แอป\n\nคัดลอกไฟล์ของคุณไปที่:\n%1$s\n\nแล้วลองอีกครั้ง</string>
     <string name="use_libusb">ใช้ไดรเวอร์ USB ดั้งเดิม (Native)</string>
     <string name="use_libusb_description">ใช้ libusb สำหรับการสื่อสาร ปิดใช้งานเพื่อใช้ Android USB API มาตรฐาน</string>
     <string name="use_libusb_help">ใช้ไลบรารี USB ของแอปเองแทนระบบ USB ของ Android สำหรับการเชื่อมต่อสายกับโทรศัพท์ ควรปิดไว้ เปิดเฉพาะเมื่อพบโทรศัพท์ผ่าน USB แต่ Android Auto ไม่เริ่มทำงาน ไม่มีผลกับการเชื่อมต่อไร้สาย</string>
@@ -1743,12 +1749,12 @@
     <string name="oem_app_management">การจัดการข้อขัดแย้งของแอป OEM (ADB)</string>
     <string name="oem_app_management_help">ค้นหาแอปจากโรงงานบนอุปกรณ์นี้ที่ยึดการเชื่อมต่อ USB หรือบลูทูธก่อนแอปนี้ คุณปิดใช้งานและหยุดแต่ละแอปได้ หรือกู้คืนภายหลัง ต้องใช้รูท หรือ ADB ผ่านเครือข่ายที่พอร์ต 5555 ของอุปกรณ์นี้ ตัวเลือกหนึ่งจะปิดใช้งานแอปเหล่านี้ทุกครั้งที่แอปนี้เริ่มทำงาน</string>
     <string name="oem_app_management_desc">ตรวจหาและปิดใช้งานแอปที่ขัดแย้งกัน (Zlink, AutoKit ฯลฯ)</string>
-    <string name="oem_app_explanation">แอปของเฮดยูนิตจากโรงงานมักจะดักจับการเชื่อมต่อ USB และบลูทูธ ทำให้ Open Headunit ไม่สามารถเชื่อมต่อได้ คุณสามารถปิดใช้งานผ่าน Root หรือ Self-ADB (พอร์ต 5555)</string>
+    <string name="oem_app_explanation">แอปของเฮดยูนิตจากโรงงานมักจะดักจับการเชื่อมต่อ USB และบลูทูธ ทำให้ AutoLink ไม่สามารถเชื่อมต่อได้ คุณสามารถปิดใช้งานผ่าน Root หรือ Self-ADB (พอร์ต 5555)</string>
     <string name="oem_app_backend_root">วิธีการดำเนินการ: รูท (su) พร้อมใช้งาน</string>
     <string name="oem_app_backend_adb">วิธีการดำเนินการ: Self-ADB (127.0.0.1:5555) เชื่อมต่อแล้ว</string>
     <string name="oem_app_backend_none">วิธีการดำเนินการ: ไม่มี เปิดใช้การแก้จุดบกพร่องแบบไร้สายหรือรัน \"adb tcpip 5555\"</string>
     <string name="oem_app_autokill_switch">ปิดใช้งานแอป OEM ที่ขัดแย้งกันโดยอัตโนมัติเมื่อเริ่มต้น</string>
-    <string name="oem_app_autokill_switch_desc">ปิดกั้นแอปที่ขัดแย้งกันและดาเอมอนพื้นหลังเมื่อ Open Headunit เริ่มทำงาน</string>
+    <string name="oem_app_autokill_switch_desc">ปิดกั้นแอปที่ขัดแย้งกันและดาเอมอนพื้นหลังเมื่อ AutoLink เริ่มทำงาน</string>
     <string name="oem_app_autokill_enabled">การปิดใช้งานอัตโนมัติทำงานอยู่</string>
     <string name="oem_app_none_detected">ไม่พบแอป OEM ที่ขัดแย้งกัน</string>
     <string name="oem_app_btn_commands">คำสั่ง</string>
@@ -1864,9 +1870,9 @@
     <string name="home_shortcut_badge">ทางลัด</string>
     <string name="app_drawer_tab_shortcuts">ทางลัด</string>
     <string name="home_show_favorite_apps">แอปโปรดบนหน้าจอหลัก</string>
-    <string name="home_show_favorite_apps_description">แอปโปรดของคุณใต้ปุ่มหลัก เมื่อ Open Headunit เป็นตัวเปิดแอปของคุณ</string>
+    <string name="home_show_favorite_apps_description">แอปโปรดของคุณใต้ปุ่มหลัก เมื่อ AutoLink เป็นตัวเปิดแอปของคุณ</string>
     <string name="home_show_widgets">วิดเจ็ตบนหน้าจอหลัก</string>
-    <string name="home_show_widgets_description">วิดเจ็ตของคุณ หน้าของวิดเจ็ต และไทล์เพิ่มวิดเจ็ต เมื่อ Open Headunit เป็นตัวเปิดแอปของคุณ</string>
+    <string name="home_show_widgets_description">วิดเจ็ตของคุณ หน้าของวิดเจ็ต และไทล์เพิ่มวิดเจ็ต เมื่อ AutoLink เป็นตัวเปิดแอปของคุณ</string>
     <string name="home_surface_opacity">ความทึบของแผง</string>
     <string name="home_surface_opacity_description">ลดค่าลงเพื่อให้ภาพพื้นหลังของคุณมองเห็นทะลุแผงและปุ่มของหน้าจอหลัก</string>
     <string name="home_show_clock">วันที่และเวลาบนหน้าจอหลัก</string>
@@ -1890,12 +1896,12 @@
     <string name="home_widget_fallback_title">วิดเจ็ต</string>
     <!-- Onboarding wizard: car launcher step -->
     <string name="onb_launcher_title">Car Launcher</string>
-    <string name="onb_launcher_help">Open Headunit เป็นหน้าจอหลักของอุปกรณ์ได้ จึงเป็นสิ่งที่แสดงเมื่อเปิดเครื่องและเมื่อกดปุ่ม Home</string>
+    <string name="onb_launcher_help">AutoLink เป็นหน้าจอหลักของอุปกรณ์ได้ จึงเป็นสิ่งที่แสดงเมื่อเปิดเครื่องและเมื่อกดปุ่ม Home</string>
     <string name="onb_launcher_warning">หน้าจอหลักที่คุณใช้อยู่นี้มักเป็นที่อยู่ของระบบปรับอากาศ วิทยุ หรือกล้องมองหลัง เปิดใช้เฉพาะเมื่อมีวิธีอื่นในการเปิดสิ่งเหล่านี้</string>
     <string name="onb_launcher_default_home">ตั้งเป็นแอปหน้าจอหลักเริ่มต้น</string>
-    <string name="onb_launcher_default_home_active">Open Headunit เป็นแอปหน้าจอหลักเริ่มต้น</string>
-    <string name="onb_launcher_reopen_note">ตัวเลือก \"เปิดใหม่เมื่อเชื่อมต่ออีกครั้ง\" จะไม่มีผลขณะที่ Open Headunit เป็นแอปหน้าจอหลัก เพราะเครื่องจะกลับมาที่แอปนี้อยู่แล้ว และจะกลับมาทำงานเมื่อปิด Car Launcher</string>
-    <string name="onb_summary_launcher_home">Launcher: Open Headunit เป็นแอปหน้าจอหลัก</string>
+    <string name="onb_launcher_default_home_active">AutoLink เป็นแอปหน้าจอหลักเริ่มต้น</string>
+    <string name="onb_launcher_reopen_note">ตัวเลือก \"เปิดใหม่เมื่อเชื่อมต่ออีกครั้ง\" จะไม่มีผลขณะที่ AutoLink เป็นแอปหน้าจอหลัก เพราะเครื่องจะกลับมาที่แอปนี้อยู่แล้ว และจะกลับมาทำงานเมื่อปิด Car Launcher</string>
+    <string name="onb_summary_launcher_home">Launcher: AutoLink เป็นแอปหน้าจอหลัก</string>
     <string name="onb_summary_launcher_registered">Launcher: ลงทะเบียนเป็นแอปหน้าจอหลักแล้ว</string>
     <string name="dpi_pane_map_and_media">แผนที่และสื่อ</string>
     <string name="dpi_pane_one_app">แอปเดียว</string>
@@ -1930,11 +1936,11 @@
     <!-- Wi-Fi restart, Shizuku scan control and head unit Bluetooth -->
     <string name="hct_aa_wake_not_sent">สถานะการเชื่อมต่อเปลี่ยนไป จึงไม่ได้เริ่มเชื่อมต่อโทรศัพท์ใหม่ ลองอีกครั้งหลังการเชื่อมต่อปัจจุบันเสร็จสิ้น</string>
     <string name="hct_aa_selection_pending">การเชื่อมต่อโทรศัพท์ครั้งก่อนยังประมวลผลอยู่ การเลือกนี้ยังไม่ได้แทนที่การเชื่อมต่อนั้น</string>
-    <string name="hct_aa_wake_unconfirmed">เฮดยูนิตยังเชื่อมต่อ Android Auto ไม่เสร็จ เลือกโทรศัพท์อีกครั้งเพื่อลองใหม่ หรือเชื่อมต่อใหม่จากการตั้งค่า Bluetooth ของโทรศัพท์ Open Headunit ยังรอ Android Auto อยู่</string>
+    <string name="hct_aa_wake_unconfirmed">เฮดยูนิตยังเชื่อมต่อ Android Auto ไม่เสร็จ เลือกโทรศัพท์อีกครั้งเพื่อลองใหม่ หรือเชื่อมต่อใหม่จากการตั้งค่า Bluetooth ของโทรศัพท์ AutoLink ยังรอ Android Auto อยู่</string>
     <string name="hct_aa_no_paired_phone">ไม่พบโทรศัพท์ที่บันทึกไว้ในรายการ Bluetooth ของเฮดยูนิต จับคู่โทรศัพท์ด้วยแอป Bluetooth ของเฮดยูนิต แล้วเลือกที่นี่</string>
     <string name="hct_aa_waiting_existing_bluetooth">Bluetooth เชื่อมต่ออยู่แล้ว กำลังรอให้เฮดยูนิตเปิด Android Auto และจะไม่รีสตาร์ทการเชื่อมต่อที่มีอยู่</string>
     <string name="hct_aa_bluetooth_busy">Bluetooth ไม่ว่าง Android Auto จะไม่รีสตาร์ทสายหรือการเชื่อมต่อที่กำลังใช้งาน</string>
-    <string name="hct_aa_handoff_unavailable">เฮดยูนิตไม่ได้ให้การเชื่อมต่อ Android Auto Open Headunit จึงหยุดการลองครั้งนี้</string>
+    <string name="hct_aa_handoff_unavailable">เฮดยูนิตไม่ได้ให้การเชื่อมต่อ Android Auto AutoLink จึงหยุดการลองครั้งนี้</string>
     <string name="bt_manufacturer_devices_title">อุปกรณ์ที่จับคู่ผ่านเฮดยูนิต</string>
     <string name="bt_manufacturer_devices_message">เฮดยูนิตบันทึกอุปกรณ์เหล่านี้ไว้ในรายการ Bluetooth ของตัวเอง:\n\n%1$s\n\nAndroid ไม่แสดงอุปกรณ์เหล่านี้ว่าจับคู่แล้ว จึงเลือกที่นี่สำหรับทริกเกอร์ Bluetooth ของ Android หรือการปลุกโทรศัพท์ไม่ได้ รายการที่บันทึกนี้ไม่ได้บอกว่าอุปกรณ์เชื่อมต่ออยู่หรือไม่ หรือมีการเชื่อมต่อ Android Auto ให้ใช้หรือไม่</string>
     <string name="bt_manufacturer_devices_android_unavailable">เฮดยูนิตบันทึกอุปกรณ์เหล่านี้ไว้ในรายการ Bluetooth ของตัวเอง:\n\n%1$s\n\nขณะนี้ใช้รายการ Bluetooth ของ Android ไม่ได้ รายการที่บันทึกนี้อย่างเดียวใช้กับทริกเกอร์ Bluetooth ของ Android หรือการปลุกโทรศัพท์ไม่ได้ และไม่ได้บอกว่าอุปกรณ์เชื่อมต่ออยู่หรือไม่ หรือมีการเชื่อมต่อ Android Auto ให้ใช้หรือไม่</string>
@@ -1951,24 +1957,24 @@
     <string name="wifi_scan_enable">หยุดชั่วคราวระหว่างการเชื่อมต่อไร้สาย</string>
     <string name="wifi_scan_off">ปิด</string>
     <string name="wifi_scan_prepare">ตั้งค่า Shizuku</string>
-    <string name="wifi_scan_adb_wireless">Android 11 ขึ้นไป\n1. เปิด Shizuku แล้วทำตามขั้นตอนการจับคู่และเริ่มการแก้ไขข้อบกพร่องแบบไร้สาย\n2. กลับมาที่นี่แล้วอนุญาต Open Headunit\n\nการจับคู่อาจต้องใช้การเชื่อมต่อ Wi-Fi ให้ตั้งค่าให้เสร็จก่อนเชื่อมต่อ Android Auto หากใช้การแก้ไขข้อบกพร่องแบบไร้สายไม่ได้ ให้ทำตามวิธีผ่านคอมพิวเตอร์/USB ใน Shizuku</string>
-    <string name="wifi_scan_adb_usb">Android 8–10\n1. ทำตามวิธีเริ่มต้นผ่านคอมพิวเตอร์/USB ใน Shizuku\n2. กลับมาที่นี่แล้วอนุญาต Open Headunit\n\nอุปกรณ์ FYT ที่รองรับยังใช้ตัวเลือกเริ่ม Shizuku บนอุปกรณ์ FYT เครื่องนี้ด้านบนได้ด้วย</string>
+    <string name="wifi_scan_adb_wireless">Android 11 ขึ้นไป\n1. เปิด Shizuku แล้วทำตามขั้นตอนการจับคู่และเริ่มการแก้ไขข้อบกพร่องแบบไร้สาย\n2. กลับมาที่นี่แล้วอนุญาต AutoLink\n\nการจับคู่อาจต้องใช้การเชื่อมต่อ Wi-Fi ให้ตั้งค่าให้เสร็จก่อนเชื่อมต่อ Android Auto หากใช้การแก้ไขข้อบกพร่องแบบไร้สายไม่ได้ ให้ทำตามวิธีผ่านคอมพิวเตอร์/USB ใน Shizuku</string>
+    <string name="wifi_scan_adb_usb">Android 8–10\n1. ทำตามวิธีเริ่มต้นผ่านคอมพิวเตอร์/USB ใน Shizuku\n2. กลับมาที่นี่แล้วอนุญาต AutoLink\n\nอุปกรณ์ FYT ที่รองรับยังใช้ตัวเลือกเริ่ม Shizuku บนอุปกรณ์ FYT เครื่องนี้ด้านบนได้ด้วย</string>
     <string name="wifi_scan_developer_settings">เปิดการตั้งค่าการแก้ไขข้อบกพร่อง</string>
     <string name="wifi_scan_open_shizuku">เปิด Shizuku</string>
     <string name="wifi_scan_fyt_start">เริ่ม Shizuku บนอุปกรณ์ FYT เครื่องนี้</string>
-    <string name="wifi_scan_fyt_confirm">เริ่ม Shizuku บนอุปกรณ์ FYT เครื่องนี้\n\n• เปิด ADB ไร้สายไว้จนกว่าคุณจะแตะปิด ADB ไร้สาย\n• ยอมรับข้อความขออนุญาตแก้ไขข้อบกพร่องหากมีขึ้น\n• ที่นี่ปิดเฉพาะ ADB ที่ Open Headunit เปิด ส่วนการตั้งค่า ADB เดิมจะไม่ถูกแตะต้อง ใช้เครือข่ายที่เชื่อถือได้\n\nหลังตั้งค่าแล้ว หากเปิดตัวเลือกนี้และ Shizuku หยุดอยู่ ระบบจะลองเริ่มหนึ่งครั้งต่อการเชื่อมต่อ Native Wireless แต่ละครั้ง Android อาจขออนุญาตแก้ไขข้อบกพร่องอีก</string>
+    <string name="wifi_scan_fyt_confirm">เริ่ม Shizuku บนอุปกรณ์ FYT เครื่องนี้\n\n• เปิด ADB ไร้สายไว้จนกว่าคุณจะแตะปิด ADB ไร้สาย\n• ยอมรับข้อความขออนุญาตแก้ไขข้อบกพร่องหากมีขึ้น\n• ที่นี่ปิดเฉพาะ ADB ที่ AutoLink เปิด ส่วนการตั้งค่า ADB เดิมจะไม่ถูกแตะต้อง ใช้เครือข่ายที่เชื่อถือได้\n\nหลังตั้งค่าแล้ว หากเปิดตัวเลือกนี้และ Shizuku หยุดอยู่ ระบบจะลองเริ่มหนึ่งครั้งต่อการเชื่อมต่อ Native Wireless แต่ละครั้ง Android อาจขออนุญาตแก้ไขข้อบกพร่องอีก</string>
     <string name="wifi_scan_continue">ต่อไป</string>
     <string name="wifi_scan_fyt_authorize">กำลังเริ่ม… ยอมรับข้อความขออนุญาตแก้ไขข้อบกพร่องบนอุปกรณ์นี้หากมีขึ้น</string>
     <string name="wifi_scan_wifi_settings">เปิดการตั้งค่า Wi-Fi</string>
     <string name="wifi_scan_done">เสร็จสิ้น</string>
     <string name="wifi_scan_install">ติดตั้ง Shizuku</string>
-    <string name="wifi_scan_authorize">อนุญาต Open Headunit</string>
+    <string name="wifi_scan_authorize">อนุญาต AutoLink</string>
     <string name="wifi_scan_retry">ลองอีกครั้ง</string>
     <string name="wifi_scan_fyt_finished">เริ่ม Shizuku แล้ว อนุญาตการเข้าถึงเพื่อดำเนินการต่อ</string>
     <string name="wifi_scan_fyt_failed">เริ่ม Shizuku ไม่ได้ ใช้วิธีเริ่มต้นใน Shizuku</string>
     <string name="wifi_scan_fyt_recovery">การล้าง ADB ยังไม่เสร็จ แตะปิด ADB ไร้สายเพื่อลองอีกครั้ง หากไม่สำเร็จ ให้ปิดการแก้ไขข้อบกพร่องในการตั้งค่าระบบหรือรีสตาร์ทอุปกรณ์</string>
     <string name="wifi_scan_fyt_restore">ปิด ADB ไร้สาย</string>
-    <string name="wifi_scan_fyt_restored">ADB ที่ Open Headunit เปิดไม่ทำงานอีกต่อไป</string>
+    <string name="wifi_scan_fyt_restored">ADB ที่ AutoLink เปิดไม่ทำงานอีกต่อไป</string>
     <string name="wifi_scan_restore_system">คืนค่าการสแกน Wi-Fi ใน Android</string>
     <string name="wifi_scan_help">วิธีใช้การตั้งค่า Shizuku</string>
     <string name="wifi_scan_recovery_notice">คืนค่าการตั้งค่า Wi-Fi ที่เปลี่ยนไปในการเชื่อมต่อครั้งล่าสุด</string>
@@ -1982,24 +1988,24 @@
     <string name="wifi_scan_summary_unsupported">ไม่รองรับบน Android เวอร์ชันนี้กับวิธีเชื่อมต่อนี้</string>
     <string name="wifi_scan_summary_wifi_off">ต้องปิด Wi-Fi ปกติเมื่อใช้ฮอตสปอต</string>
     <string name="wifi_scan_summary_start">บริการ Shizuku ไม่ได้ทำงาน</string>
-    <string name="wifi_scan_summary_permission">อนุญาต Open Headunit ใน Shizuku</string>
+    <string name="wifi_scan_summary_permission">อนุญาต AutoLink ใน Shizuku</string>
     <string name="wifi_scan_summary_update">อัปเดต Shizuku เพื่อใช้ตัวเลือกนี้</string>
     <string name="wifi_scan_status_working">กำลังอัปเดต…</string>
     <string name="wifi_scan_summary_install">ยังไม่ได้ติดตั้ง Shizuku</string>
     <string name="wifi_scan_status_enabled">เปิดอยู่</string>
-    <string name="wifi_scan_permission_explanation">การอนุมัติใน Shizuku ทำให้หยุดการสแกนชั่วคราวและคืนการควบคุมหลังใช้งานได้ แยกจากสิทธิ์ตำแหน่งและอุปกรณ์ใกล้เคียงของ Android\n\nแตะอนุญาต Open Headunit แล้วอนุมัติใน Shizuku\nหากเคยปฏิเสธไว้จนข้อความไม่แสดง ให้อนุญาตการเข้าถึงในแอป Shizuku</string>
+    <string name="wifi_scan_permission_explanation">การอนุมัติใน Shizuku ทำให้หยุดการสแกนชั่วคราวและคืนการควบคุมหลังใช้งานได้ แยกจากสิทธิ์ตำแหน่งและอุปกรณ์ใกล้เคียงของ Android\n\nแตะอนุญาต AutoLink แล้วอนุมัติใน Shizuku\nหากเคยปฏิเสธไว้จนข้อความไม่แสดง ให้อนุญาตการเข้าถึงในแอป Shizuku</string>
     <string name="wifi_scan_step">%1$d. %2$s</string>
     <string name="wifi_scan_step_done">%1$d. %2$s · เสร็จสิ้น</string>
     <string name="wifi_scan_step_install">ติดตั้ง Shizuku</string>
     <string name="wifi_scan_step_start">เริ่มบริการ Shizuku</string>
-    <string name="wifi_scan_step_allow">อนุญาต Open Headunit ใน Shizuku</string>
+    <string name="wifi_scan_step_allow">อนุญาต AutoLink ใน Shizuku</string>
     <string name="wifi_scan_detail_installed">แอป Shizuku: ติดตั้งแล้ว</string>
     <string name="wifi_scan_detail_not_installed">แอป Shizuku: ยังไม่ได้ติดตั้ง</string>
     <string name="wifi_scan_detail_running">บริการ Shizuku: ทำงานอยู่</string>
     <string name="wifi_scan_detail_stopped">บริการ Shizuku: ไม่ได้ทำงาน</string>
-    <string name="wifi_scan_detail_permission_unknown">สิทธิ์เข้าถึงของ Open Headunit: ตรวจสอบหลังเริ่ม Shizuku</string>
-    <string name="wifi_scan_detail_allowed">สิทธิ์เข้าถึงของ Open Headunit: อนุญาตแล้ว</string>
-    <string name="wifi_scan_detail_not_allowed">สิทธิ์เข้าถึงของ Open Headunit: ไม่อนุญาต</string>
+    <string name="wifi_scan_detail_permission_unknown">สิทธิ์เข้าถึงของ AutoLink: ตรวจสอบหลังเริ่ม Shizuku</string>
+    <string name="wifi_scan_detail_allowed">สิทธิ์เข้าถึงของ AutoLink: อนุญาตแล้ว</string>
+    <string name="wifi_scan_detail_not_allowed">สิทธิ์เข้าถึงของ AutoLink: ไม่อนุญาต</string>
     <string name="wifi_scan_detail_debugging_on">การแก้ไขข้อบกพร่อง USB: เปิด</string>
     <string name="wifi_scan_detail_debugging_off">การแก้ไขข้อบกพร่อง USB: ปิด</string>
     <string name="wifi_scan_detail_fyt_available">การเริ่มด้วย FYT: ใช้ได้</string>
@@ -2018,15 +2024,15 @@
     <string name="wifi_scan_fyt_stage_wait">กำลังรอบริการ Shizuku</string>
     <string name="wifi_scan_fyt_stage_restore">กำลังปิด ADB และคืนค่าการตั้งค่า</string>
     <string name="wifi_scan_fyt_close_help">การปิด ADB ไร้สาย\n• คืนค่าการสแกน Wi-Fi ก่อน หากคืนค่าไม่สำเร็จ ADB จะเปิดค้างไว้เพื่อกู้คืน\n• อาจหยุด Shizuku หรือตัดการแก้ไขข้อบกพร่อง USB\n• ปิดการเริ่ม FYT อัตโนมัติเมื่อเชื่อมต่อ ใช้ปุ่มเริ่ม FYT เพื่อเปิดอีกครั้ง\n\nปุ่มจะใช้ไม่ได้เมื่อแอปไม่มีเซสชัน ADB ให้ปิด</string>
-    <string name="wifi_scan_fyt_adb_owned">ADB ไร้สาย: จัดการโดย Open Headunit · ปิดด้วยปุ่มด้านล่าง</string>
-    <string name="wifi_scan_fyt_adb_unowned">ADB ไร้สาย: ไม่มีเซสชันที่ Open Headunit จัดการ</string>
+    <string name="wifi_scan_fyt_adb_owned">ADB ไร้สาย: จัดการโดย AutoLink · ปิดด้วยปุ่มด้านล่าง</string>
+    <string name="wifi_scan_fyt_adb_unowned">ADB ไร้สาย: ไม่มีเซสชันที่ AutoLink จัดการ</string>
     <string name="wifi_scan_section_common">การตั้งค่าทั่วไป</string>
-    <string name="wifi_scan_common_help">1. ติดตั้ง Shizuku\n2. เริ่มบริการด้วยวิธีสำหรับ FYT หรือวิธีทั่วไปด้านล่าง\n3. อนุญาต Open Headunit ในหน้าจอนี้</string>
+    <string name="wifi_scan_common_help">1. ติดตั้ง Shizuku\n2. เริ่มบริการด้วยวิธีสำหรับ FYT หรือวิธีทั่วไปด้านล่าง\n3. อนุญาต AutoLink ในหน้าจอนี้</string>
     <string name="wifi_scan_section_fyt">บนอุปกรณ์ FYT</string>
     <string name="wifi_scan_fyt_help">อุปกรณ์ FYT ที่รองรับเริ่ม Shizuku ได้โดยตรงจากที่นี่\nเปิด ADB ไร้สายค้างไว้ขณะใช้งาน และปิดด้วยปุ่มด้านล่างเมื่อต้องการ</string>
     <string name="wifi_scan_section_other">บนอุปกรณ์อื่น</string>
     <string name="wifi_scan_other_help">หากเริ่มด้วย FYT ไม่ได้ ให้ใช้วิธีด้านล่างเพื่อเริ่ม Shizuku</string>
-    <string name="wifi_scan_fyt_restore_scans">คืนค่าการตั้งค่าการสแกน Wi-Fi ไม่ได้ จึงเปิด ADB ไร้สายค้างไว้ เปิด Shizuku ค้างไว้ อนุญาต Open Headunit แล้วลองอีกครั้ง หรือจะใช้การกู้คืน Wi-Fi ด้านบนก็ได้</string>
+    <string name="wifi_scan_fyt_restore_scans">คืนค่าการตั้งค่าการสแกน Wi-Fi ไม่ได้ จึงเปิด ADB ไร้สายค้างไว้ เปิด Shizuku ค้างไว้ อนุญาต AutoLink แล้วลองอีกครั้ง หรือจะใช้การกู้คืน Wi-Fi ด้านบนก็ได้</string>
     <string name="wifi_scan_legacy_limit">การต่ออายุบน Android 8–10\n• ขอหยุดชั่วคราวเมื่อเชื่อมต่อ แล้วขอทุกห้านาทีขณะเชื่อมต่ออยู่\n• Android อาจเปิดการสแกนระหว่างคำขอ ช่วงเวลานี้จำกัดงานล้างซ้ำ แต่ไม่สามารถให้ทุกการสแกนหยุดตลอดได้\n\nหากเปิดการสแกนไม่สำเร็จ ให้เปิด Shizuku ค้างไว้แล้วลองอีกครั้ง การรีบูตจะรีเซ็ตการควบคุมชั่วคราวนี้</string>
 
     <!-- Bluetooth relay (ESP32) -->
@@ -2073,7 +2079,7 @@
     <string name="esp32_relay_phase_failed">ล้มเหลว: %1$s</string>
     <string name="usb_wireless_dongle_label">ดองเกิล USB ไร้สาย</string>
     <string name="usb_wireless_dongle_summary">แสดงข้อความไร้สายแทนสายเคเบิลบนหน้าจอหลักสำหรับการเชื่อมต่อ USB</string>
-    <string name="usb_wireless_dongle_help">เปิดใช้งานตัวเลือกนี้หากคุณเชื่อมต่อผ่านอะแดปเตอร์ USB ไร้สาย เช่น AAWireless หรือ Carlinkit Open Headunit ไม่สามารถแยกดองเกิลออกจากสายเคเบิลได้ ตัวเลือกนี้จึงเปลี่ยนข้อความบนหน้าจอหลักจากสายเคเบิลเป็นไร้สาย</string>
+    <string name="usb_wireless_dongle_help">เปิดใช้งานตัวเลือกนี้หากคุณเชื่อมต่อผ่านอะแดปเตอร์ USB ไร้สาย เช่น AAWireless หรือ Carlinkit AutoLink ไม่สามารถแยกดองเกิลออกจากสายเคเบิลได้ ตัวเลือกนี้จึงเปลี่ยนข้อความบนหน้าจอหลักจากสายเคเบิลเป็นไร้สาย</string>
     <string name="home_subtitle_usb_dongle">แบบไร้สาย</string>
     <string name="home_action_connect_wireless_dongle">เชื่อมต่อแบบไร้สาย</string>
     <string name="home_wifi_not_connected">ไม่ได้เชื่อมต่อ Wi-Fi</string>
@@ -2103,7 +2109,7 @@
     <string name="device_specific_lynk_co_wifi_help">ทดสอบบน Lynk &amp; Co 09 เท่านั้น</string>
     <string name="device_specific_tengshi_sound">แก้ปัญหา Android Auto ไม่มีเสียง</string>
     <string name="device_specific_tengshi_sound_summary">สลับเสียงของเฮดยูนิตจากวิทยุไปยัง Android Auto</string>
-    <string name="device_specific_tengshi_sound_help">เปิดใช้หาก Android Auto เชื่อมต่อแล้วแต่ไม่มีเสียง หรือวิทยุยังเล่นอยู่ ทุกครั้งที่ Android Auto เปิดขึ้น Open Headunit จะสลับเสียงของเฮดยูนิตไปยัง Android ปิดไว้หากคุณฟังผ่าน Bluetooth ของรถเอง</string>
+    <string name="device_specific_tengshi_sound_help">เปิดใช้หาก Android Auto เชื่อมต่อแล้วแต่ไม่มีเสียง หรือวิทยุยังเล่นอยู่ ทุกครั้งที่ Android Auto เปิดขึ้น AutoLink จะสลับเสียงของเฮดยูนิตไปยัง Android ปิดไว้หากคุณฟังผ่าน Bluetooth ของรถเอง</string>
     <string name="carplay_native_wireless_listening">ไร้สาย: กำลังรอการเชื่อมต่อ</string>
     <string name="carplay_native_wireless_connected">ไร้สาย: เชื่อมต่อแล้ว</string>
     <string name="carplay_native_wireless_bt_mac_hint">ไร้สาย: Android ซ่อน Bluetooth MAC — ตั้งค่าที่อยู่ Bluetooth ในการตั้งค่า</string>
@@ -2128,4 +2134,7 @@
     <string name="home_action_connect_carplay_usb">ตรวจสอบการเชื่อมต่อ USB</string>
     <string name="carplay_connecting">กำลังเชื่อมต่อ Apple CarPlay…</string>
     <string name="exit_dialog_title_carplay">ออกจาก Apple CarPlay?</string>
+    <string name="carplay_keep_group_seconds_help">How long to keep the WiFi Direct network up after you press Stop in CarPlay, so tapping again reconnects faster. Android Auto always removes the network at once on Stop.</string>
+    <string name="carplay_fps_mode_help">Frame rate offered to CarPlay only (does not affect Android Auto). Automatic caps to 30 fps when the hardware decoder cannot sustain 60 fps. 60 fps is optional when supported and falls back to 30 fps on the next session if frames drop.</string>
+    <string name="carplay_touch_primary_input_help">Test setting (off by default). Reports touch as CarPlay\'s primary input while keeping the rotary knob declared, so CarPlay starts without an idle knob highlight.</string>
 </resources>

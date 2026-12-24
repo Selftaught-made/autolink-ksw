@@ -256,6 +256,9 @@ object SettingsBackupManager {
         "carplay-box-enabled" to ValueType.BOOLEAN,
         "carplay-native-enabled" to ValueType.BOOLEAN,
         "carplay-wireless-link" to ValueType.INT,
+        "carplay-keep-group-seconds" to ValueType.INT,
+        "carplay-fps-mode" to ValueType.INT,
+        "carplay-touch-primary-input" to ValueType.BOOLEAN,
         "carplay-network-ssid" to ValueType.STRING,
         "reopen-on-reconnection" to ValueType.BOOLEAN,
         "auto-connect-priority-order" to ValueType.STRING,
@@ -510,6 +513,7 @@ object SettingsBackupManager {
 
         removeSupersededKeys(prefs, values.keys)
         applyValues(prefs, values.filterKeys { it !in wifiScanBackupKeys })
+        Settings(context).migrateLegacyVehicleDisplayNameIfNeeded()
         val scanValues = values.filterKeys { it in wifiScanBackupKeys }
             .mapKeys { (key, _) -> wifiScanBackupKeys.getValue(key) }
         if (scanValues.isNotEmpty()) {
@@ -733,6 +737,7 @@ object SettingsBackupManager {
         Settings.syncAutoStartOnScreenOnToDeviceStorage(context, settings.autoStartOnScreenOn)
         Settings.syncAutoStartOnUsbToDeviceStorage(context, settings.autoStartOnUsb)
         Settings.syncUsbConnectOnPlugInToDeviceStorage(context, settings.usbConnectOnPlugIn)
+        Settings.syncUsbSelectedToDeviceStorage(context, settings.showsUsb())
         Settings.syncAutoStartOnWifiToDeviceStorage(context, settings.autoStartOnWifi)
         Settings.syncAutoStartWifiSsidToDeviceStorage(context, settings.autoStartWifiSsid)
         Settings.syncListenForUsbDevicesToDeviceStorage(context, settings.listenForUsbDevices)

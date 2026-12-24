@@ -41,4 +41,10 @@ object ExecutiveRotaryFocusPolicy {
 
     fun defaultTileIndex(activeTileIndex: Int, tileCount: Int): Int =
         if (tileCount <= 0) -1 else if (activeTileIndex in 0 until tileCount) activeTileIndex else 0
+
+    /** CR7-15: knob press / confirm keys that wake a hidden highlight before firing a click. */
+    fun isKnobPressKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+            keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
 }

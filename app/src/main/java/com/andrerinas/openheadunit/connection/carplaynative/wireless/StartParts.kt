@@ -488,6 +488,8 @@ internal class SessionListener<L : Any>(
     private val canJoin: ((peer: String, live: L) -> Boolean)? = null,
     private val canJoinWithContext: ((peer: String, connection: Int, controllerId: String?, live: L) -> Boolean)? = null,
     private val refresh: ((L) -> L)? = null,
+    private val pendingOpened: (Int) -> Unit = {},
+    private val pendingEnded: (Int) -> Unit = {},
     private val log: (String) -> Unit = {},
 ) : com.andrerinas.openheadunit.connection.carplaynative.airplay.AirPlayServer.Listener {
     @Volatile var server: com.andrerinas.openheadunit.connection.carplaynative.airplay.AirPlayServer? = null
@@ -551,4 +553,10 @@ internal class SessionListener<L : Any>(
     // A newer session, also a newer connection of this start, is not this connection's to end.
     override fun onEnded(reason: String, connection: Int) = end(reason) { it == key(connection) }
     override fun onEndedBeforeSetup(reason: String, connection: Int) = end(reason) { it == key(connection) }
+    override fun onPendingConnectionOpened(connection: Int) {
+        if (admits()) pendingOpened(connection)
+    }
+    override fun onPendingConnectionEnded(connection: Int) {
+        if (admits()) pendingEnded(connection)
+    }
 }

@@ -92,6 +92,7 @@
     <string name="night_overlay_speed_value">%1$d km/h</string>
     <string name="night_mode">Sötét mód (Android Auto)</string>
     <string name="night_mode_carplay">Sötét mód (CarPlay)</string>
+    <string name="night_mode_both">Dark Mode (Android Auto &amp; CarPlay)</string>
     <string name="night_mode_help">Megadja, mikor mutatja az Android Auto a sötét megjelenését. Az alkalmazás közli a telefonnal, hogy nappal vagy éjszaka van, és a telefon vált a képernyőin. Az „Auto” a napkeltét és napnyugtát követi. Az „Autó fényszóró jelzés” az ILL+ jelet olvassa azokon az egységeken, amelyek jelentik. A többi mód úgy működik, mint a fenti alkalmazásbeállításnál.</string>
     <string name="night_mode_threshold">Éjszakai mód küszöbértéke</string>
     <string name="enter_threshold_value">Add meg a küszöbértéket</string>
@@ -213,7 +214,7 @@
     <string name="aux_output_android_display">Másik Android-kijelző (HDMI, USB-C)</string>
     <string name="aux_output_network">Hálózati közvetítés</string>
     <string name="aux_output_ms912x">USB–HDMI adapter (MacroSilicon)</string>
-    <string name="aux_output_usb_display">Open Headunit USB-kijelző</string>
+    <string name="aux_output_usb_display">AutoLink USB-kijelző</string>
     <string name="aux_output_rtp_push">RTP-küldés egy címre</string>
     <string name="aux_rtp_destination">Fogadó címe</string>
     <string name="aux_rtp_destination_unset">Nincs beállítva</string>
@@ -229,9 +230,9 @@
     <string name="aux_ms912x_format">Az adapter pixelformátuma</string>
     <string name="aux_ms912x_format_yuv">YUV 4:2:2 (gyorsabb)</string>
     <string name="aux_ms912x_format_rgb">RGB (élesebb; 1920x1080-nál nem)</string>
-    <string name="aux_ms912x_hint_attached">MacroSilicon adapter van csatlakoztatva. Válaszd ki a kijelződ működési módját, mert az adapter nem méretezi át a képet. Ha az Android rákérdez, engedd, hogy az Open Headunit alapértelmezetten megnyissa, így az engedély megmarad.</string>
+    <string name="aux_ms912x_hint_attached">MacroSilicon adapter van csatlakoztatva. Válaszd ki a kijelződ működési módját, mert az adapter nem méretezi át a képet. Ha az Android rákérdez, engedd, hogy az AutoLink alapértelmezetten megnyissa, így az engedély megmarad.</string>
     <string name="aux_ms912x_hint_missing">Nincs MacroSilicon adapter csatlakoztatva. MS9120, MS912x vagy MS9132 alapú USB–HDMI adapterekkel működik (USB-azonosítók: 534d:6021, 534d:0821, 345f:9132), és Android 5.0 vagy újabb rendszert igényel.</string>
-    <string name="aux_usb_display_missing">Nincs Open Headunit USB-kijelző csatlakoztatva. Bármely, a protokollt követő eszköz működik. A referenciaeszköz egy Raspberry Pi Zero 2 W a tools/second-screen vevővel.</string>
+    <string name="aux_usb_display_missing">Nincs AutoLink USB-kijelző csatlakoztatva. Bármely, a protokollt követő eszköz működik. A referenciaeszköz egy Raspberry Pi Zero 2 W a tools/second-screen vevővel.</string>
     <string name="aux_usb_display_unread">USB-kijelző csatlakoztatva, de még nincs beolvasva. Koppints lent a hozzáférés engedélyezéséhez és a méret beolvasásához.</string>
     <string name="aux_usb_display_ready">Az USB-kijelző kész: %1$dx%2$d, %3$d dpi. Ez a méret a következő csatlakozáskor kerül közlésre.</string>
     <string name="aux_usb_display_check">Hozzáférés engedélyezése és USB-kijelző beolvasása</string>
@@ -320,7 +321,7 @@
     <string name="usb_auto_connect_description">Az alkalmazás megnyitásakor automatikus csatlakozás egy ismert USB-eszközhöz.</string>
     <string name="auto_start_bt_label">Automatikus indítás Bluetooth-csatlakozáskor</string>
     <string name="auto_start_overlay_missing_hint">A többi alkalmazás fölötti megjelenítés nincs engedélyezve, ezért az automatikus indítás a képernyő megnyitása helyett értesítést jelenít meg. Koppintson az engedélyezéshez.</string>
-    <string name="auto_start_bt_description">Az Open Headunit automatikus megnyitása, amikor egy adott Bluetooth-eszköz csatlakozik.</string>
+    <string name="auto_start_bt_description">Az AutoLink automatikus megnyitása, amikor egy adott Bluetooth-eszköz csatlakozik.</string>
     <string name="auto_start_bt_help">Megnyitja az alkalmazást, amikor a kiválasztott Bluetooth-eszközök egyike csatlakozik ehhez az egységhez, például a telefon vagy a jármű Bluetooth-ja. Nem történik semmi, amíg az Android Auto már csatlakozik, illetve az egység első feloldása előtt. A „A többi alkalmazás fölött” engedély nélkül az alkalmazás értesítést mutat a képernyő helyett.</string>
     <string name="auto_start_offer_title">Automatikus indítás?</string>
     <string name="auto_start_offer_message">Szeretné, hogy az alkalmazás automatikusan elinduljon ezzel az eszközzel: %1$s?</string>
@@ -328,7 +329,7 @@
     <string name="auto_start_offer_no">Nem</string>
     <string name="auto_start_offer_countdown">Nem %1$d mp múlva</string>
     <string name="auto_start_wifi_label">Automatikus indítás Wi-Fi-csatlakozáskor</string>
-    <string name="auto_start_wifi_description">Az Open Headunit automatikus megnyitása, amikor az eszköz egy adott Wi-Fi SSID-hez csatlakozik.</string>
+    <string name="auto_start_wifi_description">Az AutoLink automatikus megnyitása, amikor az eszköz egy adott Wi-Fi SSID-hez csatlakozik.</string>
     <string name="auto_start_wifi_help">Megnyitja az alkalmazást, amikor ez az egység csatlakozik az alatta lévő sorban megadott Wi-Fi-hálózathoz. Nem történik semmi, amíg az Android Auto már csatlakozik. Az Android 8-tól a háttérkorlátozások megakadályozhatják, ezért vegye ki az alkalmazást az akkumulátoroptimalizálásból.</string>
     <string name="auto_start_wifi_ssid_label">Wi-Fi SSID</string>
     <string name="auto_start_wifi_ssid_description">Csak akkor induljon el, ha az eszköz ehhez a Wi-Fi SSID-hez csatlakozik.</string>
@@ -338,7 +339,7 @@
     <string name="wifi_ssid_not_set">Nincs beállítva</string>
 
     <string name="listen_for_usb_attach_label">Csatlakoztatott telefonok/AA donglik felismerése</string>
-    <string name="listen_for_usb_attach_description">Az Android felkínálhatja az Open Headunit alkalmazást a csatlakoztatott telefonhoz vagy Android Auto donglihoz, és megjegyzi a választást. Kikapcsolt állapotban az Android nem kínálja fel. Használja az USB gombot, és minden alkalommal válaszoljon egy párbeszédablakban.</string>
+    <string name="listen_for_usb_attach_description">Az Android felkínálhatja az AutoLink alkalmazást a csatlakoztatott telefonhoz vagy Android Auto donglihoz, és megjegyzi a választást. Kikapcsolt állapotban az Android nem kínálja fel. Használja az USB gombot, és minden alkalommal válaszoljon egy párbeszédablakban.</string>
     <string name="listen_for_usb_attach_summary">Az Android felkínálhatja az alkalmazást telefon vagy dongli csatlakoztatásakor.</string>
     <string name="auto_request_usb_permission_label">USB-engedély automatikus kérése</string>
     <string name="auto_request_usb_permission_summary">Automatikusan USB-hozzáférést kér, ha az Android nem nyitja meg az alkalmazást csatlakoztatáskor.</string>
@@ -351,12 +352,12 @@
     <string name="auto_start_usb_connect_summary">Elindítja az Android Autót felismert telefon vagy dongli csatlakoztatásakor.</string>
     <string name="auto_start_usb_connect_needs_detect">Először kapcsolja be az Általános beállításokban a következőt: \"%1$s\".</string>
     <string name="auto_start_usb_open_label">Alkalmazás megnyitása bedugáskor</string>
-    <string name="auto_start_usb_open_description">Megnyitja az Open Headunit alkalmazást, ha telefont vagy donglit dugnak be. Rendszerindítás vagy ébresztés után is elindítja az alkalmazást, hogy csatlakoztatott telefont keressen, és a Kilépés után is figyel.</string>
+    <string name="auto_start_usb_open_description">Megnyitja az AutoLink alkalmazást, ha telefont vagy donglit dugnak be. Rendszerindítás vagy ébresztés után is elindítja az alkalmazást, hogy csatlakoztatott telefont keressen, és a Kilépés után is figyel.</string>
     <string name="auto_start_usb_open_summary">Megnyitja az alkalmazást telefon vagy dongli csatlakoztatásakor.</string>
     <string name="auto_start_settings">Automatikus indítás beállításai</string>
     <string name="auto_start_settings_description">Adja meg, mikor induljon el az alkalmazás automatikusan.</string>
     <string name="auto_start_oem_warning">Ez az eszköz megkövetelheti az automatikus indítás engedélyezését, valamint az akkumulátoroptimalizálás és a háttérkorlátozások kikapcsolását ehhez az alkalmazáshoz.\n\nA Quick Boot (gyorsindítás) funkcióval rendelkező fejegységeken az automatikus indítás nem feltétlenül működik. Keresse a „DuraSpeed” opciót a rendszerbeállításokban, és engedélyezze ott ezt az alkalmazást. Egyes fejegységeken a DuraSpeed rejtett, és a megtalálásához szükség lehet egy olyan alkalmazásra, mint a „Hidden Settings”. Ha nincs DuraSpeed, próbálja meg kikapcsolni a Quick Boot funkciót.</string>
-    <string name="car_launcher_autostart_info">Az Open Headunit autós indítóként van beállítva. A rendszer indításakor automatikusan elindul.</string>
+    <string name="car_launcher_autostart_info">Az AutoLink autós indítóként van beállítva. A rendszer indításakor automatikusan elindul.</string>
     <string name="auto_start_on_boot_label">Indítás rendszerindításkor</string>
     <string name="auto_start_on_boot_description">Az alkalmazás automatikus megnyitása az eszköz indításakor. Android 10 vagy újabb rendszeren a „Megjelenítés a többi alkalmazás fölött” engedély szükséges.</string>
     <string name="auto_start_on_boot_background_label">Várakozás a háttérben</string>
@@ -371,7 +372,7 @@
     <string name="bt_permission_denied_title">Bluetooth-engedély szükséges</string>
     <string name="bt_permission_denied_message">A párosított eszközök kiválasztásához Bluetooth-engedély szükséges. Kérjük, engedélyezze az alkalmazás beállításaiban.</string>
     <string name="overlay_permission_title">Háttérben indítás engedélye</string>
-    <string name="overlay_permission_description">Ahhoz, hogy az Open Headunit automatikusan megnyíljon Bluetooth-csatlakozáskor, engedélyezze a következő képernyőn a „Megjelenítés a többi alkalmazás fölött” engedélyt.</string>
+    <string name="overlay_permission_description">Ahhoz, hogy az AutoLink automatikusan megnyíljon Bluetooth-csatlakozáskor, engedélyezze a következő képernyőn a „Megjelenítés a többi alkalmazás fölött” engedélyt.</string>
     <string name="open_settings">Beállítások</string>
     <string name="wireless_connection_settings">Vezeték nélküli kapcsolat</string>
     <string name="right_hand_drive">Jobbkormányos vezetés</string>
@@ -473,10 +474,10 @@
     <!-- Info Settings -->
     <string name="category_info">Információ</string>
     <string name="about">Névjegy és támogatás</string>
-    <string name="about_description">További információk az Open Headunitról.</string>
+    <string name="about_description">További információk az AutoLinkról.</string>
     <string name="version">Verzió</string>
     <string name="check_for_updates">Frissítések keresése</string>
-    <string name="check_for_updates_description">Ellenőrzi, hogy elérhető-e újabb Open Headunit verzió.</string>
+    <string name="check_for_updates_description">Ellenőrzi, hogy elérhető-e újabb AutoLink verzió.</string>
     <string name="checking_for_updates">Frissítések keresése…</string>
     <string name="update_available_title">Frissítés elérhető</string>
     <string name="update_available_playstore_message">Újabb verzió (%1$s) érhető el. Kérjük, látogasson el a Google Play Áruházba az alkalmazás frissítéséhez.</string>
@@ -487,7 +488,7 @@
     <string name="open_play_store">Play Áruház megnyitása</string>
     <string name="open_github_releases">GitHub-kiadások megnyitása</string>
     <string name="download_apk">APK letöltése</string>
-    <string name="about_title">Az Open Headunit névjegye</string>
+    <string name="about_title">Az AutoLink névjegye</string>
     <string name="copyright">© 2025-%d André Rinas</string>
 
     <!-- Safety Disclaimer -->
@@ -498,7 +499,7 @@
         <b>1. Figyeljen az útra</b><br/>
         A szoftver használata vezetés közben elvonhatja a figyelmet és veszélyes lehet. Mindig a biztonságos vezetést helyezze előtérbe, és tartsa be a helyi közlekedési szabályokat. Az alkalmazást csak akkor használja, ha az biztonságos.<br/><br/>
         <b>2. Felelősség korlátozása</b><br/>
-        Az Open Headunit „ahogy van” formában, bármiféle garancia nélkül áll rendelkezésre. A fejlesztők nem vállalnak felelősséget a szoftver használatából eredő balesetekért, a járműben vagy eszközben keletkezett károkért, illetve az esetleges jogi következményekért.<br/><br/>
+        Az AutoLink „ahogy van” formában, bármiféle garancia nélkül áll rendelkezésre. A fejlesztők nem vállalnak felelősséget a szoftver használatából eredő balesetekért, a járműben vagy eszközben keletkezett károkért, illetve az esetleges jogi következményekért.<br/><br/>
         <b>3. Nincs kapcsolat</b><br/>
         Ez a projekt független, nyílt forráskódú kezdeményezés, amely nem áll kapcsolatban a Google LLC-vel vagy az Android Auto márkával, azok nem támogatják, és nem hagyták jóvá.
     ]]></string>
@@ -562,7 +563,7 @@
     <string name="connection_interrupted_detail">Újrapróbálkozás…</string>
     <string name="wifi_disconnect_toast">Android Auto leválasztva: ha vezeték nélküli AA-t használ, tiltsa le a „Hálózatok közötti váltás” vagy a „Hálózatgyorsítás” opciót a telefon Wi-Fi-beállításaiban</string>
     <string name="usb_disconnect_toast">Android Auto leválasztva: a telefonnal létesített USB-kapcsolat megszakadt. Ha ez gyakran előfordul, próbáljon másik kábelt, másik USB-portot vagy USB-elosztót.</string>
-    <string name="notification_service_running">Open Headunit fut</string>
+    <string name="notification_service_running">AutoLink fut</string>
     <string name="notification_projection_active">Android Auto vetítése aktív</string>
     <string name="shortcut_connect_title">Csatlakozás</string>
     <string name="shortcut_connect_desc">Automatikus csatlakozás az utolsó telefonhoz</string>
@@ -674,7 +675,7 @@
     <string name="overlay_position">Teljesítményjelző helye</string>
     <string name="overlay_position_help">A mérőértékek dobozát a kép bal felső vagy jobb felső sarkába teszi. Helyezze át, ha az egység képernyőjén egy sáv takarja ezt a sarkot.</string>
     <string name="overlay_permission_required">Az automatikus indításhoz szükséges a „A több alkalmazás feletti megjelenítés” engedély</string>
-    <string name="usb_access_needed">Az Open Headunit nem fér hozzá ehhez az USB-eszközhöz. Az engedélyezéshez nyomja meg az USB gombot. Ha az eszközhöz egy másik alkalmazás nyílik meg, törölje annak alapértelmezett USB-beállítását az Android beállításaiban.</string>
+    <string name="usb_access_needed">Az AutoLink nem fér hozzá ehhez az USB-eszközhöz. Az engedélyezéshez nyomja meg az USB gombot. Ha az eszközhöz egy másik alkalmazás nyílik meg, törölje annak alapértelmezett USB-beállítását az Android beállításaiban.</string>
     <string name="usb_permission_denied">USB-engedély megtagadva. Kérjük, engedélyezze az USB-hozzáférést az automatikus csatlakozáshoz.</string>
     <string name="use_white_background">Fehér háttér a főképernyőn</string>
     <string name="reopen_on_reconnection_label">Újranyitás újracsatlakozáskor</string>
@@ -890,7 +891,7 @@
     <string name="settings_backup_saved_to">Beállítások biztonsági mentése ide mentve:\n%1$s</string>
     <string name="share_settings_backup">Beállítások mentésének megosztása</string>
     <string name="import_settings">Beállítások importálása</string>
-    <string name="import_settings_description">Beállítások visszaállítása egy Open Headunit mentésből.</string>
+    <string name="import_settings_description">Beállítások visszaállítása egy AutoLink mentésből.</string>
     <string name="import_settings_app_folder">Importálás az alkalmazás mentési mappájából</string>
     <string name="import_settings_downloads">Importálás a Letöltésekből</string>
     <string name="import_settings_choose_file">Mentési fájl kiválasztása</string>
@@ -898,8 +899,8 @@
     <string name="settings_imported">Beállítások importálva: %1$d alkalmazva, %2$d kihagyva</string>
     <string name="settings_import_failed">A beállítások importálása sikertelen: %1$s</string>
     <string name="no_settings_backups_title">Nem található mentés</string>
-    <string name="no_settings_backups_message">Az alkalmazás mentési mappájában nem található Open Headunit mentés. Először exportáljon egy mentést, majd importálja innen.</string>
-    <string name="no_settings_backups_downloads_message">A Letöltések mappában nem található Open Headunit mentés. Először exportáljon egy mentést a Letöltésekbe, majd importálja innen.</string>
+    <string name="no_settings_backups_message">Az alkalmazás mentési mappájában nem található AutoLink mentés. Először exportáljon egy mentést, majd importálja innen.</string>
+    <string name="no_settings_backups_downloads_message">A Letöltések mappában nem található AutoLink mentés. Először exportáljon egy mentést a Letöltésekbe, majd importálja innen.</string>
     <string name="no_file_picker_title">Nem érhető el fájlválasztó</string>
     <string name="no_file_picker_message">Ezen az eszközön nincs kompatibilis fájlválasztó. Helyette használhatja a Letöltések mappát vagy az alkalmazás mentési mappáját.</string>
     <string name="storage_permission_denied_backup">A tárhely-engedély megtagadva. A Letöltések mappa nem használható.</string>
@@ -941,7 +942,7 @@
     <string name="carplay_native_tunnel_checking">VPN-alagút ellenőrzése...</string>
     <string name="carplay_native_status">Apple-aláíró</string>
     <string name="carplay_native_checking">Az egység ellenőrzése...</string>
-    <string name="carplay_ksw_chip_help">Csak KSW egységekhez. Vezeték nélküli CarPlay importált azonosító nélkül. Minden újraindítás után az Open Headunit néhány másodpercre root jogot kér az egység saját ADB-jén át, megnyitja az Apple-chipet, és lezárja az ADB-portot a WiFi Direct hálózaton.</string>
+    <string name="carplay_ksw_chip_help">Csak KSW egységekhez. Vezeték nélküli CarPlay importált azonosító nélkül. Minden újraindítás után az AutoLink néhány másodpercre root jogot kér az egység saját ADB-jén át, megnyitja az Apple-chipet, és lezárja az ADB-portot a WiFi Direct hálózaton.</string>
     <string name="carplay_native_signer_chip">Aláíró: MFi-chip</string>
     <string name="carplay_native_signer_file">Aláíró: importált fájl</string>
     <string name="carplay_native_signer_link">Aláíró: LIVI Link</string>
@@ -955,6 +956,11 @@
     <string name="carplay_native_import_corrupt">A fájl sérült vagy csonka</string>
     <string name="carplay_native_import_wrong_format">A fájloknak PKCS#7 tanúsítványt és titkosítatlan PKCS#8 kulcsot (P-256 vagy RSA) kell tartalmazniuk DER vagy PEM formátumban</string>
     <string name="carplay_native_import_no_picker">Ezen az egységen nincs fájlválasztó</string>
+    <string name="carplay_native_import_local_title">Tanúsítvány és kulcs kiválasztása</string>
+    <string name="carplay_native_import_local_confirm">Importálás</string>
+    <string name="carplay_native_import_local_none_selected">Válassz legalább egy fájlt</string>
+    <string name="carplay_native_import_other_picker">Másik fájlkezelő</string>
+    <string name="carplay_native_import_local_empty">Nem található tanúsítvány- vagy kulcsfájl (.pem, .crt, .cer, .key, .der, .p7b) a Letöltések, Dokumentumok vagy az alkalmazás mappájában.\n\nMásold a fájlokat ide:\n%1$s\n\nés próbáld újra.</string>
     <!-- Native USB Driver -->
     <string name="use_libusb">Natív USB-illesztőprogram használata</string>
     <string name="use_libusb_description">Libusb használata a kommunikációhoz. Kapcsolja ki az Android szabványos USB API-jának használatához.</string>
@@ -1046,7 +1052,7 @@
     <string name="settings_search_clear">Keresés törlése</string>
     <string name="settings_search_no_results">Egy beállítás sem felel meg ennek: „%1$s”.</string>
     <string name="connection_mode">Csatlakozási mód</string>
-    <string name="connection_mode_help">Megadja, hogyan csatlakozik ez az egység a telefonhoz: USB, Wi-Fi, Önálló mód vagy ezek keveréke. A kezdőképernyő és a beállítások csak a kiválasztott módokhoz tartozó lehetőségeket mutatják. Ha a Wi-Fi nincs kiválasztva, az alkalmazás nem indítja el a vezeték nélküli módot a háttérben.</string>
+    <string name="connection_mode_help">Megadja, hogyan csatlakozik ez az egység a telefonhoz: USB, Wi-Fi, Önálló mód vagy ezek keveréke. A kezdőképernyő és a beállítások csak a kiválasztott módokhoz tartozó lehetőségeket mutatják. Ha a Wi-Fi nincs kiválasztva, az alkalmazás nem indítja el a vezeték nélküli módot a háttérben. Ha az USB nincs kiválasztva, az alkalmazás nem csatlakoztatja magától a bedugott telefont. Az USB-porton lévő vezeték nélküli adapterhez ki kell választani az USB-t.</string>
     <string name="connection_kind_usb_cable">USB-kábel (közvetlen)</string>
     <string name="connection_kind_usb_wireless_adapter">USB-s vezeték nélküli adapter</string>
     <string name="connection_kind_wifi">Wi-Fi</string>
@@ -1054,7 +1060,7 @@
     <string name="onb_next">Tovább</string>
     <string name="onb_skip">Kihagyás</string>
     <string name="onb_ready_finish">Befejezés</string>
-    <string name="onb_welcome_title">Üdvözöl az Open Headunit</string>
+    <string name="onb_welcome_title">Üdvözöl az AutoLink</string>
     <string name="onb_welcome_body">Ez a gyorsbeállítás megvizsgálja az eszközödet, és kiválasztja a legjobb videó-, kijelző- és éjszakaimód-beállításokat. Mindent később is módosíthatsz a Beállításokban.</string>
     <string name="onb_safety_title">Biztonság mindenekelőtt</string>
     <string name="onb_safety_accept">Elolvastam és elfogadom a feltételeket</string>
@@ -1182,7 +1188,7 @@
     <string name="support_rules_connection_title">Írja le, hogyan csatlakozik</string>
     <string name="support_rules_connection_desc">USB-kábel, vezeték nélküli USB-adapter, Wi-Fi Direct, Wi-Fi (fejegység-szerver) vagy Self Mode. Ha vezeték nélküli, adja meg az adapter vagy dongle típusát is.</string>
     <string name="support_rules_appversion_title">Adja meg az alkalmazás verzióját</string>
-    <string name="support_rules_appversion_desc">Az Open Headunit verziószáma a Névjegy képernyőn látható.</string>
+    <string name="support_rules_appversion_desc">Az AutoLink verziószáma a Névjegy képernyőn látható.</string>
     <string name="support_rules_logs_title">Csatolja a naplókat, közvetlenül a hiba után</string>
     <string name="support_rules_logs_desc">Váltson a Beállítások Speciális fülére, kapcsolja be a Hibakeresési módot a Hibakeresés részben, idézze elő a problémát, majd közvetlenül utána koppintson a Naplók exportálása gombra, hogy a napló a hiba pillanatát is tartalmazza, ne csak az indítást. Csatolja ezt a fájlt a hibajegyhez.</string>
     <string name="support_rules_search_title">Ne nyisson duplikátumot</string>
@@ -1226,7 +1232,7 @@
     <string name="perm_write_settings_help">Lehetővé teszi, hogy az alkalmazás automatikusan bekapcsolja a hotspotot a vezeték nélküli kapcsolatokhoz.</string>
     <string name="perm_storage_title">Tárhely</string>
     <string name="perm_storage_help">Szükséges a beállítások mentéséhez és visszaállításához, valamint egyéni betöltőkép kiválasztásához.</string>
-    <string name="onb_vehicle_help_sideload">Ha valódi autómárkát választasz, a márka logója megjelenik az Android Auto kilépés gombján, de az Android Auto ekkor nem listázza a Play Áruházon kívülről telepített alkalmazásokat. Ha ilyen alkalmazásokat használsz, hagyd a \"Google\" vagy az \"Open Headunit\" értéket.</string>
+    <string name="onb_vehicle_help_sideload">Ha valódi autómárkát választasz, a márka logója megjelenik az Android Auto kilépés gombján, de az Android Auto ekkor nem listázza a Play Áruházon kívülről telepített alkalmazásokat. Ha ilyen alkalmazásokat használsz, hagyd a \"Google\" vagy az \"AutoLink\" értéket.</string>
     <string-array name="vehicle_brands">
         <item>Google</item>
         <item>Android</item>
@@ -1283,8 +1289,8 @@
     <string name="github_issues_url">https://github.com/andreknieriem/open-headunit/issues</string>
     <string name="support_rules_english_title">All posts in English</string>
     <string name="boot_loop_paused_title">Vezeték nélküli indítás szüneteltetve</string>
-    <string name="boot_loop_paused_generic">Az eszköz háromszor egymás után újraindult, röviddel azután, hogy az Open Headunit elindította a vezeték nélküli kapcsolatot, ezért most ki lett kapcsolva. Az USB továbbra is működik. A visszakapcsoláshoz nyissa meg az alkalmazást.</string>
-    <string name="boot_loop_paused_native_wifi_direct">Az eszköz háromszor egymás után újraindult, röviddel azután, hogy az Open Headunit elindította a vezeték nélküli kapcsolatot, ezért most ki lett kapcsolva. Egyes fejegységeken a Wi-Fi-lapka az egész rendszert leállítja, amikor egy telefon csatlakozik egy Wi-Fi Direct hálózathoz. Próbálja meg az Android Auto módot a fejegység hotspotjára váltani. Az USB továbbra is működik.</string>
+    <string name="boot_loop_paused_generic">Az eszköz háromszor egymás után újraindult, röviddel azután, hogy az AutoLink elindította a vezeték nélküli kapcsolatot, ezért most ki lett kapcsolva. Az USB továbbra is működik. A visszakapcsoláshoz nyissa meg az alkalmazást.</string>
+    <string name="boot_loop_paused_native_wifi_direct">Az eszköz háromszor egymás után újraindult, röviddel azután, hogy az AutoLink elindította a vezeték nélküli kapcsolatot, ezért most ki lett kapcsolva. Egyes fejegységeken a Wi-Fi-lapka az egész rendszert leállítja, amikor egy telefon csatlakozik egy Wi-Fi Direct hálózathoz. Próbálja meg az Android Auto módot a fejegység hotspotjára váltani. Az USB továbbra is működik.</string>
     <string name="vehicle_make_hint">Ha valódi autómárkát ad meg, az Android Auto kilépés gombján megjelenik a márka logója, de az Android Auto ilyenkor nem listázza a Play Áruházon kívülről telepített alkalmazásokat. Állítsa vissza „Google” értékre, hogy ezek az alkalmazások újra megjelenjenek.</string>
     <string name="external_bt_nativeaa">A Native Wireless nem működhet ezen a fejegységen</string>
     <string name="external_bt_nativeaa_desc">A telefonja a fejegység saját Bluetooth-moduljával (%1$s) párosul, nem azzal a Bluetooth-tal, amelyet az Android az alkalmazásoknak biztosít, ezért a vezeték nélküli kézfogás sosem érné el.\n\nEz az alkalmazás csak egy ZJ/ZLink-szolgáltatáson keresztül éri el ezt a modult, de ez az egység nem futtat ilyet. Használjon inkább USB-t vagy valamelyik Wi-Fi módot.</string>
@@ -1553,15 +1559,15 @@
     <string name="external_power_screen_off_label">A képernyő kikapcsolása is</string>
     <string name="external_power_screen_off_description">Elsötétíti a képernyőt, ha nincs áram, a munkamenet befejezése után vagy ha semmi nincs csatlakoztatva, az áram visszatérésekor pedig újra bekapcsolja.</string>
     <string name="external_power_screen_off_summary">Kikapcsolja a képernyőt, amíg nincs tápellátás.</string>
-    <string name="external_power_grant_label">Engedélyezés az Open Headunitnak a képernyő kikapcsolására</string>
+    <string name="external_power_grant_label">Engedélyezés az AutoLinknak a képernyő kikapcsolására</string>
     <string name="external_power_grant_allowed">Engedélyezett</string>
     <string name="external_power_grant_missing">Nem engedélyezett</string>
     <string name="external_power_grant_uninstall_hint">Amíg ez engedélyezett, az Android nem engedi az eltávolítást. Az alkalmazás eltávolítása előtt vonja vissza itt az engedélyt.</string>
-    <string name="external_power_grant_explanation">Az Open Headunit ezt csak a képernyő kikapcsolására használja. Nem tudja feloldani az eszköz zárolását, és semmit sem tud olvasni.</string>
+    <string name="external_power_grant_explanation">Az AutoLink ezt csak a képernyő kikapcsolására használja. Nem tudja feloldani az eszköz zárolását, és semmit sem tud olvasni.</string>
     <string name="external_power_grant_remove_message">Visszavonja a képernyő kikapcsolásának engedélyét?</string>
     <string name="external_power_grant_remove">Visszavonás</string>
     <string name="screen_off_admin_label">Képernyő kikapcsolása</string>
-    <string name="screen_off_admin_description">Lehetővé teszi, hogy az Open Headunit kikapcsolja a képernyőt, ha megszűnik a külső áramellátás.</string>
+    <string name="screen_off_admin_description">Lehetővé teszi, hogy az AutoLink kikapcsolja a képernyőt, ha megszűnik a külső áramellátás.</string>
     <string name="audio_stream_vendor_format">%1$s (%2$d)</string>
     <string name="debug_video_fault_injection">Videóhiba-injektálás</string>
     <string name="debug_video_fault_injection_help">Csak tesztelésre. Szándékosan megrongálja a bejövő videót, hogy kiderüljön, hogyan áll helyre az alkalmazás. Minden mód a képkocka más részét távolítja el vagy rejti el. A napló minden hibát rögzít. A következő csatlakozáskor lép érvénybe. Normál használathoz hagyja „Off” állásban, mert a kép szétesik.</string>
@@ -1604,8 +1610,8 @@
     <string name="device_specific_pause_projection_reverse">Az Android Auto kivetítésének szüneteltetése hátramenetben</string>
     <string name="device_specific_pause_projection_reverse_summary">Az Android Auto szüneteltetése, amíg a jármű hátramenetben van.</string>
     <string name="pref_enable_floating_button_title">Lebegő indítógomb</string>
-    <string name="pref_enable_floating_button_summary">Gombot jelenít meg az Open Headunithoz való visszatéréshez.</string>
-    <string name="pref_enable_floating_button_help">Lebegő gombot jelenít meg a gyári indító és más alkalmazások fölött, hogy gyorsan visszatérhessen az Open Headunitba.</string>
+    <string name="pref_enable_floating_button_summary">Gombot jelenít meg az AutoLinkhoz való visszatéréshez.</string>
+    <string name="pref_enable_floating_button_help">Lebegő gombot jelenít meg a gyári indító és más alkalmazások fölött, hogy gyorsan visszatérhessen az AutoLinkba.</string>
     <string name="pref_floating_button_connection_status_title">Kapcsolat állapotjelző</string>
     <string name="pref_floating_button_connection_status_summary">Halványítja a gombot, amíg egy telefon csatlakozik.</string>
     <string name="pref_floating_button_connection_status_help" formatted="false">Ha nincs telefon csatlakoztatva, a Kapcsolat nélküli átlátszatlanságot használja, csatlakoztatott telefonnál pedig a Lebegő gomb átlátszatlanságára halványul. 0%-nál a gomb rejtett, és átengedi az érintéseket.</string>
@@ -1638,12 +1644,12 @@
     <string name="oem_app_management">OEM alkalmazások ütközéskezelése (ADB)</string>
     <string name="oem_app_management_help">Megkeresi az egység gyári alkalmazásait, amelyek ezen alkalmazás előtt átveszik az USB- vagy Bluetooth-kapcsolatokat. Mindegyiket letilthatja és leállíthatja, vagy később visszaállíthatja. Ehhez root vagy az egység 5555-ös portján hálózati ADB kell. Egy beállítás letiltja ezeket az alkalmazásokat ennek az alkalmazásnak minden indításakor.</string>
     <string name="oem_app_management_desc">Ütköző alkalmazások (Zlink, AutoKit stb.) észlelése és letiltása.</string>
-    <string name="oem_app_explanation">A gyári fejegység-alkalmazások (pl. Zlink, AutoKit, SpeedPlay) gyakran megszakítják az USB- és Bluetooth-kapcsolatokat, ezért az Open Headunit nem tud csatlakozni. Letilthatja őket Roottal vagy Self-ADB-vel (5555-ös port).</string>
+    <string name="oem_app_explanation">A gyári fejegység-alkalmazások (pl. Zlink, AutoKit, SpeedPlay) gyakran megszakítják az USB- és Bluetooth-kapcsolatokat, ezért az AutoLink nem tud csatlakozni. Letilthatja őket Roottal vagy Self-ADB-vel (5555-ös port).</string>
     <string name="oem_app_backend_root">Végrehajtási mód: Root (su) elérhető</string>
     <string name="oem_app_backend_adb">Végrehajtási mód: Self-ADB (127.0.0.1:5555) csatlakozva</string>
     <string name="oem_app_backend_none">Végrehajtási mód: nincs. Kapcsolja be a vezeték nélküli hibakeresést, vagy futtassa az „adb tcpip 5555” parancsot</string>
     <string name="oem_app_autokill_switch">Ütköző OEM alkalmazások automatikus letiltása indításkor</string>
-    <string name="oem_app_autokill_switch_desc">Az Open Headunit indításakor elnémítja az ismert ütköző alkalmazásokat és háttérfolyamatokat.</string>
+    <string name="oem_app_autokill_switch_desc">Az AutoLink indításakor elnémítja az ismert ütköző alkalmazásokat és háttérfolyamatokat.</string>
     <string name="oem_app_autokill_enabled">Automatikus letiltás aktív</string>
     <string name="oem_app_none_detected">Nem található ismert ütköző OEM alkalmazás.</string>
     <string name="oem_app_btn_commands">Parancsok</string>
@@ -1722,7 +1728,7 @@
     <string name="native_aa_wake_remeasure_done">A Bluetooth-ébresztést a következő csatlakozáskor újra megmérjük.</string>
     <string name="pref_enable_car_launcher_title">Használat autós indítóként</string>
     <string name="pref_enable_car_launcher_summary">Megnyitja az alkalmazást a Kezdőlap gombbal.</string>
-    <string name="pref_enable_car_launcher_help">Kezdőképernyő-alkalmazásként regisztrálja az Open Headunitot, ha megnyomják az autó vagy a fejegység Kezdőlap gombját.</string>
+    <string name="pref_enable_car_launcher_help">Kezdőképernyő-alkalmazásként regisztrálja az AutoLinkot, ha megnyomják az autó vagy a fejegység Kezdőlap gombját.</string>
     <string name="pref_set_default_launcher_title">Alapértelmezett kezdőképernyő</string>
     <string name="pref_set_default_launcher_help">Megmutatja, hogy ez az alkalmazás az egység alapértelmezett kezdőalkalmazása-e. Koppintson rá, hogy a rendszert megkérje, tegye alapértelmezetté. A Kezdőlap gomb csak akkor nyitja meg ezt az alkalmazást, ha ez az alapértelmezett.</string>
     <string name="pref_default_launcher_status_active">Aktív (koppintson a kezeléshez)</string>
@@ -1811,9 +1817,9 @@
     <string name="home_shortcut_badge">Parancsikon</string>
     <string name="app_drawer_tab_shortcuts">Parancsikonok</string>
     <string name="home_show_favorite_apps">Kedvenc alkalmazások a kezdőképernyőn</string>
-    <string name="home_show_favorite_apps_description">Kedvenc alkalmazásaid a fő gomb alatt, amikor az Open Headunit az indítód</string>
+    <string name="home_show_favorite_apps_description">Kedvenc alkalmazásaid a fő gomb alatt, amikor az AutoLink az indítód</string>
     <string name="home_show_widgets">Widgetek a kezdőképernyőn</string>
-    <string name="home_show_widgets_description">A widgeteid, azok oldalai és a Widget hozzáadása csempe, amikor az Open Headunit az indítód</string>
+    <string name="home_show_widgets_description">A widgeteid, azok oldalai és a Widget hozzáadása csempe, amikor az AutoLink az indítód</string>
     <string name="home_surface_opacity">Panelek átlátszatlansága</string>
     <string name="home_surface_opacity_description">Csökkentsd, hogy a háttérképed átlátszódjon a kezdőképernyő paneljein és gombjain.</string>
     <string name="home_show_clock">Dátum és idő a kezdőképernyőn</string>
@@ -1837,12 +1843,12 @@
     <string name="home_widget_fallback_title">Widget</string>
     <!-- Onboarding wizard: car launcher step -->
     <string name="onb_launcher_title">Autós indító</string>
-    <string name="onb_launcher_help">Az Open Headunit lehet a készülék kezdőképernyője, így ez jelenik meg bekapcsoláskor és a Home gomb megnyomásakor.</string>
+    <string name="onb_launcher_help">Az AutoLink lehet a készülék kezdőképernyője, így ez jelenik meg bekapcsoláskor és a Home gomb megnyomásakor.</string>
     <string name="onb_launcher_warning">A mostani kezdőképernyőn szoktak lenni a klímavezérlés, a rádió vagy a tolatókamera. Csak akkor kapcsold be, ha ezeket máshonnan is eléred.</string>
     <string name="onb_launcher_default_home">Beállítás alapértelmezett kezdőképernyőként</string>
-    <string name="onb_launcher_default_home_active">Az Open Headunit az alapértelmezett kezdőképernyő</string>
-    <string name="onb_launcher_reopen_note">Az Újranyitás újracsatlakozáskor nem érvényes, amíg az Open Headunit a kezdőképernyő, mert az egység úgyis visszatér hozzá. Ha kikapcsolod az autós indítót, újra működik.</string>
-    <string name="onb_summary_launcher_home">Indító: az Open Headunit a kezdőképernyő</string>
+    <string name="onb_launcher_default_home_active">Az AutoLink az alapértelmezett kezdőképernyő</string>
+    <string name="onb_launcher_reopen_note">Az Újranyitás újracsatlakozáskor nem érvényes, amíg az AutoLink a kezdőképernyő, mert az egység úgyis visszatér hozzá. Ha kikapcsolod az autós indítót, újra működik.</string>
+    <string name="onb_summary_launcher_home">Indító: az AutoLink a kezdőképernyő</string>
     <string name="onb_summary_launcher_registered">Indító: kezdőképernyőként regisztrálva</string>
     <string name="dpi_pane_map_and_media">Térkép és média</string>
     <string name="dpi_pane_one_app">Egy alkalmazás</string>
@@ -1882,20 +1888,20 @@
     <string name="bt_manufacturer_devices_title">A fejegységen keresztül párosított eszközök</string>
     <string name="connection_issue_banner_wifi_direct_stuck">A Wi-Fi Direct elakadt ezen az egységen, és csak a Wi-Fi újraindítása oldja fel. Érintse meg a Wi-Fi újraindításához.</string>
     <string name="hct_aa_bluetooth_busy">A Bluetooth foglalt. Az Android Auto nem indítja újra a folyamatban lévő hívást vagy kapcsolatot.</string>
-    <string name="hct_aa_handoff_unavailable">A fejegység nem biztosított Android Auto-kapcsolatot. Az Open Headunit leállította ezt a kísérletet.</string>
+    <string name="hct_aa_handoff_unavailable">A fejegység nem biztosított Android Auto-kapcsolatot. Az AutoLink leállította ezt a kísérletet.</string>
     <string name="hct_aa_no_paired_phone">A fejegység Bluetooth-listájában nem található mentett telefon. Párosítsa a telefonját a fejegység Bluetooth-alkalmazásával, majd válassza ki itt.</string>
     <string name="hct_aa_selection_pending">Az előző telefonkapcsolat feldolgozása még tart. Ez a kiválasztás nem váltotta le.</string>
     <string name="hct_aa_waiting_existing_bluetooth">A Bluetooth már csatlakoztatva van. Várakozás, amíg a fejegység megnyitja az Android Autót. A meglévő kapcsolat nem indul újra.</string>
-    <string name="hct_aa_wake_unconfirmed">A fejegység nem fejezte be az Android Auto-kapcsolatot. Az újrapróbáláshoz válassza ki újra a telefont, vagy csatlakoztassa újra a Bluetooth-beállításaiban. Az Open Headunit továbbra is az Android Autóra vár.</string>
+    <string name="hct_aa_wake_unconfirmed">A fejegység nem fejezte be az Android Auto-kapcsolatot. Az újrapróbáláshoz válassza ki újra a telefont, vagy csatlakoztassa újra a Bluetooth-beállításaiban. Az AutoLink továbbra is az Android Autóra vár.</string>
     <string name="wifi_restart_failed">A Wi-Fi újraindítása nem sikerült. Kapcsolja ki, majd be itt.</string>
     <string name="wifi_restart_running">Wi-Fi újraindítása…</string>
     <string name="hct_aa_wake_not_sent">A kapcsolat állapota megváltozott, ezért a telefon újracsatlakoztatása nem indult el. Próbálja újra, amint befejeződött a jelenlegi kapcsolati tevékenység.</string>
-    <string name="wifi_scan_adb_usb">Android 8–10\n1. Kövesse a Shizuku számítógépes/USB-s indítási útmutatóját.\n2. Térjen vissza ide, és engedélyezze az Open Headunitot.\n\nA támogatott FYT-eszközök a fenti „Shizuku indítása ezen az FYT-eszközön” lehetőséget is használhatják.</string>
-    <string name="wifi_scan_adb_wireless">Android 11 vagy újabb\n1. Nyissa meg a Shizukut, és kövesse a vezeték nélküli hibakeresés párosítási és indítási lépéseit.\n2. Térjen vissza ide, és engedélyezze az Open Headunitot.\n\nA párosításhoz Wi-Fi-kapcsolat szükséges lehet. Fejezze be a beállítást az Android Auto csatlakoztatása előtt. Ha a vezeték nélküli hibakeresés nem érhető el, kövesse a Shizuku számítógépes/USB-s útmutatóját.</string>
-    <string name="wifi_scan_authorize">Open Headunit engedélyezése</string>
-    <string name="wifi_scan_common_help">1. Telepítse a Shizukut.\n2. Indítsa el a szolgáltatását az alább leírt FYT-s vagy általános módszerrel.\n3. Engedélyezze az Open Headunitot ezen a képernyőn.</string>
+    <string name="wifi_scan_adb_usb">Android 8–10\n1. Kövesse a Shizuku számítógépes/USB-s indítási útmutatóját.\n2. Térjen vissza ide, és engedélyezze az AutoLinkot.\n\nA támogatott FYT-eszközök a fenti „Shizuku indítása ezen az FYT-eszközön” lehetőséget is használhatják.</string>
+    <string name="wifi_scan_adb_wireless">Android 11 vagy újabb\n1. Nyissa meg a Shizukut, és kövesse a vezeték nélküli hibakeresés párosítási és indítási lépéseit.\n2. Térjen vissza ide, és engedélyezze az AutoLinkot.\n\nA párosításhoz Wi-Fi-kapcsolat szükséges lehet. Fejezze be a beállítást az Android Auto csatlakoztatása előtt. Ha a vezeték nélküli hibakeresés nem érhető el, kövesse a Shizuku számítógépes/USB-s útmutatóját.</string>
+    <string name="wifi_scan_authorize">AutoLink engedélyezése</string>
+    <string name="wifi_scan_common_help">1. Telepítse a Shizukut.\n2. Indítsa el a szolgáltatását az alább leírt FYT-s vagy általános módszerrel.\n3. Engedélyezze az AutoLinkot ezen a képernyőn.</string>
     <string name="wifi_scan_continue">Tovább</string>
-    <string name="wifi_scan_detail_allowed">Open Headunit hozzáférése: engedélyezve</string>
+    <string name="wifi_scan_detail_allowed">AutoLink hozzáférése: engedélyezve</string>
     <string name="wifi_scan_detail_debugging_off">USB-hibakeresés: ki</string>
     <string name="wifi_scan_detail_debugging_on">USB-hibakeresés: be</string>
     <string name="wifi_scan_detail_fyt_available">FYT-indítás: elérhető</string>
@@ -1905,20 +1911,20 @@
     <string name="wifi_scan_detail_fyt_running">FYT-indítás: nem szükséges, a Shizuku már fut</string>
     <string name="wifi_scan_detail_fyt_unavailable">FYT-indítás: ezen az eszközön vagy Android-verzión nem érhető el</string>
     <string name="wifi_scan_detail_installed">Shizuku alkalmazás: telepítve</string>
-    <string name="wifi_scan_detail_not_allowed">Open Headunit hozzáférése: nincs engedélyezve</string>
+    <string name="wifi_scan_detail_not_allowed">AutoLink hozzáférése: nincs engedélyezve</string>
     <string name="wifi_scan_detail_not_installed">Shizuku alkalmazás: nincs telepítve</string>
-    <string name="wifi_scan_detail_permission_unknown">Open Headunit hozzáférése: ellenőrizze a Shizuku indítása után</string>
+    <string name="wifi_scan_detail_permission_unknown">AutoLink hozzáférése: ellenőrizze a Shizuku indítása után</string>
     <string name="wifi_scan_detail_running">Shizuku szolgáltatás: fut</string>
     <string name="wifi_scan_detail_stopped">Shizuku szolgáltatás: nem fut</string>
     <string name="wifi_scan_developer_settings">Hibakeresési beállítások megnyitása</string>
     <string name="wifi_scan_done">Kész</string>
     <string name="wifi_scan_enable">Szüneteltetés vezeték nélküli kapcsolatnál</string>
     <string name="wifi_scan_explanation">Szünetelteti az automatikus Wi-Fi-keresést a vezeték nélküli Native kapcsolat alatt. A kapcsolat végén visszaadja az irányítást.\n\nShizuku szükséges hozzá. A beállítások módosítása azonnal érvénybe lép.</string>
-    <string name="wifi_scan_fyt_adb_owned">Vezeték nélküli ADB: az Open Headunit kezeli · zárja be az alábbi gombbal</string>
-    <string name="wifi_scan_fyt_adb_unowned">Vezeték nélküli ADB: nincs az Open Headunit által kezelt munkamenet</string>
+    <string name="wifi_scan_fyt_adb_owned">Vezeték nélküli ADB: az AutoLink kezeli · zárja be az alábbi gombbal</string>
+    <string name="wifi_scan_fyt_adb_unowned">Vezeték nélküli ADB: nincs az AutoLink által kezelt munkamenet</string>
     <string name="wifi_scan_fyt_authorize">Indítás… Ha megjelenik a hibakeresési engedélykérés, fogadja el ezen az eszközön.</string>
     <string name="wifi_scan_fyt_close_help">A vezeték nélküli ADB bezárása\n• Először visszaállítja a Wi-Fi-keresést. Ha ez nem sikerül, az ADB nyitva marad a helyreállításhoz.\n• Leállíthatja a Shizukut, vagy megszakíthatja az USB-hibakeresést.\n• Kikapcsolja az automatikus FYT-indítást csatlakozáskor. A visszakapcsolásához használja az FYT indítógombját.\n\nA gomb inaktív, ha az alkalmazásnak nincs bezárható ADB-munkamenete.</string>
-    <string name="wifi_scan_fyt_confirm">Shizuku indítása ezen az FYT-eszközön.\n\n• Megnyitja a vezeték nélküli ADB-t, amíg a „Vezeték nélküli ADB bezárása” gombra nem koppint.\n• Ha megjelenik a hibakeresési engedélykérés, fogadja el.\n• Itt csak az Open Headunit által megnyitott ADB záródik be. A meglévő ADB-beállítások érintetlenek maradnak. Használjon megbízható hálózatot.\n\nA beállítás után, ha ez a lehetőség be van kapcsolva, és a Shizuku le van állítva, az indítást vezeték nélküli Native kapcsolatonként egyszer megkísérli. Az Android újra kérhet hibakeresési engedélyt.</string>
+    <string name="wifi_scan_fyt_confirm">Shizuku indítása ezen az FYT-eszközön.\n\n• Megnyitja a vezeték nélküli ADB-t, amíg a „Vezeték nélküli ADB bezárása” gombra nem koppint.\n• Ha megjelenik a hibakeresési engedélykérés, fogadja el.\n• Itt csak az AutoLink által megnyitott ADB záródik be. A meglévő ADB-beállítások érintetlenek maradnak. Használjon megbízható hálózatot.\n\nA beállítás után, ha ez a lehetőség be van kapcsolva, és a Shizuku le van állítva, az indítást vezeték nélküli Native kapcsolatonként egyszer megkísérli. Az Android újra kérhet hibakeresési engedélyt.</string>
     <string name="wifi_scan_fyt_failed">A Shizuku indítása nem sikerült. Kövesse a Shizuku indítási útmutatóját.</string>
     <string name="wifi_scan_fyt_failed_at">A Shizuku beállítása itt hiúsult meg: %1$s</string>
     <string name="wifi_scan_fyt_finished">A Shizuku elindult. A folytatáshoz engedélyezze a hozzáférést.</string>
@@ -1926,8 +1932,8 @@
     <string name="wifi_scan_fyt_manual_setup">Az ideiglenes ADB- vagy Shizuku-indítás nem fejeződött be ezen a firmware-en. Kapcsolja be az USB-hibakeresést a fejlesztői beállításokban, és próbálja újra. Ha megjelenik a hibakeresési engedélykérés, fogadja el. Ha így is sikertelen, kövesse a Shizuku alkalmazás indítási útmutatóját.</string>
     <string name="wifi_scan_fyt_recovery">Az ADB-tisztítás nem fejeződött be. Az újrapróbáláshoz koppintson a „Vezeték nélküli ADB bezárása” gombra. Ha ez sem sikerül, kapcsolja ki a hibakeresést a rendszerbeállításokban, vagy indítsa újra az eszközt.</string>
     <string name="wifi_scan_fyt_restore">Vezeték nélküli ADB bezárása</string>
-    <string name="wifi_scan_fyt_restore_scans">A Wi-Fi-keresési beállításokat nem sikerült visszaállítani, ezért a vezeték nélküli ADB nyitva maradt. Hagyja futni a Shizukut, engedélyezze az Open Headunitot, majd próbálja újra. A fenti Wi-Fi-helyreállítási műveletet is használhatja.</string>
-    <string name="wifi_scan_fyt_restored">Az Open Headunit által megnyitott ADB már nem aktív.</string>
+    <string name="wifi_scan_fyt_restore_scans">A Wi-Fi-keresési beállításokat nem sikerült visszaállítani, ezért a vezeték nélküli ADB nyitva maradt. Hagyja futni a Shizukut, engedélyezze az AutoLinkot, majd próbálja újra. A fenti Wi-Fi-helyreállítási műveletet is használhatja.</string>
+    <string name="wifi_scan_fyt_restored">Az AutoLink által megnyitott ADB már nem aktív.</string>
     <string name="wifi_scan_fyt_stage_connect">ADB-kapcsolat és hibakeresési jóváhagyás</string>
     <string name="wifi_scan_fyt_stage_open">Vezeték nélküli ADB megnyitása</string>
     <string name="wifi_scan_fyt_stage_prepare">Az indítási feltételek ellenőrzése</string>
@@ -1943,12 +1949,12 @@
     <string name="wifi_scan_off">Ki</string>
     <string name="wifi_scan_open_shizuku">Shizuku megnyitása</string>
     <string name="wifi_scan_other_help">Ha az FYT-indítás nem érhető el, az alábbi módszerrel indítsa el a Shizukut.</string>
-    <string name="wifi_scan_permission_explanation">A Shizuku jóváhagyása lehetővé teszi a keresések szüneteltetését, majd használat után felszabadítását. Ez független az Android helyadat- és közeli eszközökre vonatkozó engedélyeitől.\n\nKoppintson az „Open Headunit engedélyezése” gombra, és hagyja jóvá a Shizukuban.\nHa egy korábbi elutasítás miatt nem jelenik meg a kérés, engedélyezze a hozzáférést a Shizuku alkalmazásban.</string>
+    <string name="wifi_scan_permission_explanation">A Shizuku jóváhagyása lehetővé teszi a keresések szüneteltetését, majd használat után felszabadítását. Ez független az Android helyadat- és közeli eszközökre vonatkozó engedélyeitől.\n\nKoppintson az „AutoLink engedélyezése” gombra, és hagyja jóvá a Shizukuban.\nHa egy korábbi elutasítás miatt nem jelenik meg a kérés, engedélyezze a hozzáférést a Shizuku alkalmazásban.</string>
     <string name="wifi_scan_step">%1$d. %2$s</string>
     <string name="wifi_scan_step_done">%1$d. %2$s · Kész</string>
     <string name="wifi_scan_step_install">Shizuku telepítése</string>
     <string name="wifi_scan_step_start">A Shizuku szolgáltatás indítása</string>
-    <string name="wifi_scan_step_allow">Open Headunit engedélyezése a Shizukuban</string>
+    <string name="wifi_scan_step_allow">AutoLink engedélyezése a Shizukuban</string>
     <string name="wifi_scan_prepare">Shizuku beállítása</string>
     <string name="wifi_scan_recovery_notice">Állítsa vissza az utolsó kapcsolathoz módosított Wi-Fi-beállítást.</string>
     <string name="wifi_scan_restore_short">Visszaállítás</string>
@@ -1965,7 +1971,7 @@
     <string name="wifi_scan_summary_failed">A Wi-Fi-keresési beállítást nem sikerült módosítani</string>
     <string name="wifi_scan_summary_install">A Shizuku nincs telepítve</string>
     <string name="wifi_scan_summary_native">Native kapcsolati mód szükséges</string>
-    <string name="wifi_scan_summary_permission">Engedélyezze az Open Headunitot a Shizukuban</string>
+    <string name="wifi_scan_summary_permission">Engedélyezze az AutoLinkot a Shizukuban</string>
     <string name="wifi_scan_summary_recovery">A korábbi Wi-Fi-beállítást vissza kell állítani</string>
     <string name="wifi_scan_summary_start">A Shizuku szolgáltatás nem fut</string>
     <string name="wifi_scan_summary_unsupported">Ezen az Android-verzión ezzel a kapcsolati móddal nem támogatott</string>
@@ -2020,7 +2026,7 @@
     <string name="esp32_relay_phase_failed">Sikertelen: %1$s</string>
     <string name="usb_wireless_dongle_label">Vezeték nélküli USB-kulcs</string>
     <string name="usb_wireless_dongle_summary">Kábel helyett vezeték nélküli felirat megjelenítése a kezdőképernyőn USB-nél.</string>
-    <string name="usb_wireless_dongle_help">Kapcsold be, ha vezeték nélküli USB-adapterrel (például AAWireless vagy Carlinkit) csatlakozol. Az Open Headunit nem tudja megkülönböztetni az adaptert a kábeltől, ezért ez az opció vezeték nélkülire cseréli a kezdőképernyő feliratait.</string>
+    <string name="usb_wireless_dongle_help">Kapcsold be, ha vezeték nélküli USB-adapterrel (például AAWireless vagy Carlinkit) csatlakozol. Az AutoLink nem tudja megkülönböztetni az adaptert a kábeltől, ezért ez az opció vezeték nélkülire cseréli a kezdőképernyő feliratait.</string>
     <string name="home_subtitle_usb_dongle">Vezeték nélkül</string>
     <string name="home_action_connect_wireless_dongle">Csatlakozás vezeték nélkül</string>
     <string name="home_wifi_not_connected">A Wi-Fi nincs csatlakoztatva</string>
@@ -2050,7 +2056,7 @@
     <string name="device_specific_lynk_co_wifi_help">Csak Lynk &amp; Co 09 modellen tesztelve.</string>
     <string name="device_specific_tengshi_sound">Hiányzó Android Auto-hang javítása</string>
     <string name="device_specific_tengshi_sound_summary">Az egység hangját a rádióról az Android Autóra kapcsolja.</string>
-    <string name="device_specific_tengshi_sound_help">Kapcsolja be, ha az Android Auto csatlakozik, de nincs hang, vagy ha a rádió tovább szól. Az Android Auto minden megnyitásakor az Open Headunit az egység hangját az Androidra kapcsolja. Hagyja kikapcsolva, ha az autó saját Bluetooth-kapcsolatán hallgatja a hangot.</string>
+    <string name="device_specific_tengshi_sound_help">Kapcsolja be, ha az Android Auto csatlakozik, de nincs hang, vagy ha a rádió tovább szól. Az Android Auto minden megnyitásakor az AutoLink az egység hangját az Androidra kapcsolja. Hagyja kikapcsolva, ha az autó saját Bluetooth-kapcsolatán hallgatja a hangot.</string>
     <string name="carplay_native_wireless_listening">Vezeték nélküli: figyelés</string>
     <string name="carplay_native_wireless_connected">Vezeték nélküli: csatlakoztatva</string>
     <string name="carplay_native_wireless_bt_mac_hint">Vezeték nélküli: az Android elrejti a Bluetooth MAC-et — add meg a Bluetooth-címet a Beállításokban</string>
@@ -2075,4 +2081,7 @@
     <string name="home_action_connect_carplay_usb">USB-kapcsolat ellenőrzése</string>
     <string name="carplay_connecting">Csatlakozás az Apple CarPlay-hez…</string>
     <string name="exit_dialog_title_carplay">Kilépés az Apple CarPlay-ből?</string>
+    <string name="carplay_keep_group_seconds_help">How long to keep the WiFi Direct network up after you press Stop in CarPlay, so tapping again reconnects faster. Android Auto always removes the network at once on Stop.</string>
+    <string name="carplay_fps_mode_help">Frame rate offered to CarPlay only (does not affect Android Auto). Automatic caps to 30 fps when the hardware decoder cannot sustain 60 fps. 60 fps is optional when supported and falls back to 30 fps on the next session if frames drop.</string>
+    <string name="carplay_touch_primary_input_help">Test setting (off by default). Reports touch as CarPlay\'s primary input while keeping the rotary knob declared, so CarPlay starts without an idle knob highlight.</string>
 </resources>

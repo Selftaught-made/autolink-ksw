@@ -58,7 +58,28 @@ class KswModule(
         val leasedCarPlay: Boolean = false,
         val leasedAddress: String? = null,
         val leaseGeneration: Long = 0L,
-    )
+        val carPlayActive: Boolean = false,
+    ) {
+        // Preserve 7-arg reflective constructor used by existing test suites.
+        constructor(
+            iphoneConnected: Boolean,
+            androidConnected: Boolean,
+            activeIphone: String?,
+            activeAndroid: String?,
+            leasedCarPlay: Boolean,
+            leasedAddress: String?,
+            leaseGeneration: Long,
+        ) : this(
+            iphoneConnected = iphoneConnected,
+            androidConnected = androidConnected,
+            activeIphone = activeIphone,
+            activeAndroid = activeAndroid,
+            leasedCarPlay = leasedCarPlay,
+            leasedAddress = leasedAddress,
+            leaseGeneration = leaseGeneration,
+            carPlayActive = leasedCarPlay && leaseGeneration != 0L,
+        )
+    }
 
     private val startedAt = clock()
     @Volatile private var ready = false
@@ -90,14 +111,17 @@ class KswModule(
     /** For the module's thread: clears a stale remembered iPhone after Bluetooth switched to an Android phone. */
     private val clearIphoneAsked = AtomicBoolean(false)
 
-    private val router = ZjModuleRouter(
+    private val router: ZjModuleRouter = ZjModuleRouter(
         openControl = openControl,
         // Only with the socket's one owner: a module before this one, the Android Auto carrier or the probe may hold it.
         openData = {
             if (!ZjSocketOwner.take(this)) null
-            else (openData() ?: null.also { ZjSocketOwner.give(this) })?.also { socketOpened = true }
+            // A failed replacement keeps the owner: the socket before it is still open.
+            else openData().also { if (it != null) { socketOpened = true; ZjSocketKeeper.newerOpened() } else if (!router.dataOpen) ZjSocketOwner.give(this) }
         },
         mayArm = { ready && !busy() && androidAuto?.invoke() != true && previousGone() },
+        mayOpen = { ready && previousGone() },
+        retire = ZjSocketKeeper::keep,
         carPlayWanted = { observedIphoneMac -> carPlayAdmitted(observedIphoneMac) },
         onAndroidAuto = {},
         onCarPlay = { lease, _ ->
@@ -146,10 +170,17 @@ class KswModule(
             controlRestartGen.incrementAndGet()
         },
         onDisconnected = {
+            lastIphoneProbe.set(null)
             disconnectGen.incrementAndGet()
             for (listener in disconnectListeners) {
                 runCatching { listener() }
             }
+        },
+        onIphoneAnnounced = { address ->
+            recordIphoneAnnouncement(address, clock())
+        },
+        onReadySent = {
+            markAtIrSent(clock())
         },
     )
     private var live = false
@@ -162,6 +193,9 @@ class KswModule(
 
     /** True once this one's thread has ended and let go of the module. */
     internal val gone: Boolean get() = retired.count == 0L
+
+    /** Deterministic test helper: true once the module thread has applied `hold()` to the router. */
+    internal val isHoldingForTest: Boolean get() = router.held
 
     /** Every one before keeps its data socket for as long as a phone still talks into it, not only the newest. */
     private fun previousGone(): Boolean {
@@ -237,6 +271,7 @@ class KswModule(
             leasedCarPlay = router.leaseCarPlay,
             leasedAddress = router.leaseAddress,
             leaseGeneration = router.leaseGeneration,
+            carPlayActive = busy() || (router.leaseCarPlay && router.leaseGeneration != 0L),
         )
         snapshot = nextSnapshot
         router.iphoneAddress?.let { iphoneAddress = it }
@@ -248,8 +283,8 @@ class KswModule(
             }
         }
         staleOffer?.let { runCatching { it.lease.close() } }
-        // A stop that did not go out is tried again soon, a few times.
-        if (contactStop.due(clock(), nextSnapshot.iphoneConnected) && !stopContacts()) contactStop.notSent(clock())
+        // A stop that did not go out is tried again soon, a few times; suppressed while Android Auto holds the module (F2).
+        if (contactStop.due(clock(), nextSnapshot.iphoneConnected && androidAuto?.invoke() != true) && !stopContacts()) contactStop.notSent(clock())
         busy().let { if (it != live) { live = it; onCarPlayLive(it) } }
         if (!waited) Thread.sleep(IDLE_MS)
     }
@@ -280,7 +315,24 @@ class KswModule(
     }
 
     /** The user wants the connected iPhone back, at once. */
-    fun release() = holdAsked.set(false)
+    fun release(hfpConnectedAtProbe: Boolean = false) {
+        val snap = snapshot
+        if (snap.iphoneConnected) {
+            val bare = RecentPhones.address(snap.activeIphone)
+            if (bare != null) {
+                lastIphoneProbe.set(
+                    IphoneProbe(
+                        bareAddress = bare,
+                        baselineSeq = iphoneAnnouncementGeneration,
+                        startedAtMs = clock(),
+                        atIrSentAtMs = -1L,
+                        hfpConnectedAtProbe = hfpConnectedAtProbe,
+                    )
+                )
+            }
+        }
+        holdAsked.set(false)
+    }
 
     /**
      * Atomically inspects and revalidates the current immutable Android Auto [LeaseOffer] (R4-01).
@@ -372,7 +424,7 @@ class KswModule(
         private const val IDLE_MS = 50L
         private const val CLOSE_MS = 3_000L
         private const val AFTER_FAULT_MS = 1_000L
-        private const val PREVIOUS_MS = ZjModuleRouter.LET_GO_MAX_MS + 5_000L
+        private const val PREVIOUS_MS = 15_000L
         /** How long Android Auto waits for CarPlay to come up before it dials the module itself, as without CarPlay. */
         const val READY_WAIT_MS = 15_000L
 
@@ -466,6 +518,14 @@ class KswModule(
         /** An iPhone is on the module, as far as anyone listens to it. */
         val iphoneConnected: Boolean get() = current?.snapshot?.iphoneConnected == true
 
+        /** True while CarPlay is live or holds an active CarPlay lease on the module (F1). */
+        val carPlayActive: Boolean
+            get() = current?.let { it.snapshot.carPlayActive || it.busy() } == true
+
+        /** Test-only visibility into the raw router leaseCarPlay flag (documents the stale-flag trap). */
+        internal val snapshotLeasedCarPlayForTest: Boolean
+            get() = current?.snapshot?.leasedCarPlay == true
+
         /** Clears a stale remembered iPhone when the unit's Bluetooth switches to an Android phone. */
         fun clearIphone() { current?.clearIphoneAsked?.set(true) }
 
@@ -488,6 +548,108 @@ class KswModule(
 
         private val disconnectGen = java.util.concurrent.atomic.AtomicLong(0L)
         private val disconnectListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+        private data class IphoneAnnouncement(val seq: Long, val bareAddress: String)
+        private data class IphoneProbe(
+            val bareAddress: String,
+            val baselineSeq: Long,
+            val startedAtMs: Long,
+            val atIrSentAtMs: Long = -1L,
+            val hfpConnectedAtProbe: Boolean = false,
+        )
+        private const val AT_IR_REPLY_WINDOW_MS = 500L
+        private val lastIphoneAnnouncement = AtomicReference(IphoneAnnouncement(0L, ""))
+        private val lastIphoneProbe = AtomicReference<IphoneProbe?>(null)
+        private val atIrReannounced = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val iphoneAnnounceListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+        /** True once this unit has re-announced a connected iPhone in response to an `AT#IR` probe (CR7-02). */
+        val atIrReannounceObserved: Boolean get() = atIrReannounced.get()
+
+        /** Monotonic counter incremented each time the ZJ module announces an iPhone (`IS10`/`IS11`) (CR7-02). */
+        val iphoneAnnouncementGeneration: Long get() = lastIphoneAnnouncement.get().seq
+
+        internal fun clearIphoneProbe() {
+            lastIphoneProbe.set(null)
+        }
+
+        internal fun markAtIrSent(nowMs: Long) {
+            val probe = lastIphoneProbe.get() ?: return
+            if (probe.atIrSentAtMs < 0L && (nowMs - probe.startedAtMs) in 0L..1_000L) {
+                lastIphoneProbe.compareAndSet(probe, probe.copy(atIrSentAtMs = nowMs))
+            }
+        }
+
+        internal fun clearIphonePresenceProbe() {
+            lastIphoneProbe.set(null)
+        }
+
+        internal fun recordIphoneAnnouncement(
+            rawAddress: String,
+            nowMs: Long = runCatching { current?.clock?.invoke() }.getOrNull()
+                ?: android.os.SystemClock.elapsedRealtime(),
+        ) {
+            val bare = RecentPhones.address(rawAddress) ?: return
+            var nextSeq = 0L
+            while (true) {
+                val prev = lastIphoneAnnouncement.get()
+                nextSeq = prev.seq + 1L
+                val next = IphoneAnnouncement(nextSeq, bare)
+                if (lastIphoneAnnouncement.compareAndSet(prev, next)) break
+            }
+            val probe = lastIphoneProbe.get()
+            // CR8-08: only permanently confirm AT#IR support when HFP was ALREADY connected at probe start,
+            // AT#IR was actually written on the control line after release(), and the matching re-announcement
+            // arrived immediately within AT_IR_REPLY_WINDOW_MS (cannot be explained by a phone connecting by itself).
+            if (probe != null &&
+                probe.bareAddress == bare &&
+                nextSeq > probe.baselineSeq &&
+                probe.hfpConnectedAtProbe &&
+                probe.atIrSentAtMs >= 0L &&
+                (nowMs - probe.atIrSentAtMs) in 0L..AT_IR_REPLY_WINDOW_MS
+            ) {
+                atIrReannounced.set(true)
+                lastIphoneProbe.compareAndSet(probe, null)
+            }
+            for (listener in iphoneAnnounceListeners) {
+                runCatching { listener() }
+            }
+        }
+
+        /** True when a NEW announcement of [bareAddress] arrived strictly after [baselineSeq] (CR7-02). */
+        fun hasNewIphoneAnnouncement(bareAddress: String, baselineSeq: Long): Boolean {
+            val ann = lastIphoneAnnouncement.get()
+            return ann.seq > baselineSeq && ann.bareAddress == bareAddress
+        }
+
+        /**
+         * Returns the `(baselineSeq, startedAtMs)` of a recent `release()` presence probe for [bareAddress],
+         * or null when no probe for that iPhone is in flight (CR7-02).
+         */
+        internal fun recentIphoneProbeFor(bareAddress: String, nowMs: Long): Pair<Long, Long>? {
+            val p = lastIphoneProbe.get() ?: return null
+            if (p.bareAddress != bareAddress) return null
+            val age = nowMs - p.startedAtMs
+            return if (age in 0L..2_000L) p.baselineSeq to p.startedAtMs else null
+        }
+
+        /** Asks the current module to probe whether a believed-connected iPhone is still present via `AT#IR` (CR7-02 / CR8-08). */
+        fun requestIphonePresenceProbe(hfpConnected: Boolean = false) {
+            current?.release(hfpConnectedAtProbe = hfpConnected)
+        }
+
+        fun addIphoneAnnouncementListener(listener: () -> Unit) {
+            iphoneAnnounceListeners.add(listener)
+        }
+
+        fun removeIphoneAnnouncementListener(listener: () -> Unit) {
+            iphoneAnnounceListeners.remove(listener)
+        }
+
+        internal fun resetIphonePresenceForTest() {
+            lastIphoneProbe.set(null)
+            atIrReannounced.set(false)
+        }
 
         /** Monotonic counter incremented each time the ZJ module emits a `DT` (phone disconnected) indication. */
         val disconnectGeneration: Long get() = disconnectGen.get()

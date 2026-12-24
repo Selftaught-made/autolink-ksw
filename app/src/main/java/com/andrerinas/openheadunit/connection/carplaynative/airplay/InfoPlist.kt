@@ -61,7 +61,47 @@ object InfoPlist {
         val kswMainMedia: Boolean = false,
         /** KSW wireless module session: runs BT bootstrap handoff even when audio output is disabled. */
         val kswModule: Boolean = kswMainMedia,
-    )
+        /** CR7-15: test setting (OFF by default) switching primaryInputDevice from 3 (knobs) to 1 (touch) while keeping knob features declared. */
+        val primaryInputTouch: Boolean = false,
+    ) {
+        /** CR7-11: returns a copy with updated [Display.uiNight]/[Display.mapNight] so `/info` stays live across sunset/sunrise. */
+        fun withNightMode(night: Boolean): Config = Config(
+            deviceName = deviceName,
+            deviceId = deviceId,
+            btMac = btMac,
+            sourceVersion = sourceVersion,
+            model = model,
+            manufacturer = manufacturer,
+            hevc = hevc,
+            main = Display(
+                widthPixels = main.widthPixels,
+                heightPixels = main.heightPixels,
+                widthPhysicalMm = main.widthPhysicalMm,
+                fps = main.fps,
+                viewArea = main.viewArea,
+                safeArea = main.safeArea,
+                safeAreaDrawOutside = main.safeAreaDrawOutside,
+                initialUrl = main.initialUrl,
+                uiNight = night,
+                mapNight = night,
+            ),
+            cluster = cluster,
+            entertainmentSampleRate = entertainmentSampleRate,
+            disableAudioOutput = disableAudioOutput,
+            oemLabel = oemLabel,
+            icons = icons,
+            rightHandDrive = rightHandDrive,
+            appearanceSetting = appearanceSetting,
+            offerMainHighMedia = offerMainHighMedia,
+            offerOpus = offerOpus,
+            offerEld = offerEld,
+            eldOutput = eldOutput,
+            wirelessMediaAudio = wirelessMediaAudio,
+            kswMainMedia = kswMainMedia,
+            kswModule = kswModule,
+            primaryInputTouch = primaryInputTouch,
+        )
+    }
 
     const val MAIN_UUID = "b7e6c5a0-1111-4000-8000-000000000001"
     const val ALT_UUID = "b7e6c5a0-2222-4000-8000-000000000002"
@@ -70,6 +110,7 @@ object InfoPlist {
 
     private const val DISPLAY_FEATURE_KNOBS = 0x02L
     private const val DISPLAY_FEATURE_HIGH_FIDELITY_TOUCH = 0x08L
+    private const val PRIMARY_INPUT_TOUCH = 1L
     private const val PRIMARY_INPUT_KNOBS = 3L
     private const val RESOURCE_SCREEN = 1L
     private const val RESOURCE_AUDIO = 2L
@@ -103,8 +144,12 @@ object InfoPlist {
 
     fun build(config: Config, referenceAudio: Boolean = false): PlistValue.Dict {
         val reference = referenceAudio && config.kswMainMedia && config.wirelessMediaAudio && !config.disableAudioOutput
-        val displays = mutableListOf(display(config.main, STREAM_TYPE_MAIN_SCREEN, MAIN_UUID, config.appearanceSetting))
-        config.cluster?.let { displays += display(it, STREAM_TYPE_ALT_SCREEN, ALT_UUID, config.appearanceSetting) }
+        val displays = mutableListOf(
+            display(config.main, STREAM_TYPE_MAIN_SCREEN, MAIN_UUID, config.appearanceSetting, config.primaryInputTouch)
+        )
+        config.cluster?.let {
+            displays += display(it, STREAM_TYPE_ALT_SCREEN, ALT_UUID, config.appearanceSetting, config.primaryInputTouch)
+        }
         val baseFeatures = if (config.wirelessMediaAudio) WIRELESS_FEATURES else FEATURES
         val features = if (config.disableAudioOutput) baseFeatures and AUDIO_FEATURES.inv() else baseFeatures
 
@@ -355,7 +400,13 @@ object InfoPlist {
         return if (x - floor >= 0.5) floor + 1.0 else floor
     }
 
-    private fun display(d: Display, kind: Long, uuid: String, setting: Long): PlistValue {
+    private fun display(
+        d: Display,
+        kind: Long,
+        uuid: String,
+        setting: Long,
+        primaryInputTouch: Boolean = false,
+    ): PlistValue {
         val widthPhysical = d.widthPhysicalMm ?: mmAtDpi(d.widthPixels, FALLBACK_DPI)
         val heightPhysical = maxOf(
             roundHalfUp(widthPhysical.toDouble() * d.heightPixels.toDouble() / maxOf(d.widthPixels, 1L).toDouble()).toLong(),
@@ -370,7 +421,7 @@ object InfoPlist {
             "widthPhysical" to num(widthPhysical),
             "heightPhysical" to num(heightPhysical),
             "features" to int(DISPLAY_FEATURE_HIGH_FIDELITY_TOUCH or DISPLAY_FEATURE_KNOBS),
-            "primaryInputDevice" to num(PRIMARY_INPUT_KNOBS),
+            "primaryInputDevice" to num(if (primaryInputTouch) PRIMARY_INPUT_TOUCH else PRIMARY_INPUT_KNOBS),
             "cornerMasks" to PlistValue.Bool(false),
             "adjacentViewAreas" to PlistValue.Items(emptyList()),
             "uiAppearanceMode" to int(if (d.uiNight) 1 else 0),

@@ -20,14 +20,14 @@ interface ZjControlPort : Closeable {
  * [step] and [close].
  *
  * The module crashes, and the whole unit's Bluetooth with it, when a phone sends something after its data socket was
- * closed. A phone in Android Auto sends every second. So the socket is closed only once the phone is silent. A phone that
- * never gets silent has its channel open still, so Android Auto is tried over that one first when it is wanted again.
- * The socket is closed under a talking phone only when an iPhone waits for it or that try has failed.
+ * closed. A silent phone may send again at any time, so the socket is never closed from here: it stays open and is read
+ * until the module closes it. When a clean one is needed, the new socket is opened first and the old one goes to [retire].
  *
  * @param mayArm false while a projection session is live, so that the module is left alone
  * @param androidAutoWanted false keeps the socket for iPhones only
  * @param androidAutoLive true while an Android Auto session is live
- * @param pause waits that many milliseconds; used only by [close]
+ * @param mayOpen false keeps the data socket closed; true also during a live session, when it is only held open
+ * @param retire takes a socket this no longer uses; the flag tells whether a newer one is open already
  */
 class ZjModuleRouter(
     private val openControl: () -> ZjControlPort?,
@@ -40,7 +40,6 @@ class ZjModuleRouter(
     private val androidAutoWanted: (address: String?) -> Boolean = { true },
     private val onAndroidPhone: () -> Unit = {},
     private val androidAutoLive: () -> Boolean = { false },
-    private val pause: (Long) -> Unit = Thread::sleep,
     /** True while a CarPlay session is live. */
     private val carPlayLive: () -> Boolean = { false },
     private val onIphone: () -> Unit = {},
@@ -54,6 +53,12 @@ class ZjModuleRouter(
     private val onControlRestarted: (() -> Unit)? = null,
     /** Optional notification when the module emits a phone-disconnected (`DT`) indication. */
     private val onDisconnected: (() -> Unit)? = null,
+    /** Optional notification with the observed iPhone address when `IS10`/`IS11` arrives (CR7-02). */
+    private val onIphoneAnnounced: ((String) -> Unit)? = null,
+    /** CR8-08: called when `AT#VR` + `AT#IR` are actually written on the control line. */
+    private val onReadySent: (() -> Unit)? = null,
+    private val mayOpen: () -> Boolean = { true },
+    private val retire: (ZjSharedStream, Boolean) -> Unit = { s, _ -> s.close() },
 ) : Closeable {
     private class Backoff {
         var at = 0L
@@ -84,7 +89,7 @@ class ZjModuleRouter(
      * until another phone had a session since, as the iPhone is then wanted again when it comes.
      */
     private var heldAddress: String? = null
-    private val held get() = phone?.let { it.carPlay && it.address == heldAddress } == true
+    internal val held get() = phone?.let { it.carPlay && it.address == heldAddress } == true
     private var lease: ZjSharedStream.Lease? = null
     private var leaseIsCarPlay = false
     /** The phone the current lease was given to, or null for one given before any phone was announced. Not for any log. */
@@ -101,18 +106,17 @@ class ZjModuleRouter(
     /** Suppresses repeated deferred logs while an unadmitted iPhone waits on the open data socket. */
     private var carPlayDeferredLoggedFor: String? = null
 
-    /** Why the data socket is being let go. Until it is closed nobody is served over it. */
-    private var lettingGo: String? = null
-    private var lettingGoSince = 0L
-    /** Android Auto was tried again over the channel that its phone kept open. Once, until a session comes of it. */
-    private var lentAgain = false
+    /** A phone is known to be on this socket: it was announced, or it sent something. */
+    private var bound = false
+    /** A protocol was given this socket, so what it wrote may be queued for whoever comes next. */
+    private var lent = false
+    /** After the end of one exchange, nobody is served before this. */
+    private var parkedUntil = 0L
+    private var openedAt = 0L
     /** Since when a new lease waits for a write of the one before. */
     private var leaseStuckSince: Long? = null
     /** A phone whose lease waits for a write of the one before; asked for again at each step. */
     private var leaseFor: ZjIndication.Connected? = null
-    private var rearmAt = 0L
-    private var heard = 0L
-    private var heardAt: Long? = null
     private var steppedAt = 0L
 
     /** An iPhone is connected to the module, served or not. */
@@ -151,12 +155,11 @@ class ZjModuleRouter(
     /** One turn. Blocks for at most [READ_MS], and only with the control line open; false means it did not block. */
     fun step(now: Long): Boolean {
         steppedAt = now
-        if ((heldAddress != null || lentAgain) && androidAutoLive()) {
+        if (heldAddress != null && androidAutoLive()) {
             // 0.46: switching from a held iPhone to Android Auto (e.g. via AT#CC after AT#SE) can leave
             // no DT on /dev/zj_bt_serial; clear the stale held iPhone so KswCallRelease is not held back.
             if (held) phone = null
             heldAddress = null
-            lentAgain = false
         }
         openControlIfDue(now)
         readControl(now)
@@ -175,8 +178,18 @@ class ZjModuleRouter(
         heldAddress = null
         if (!iphoneConnected) return
         if (lease?.active == false) disarm(now, "protocol finished with the data socket")
+        // Whether the phone is still there is asked on a new socket (AT#IR), not taken from what was heard last.
+        // CR8-11: only forget the remembered phone if the replacement socket actually opens; otherwise keep
+        // phone intact (preventing an early 6 s AA guess) and re-ask AT#IR once possible.
+        if (lease == null && data != null && mayArm()) {
+            if (replace(now, clearPhone = true)) return
+            commandsSent = false
+            dataRetry.at = minOf(dataRetry.at, now + REARM_MS)
+            parkedUntil = 0L
+            return
+        }
         dataRetry.at = minOf(dataRetry.at, now + REARM_MS)
-        rearmAt = minOf(rearmAt, now + REARM_MS)
+        parkedUntil = 0L
     }
 
     /**
@@ -239,37 +252,30 @@ class ZjModuleRouter(
             retireCurrentAndroidLeaseWithoutDisarm()
         }
         data?.let { d ->
-            val silent = silent(d, now)
             when {
-                lettingGo != null -> if (silent || d.ended) shut(now) else stillTalking(d, now)
                 d.ended -> { phone = null; disarm(now, "data socket closed by the module") }
                 // Not at once for an iPhone whose own exchange ended; one that only waited for its turn gets it.
-                lease?.active == false -> disarm(now, "protocol finished with the data socket", if (leaseIsCarPlay && iphoneConnected && next == null) IPHONE_RETRY_MS else REARM_MS)
-                lease == null && !mayServe() -> disarm(now, "not needed now")
+                lease?.active == false -> disarm(now, "protocol finished with the data socket", if (leaseIsCarPlay && iphoneConnected && next == null) IPHONE_RETRY_MS else if (androidConnected && next == null) AA_RETRY_MS else REARM_MS)
             }
         }
-        if (data == null && now >= dataRetry.at && mayServe()) {
-            data = openData()
-            if (data == null) dataRetry.failed(now) else {
-                dataRetry.worked()
-                lentAgain = false
-                heard = 0L
-                heardAt = null
-                armedAt = now
-                commandsSent = false
-            }
+        if (data == null && now >= dataRetry.at && mayOpen()) {
+            val fresh = openData()
+            if (fresh == null) dataRetry.failed(now) else opened(fresh, now)
         }
-        val d = data?.takeIf { lettingGo == null } ?: return
+        // Open is not served: a live session or a stop keeps it for the module only.
+        if (!mayServe()) return
+        val d = data ?: return
         val c = control
         if (c != null && !commandsSent) {
             // The socket comes first: the module starts its RFCOMM side on AT#IR.
             commandsSent = c.write(VERSION_QUERY) && c.write(READY)
-            if (commandsSent) log("armed, waiting for a phone") else dropControl(now, "control line refused the commands")
+            if (commandsSent) { armedAt = now; onReadySent?.invoke(); log("armed, waiting for a phone") } else dropControl(now, "control line refused the commands")
         }
         val p = phone
         leaseFor?.let { if (it === p) { serve(d, it, now); return } else leaseFor = null }
         when {
             lease != null -> Unit
+            now < parkedUntil -> Unit
             // Once the module has its commands: a phone remembered from before needs them too.
             p != null -> if (control == null || commandsSent) serve(d, p, now)
             now - armedAt >= AA_FALLBACK_MS && androidAutoWanted(null) -> {
@@ -278,46 +284,10 @@ class ZjModuleRouter(
         }
     }
 
-    /** The phone has its channel open after its protocol ended. */
-    private fun stillTalking(d: ZjSharedStream, now: Long) {
-        if (!mayServe()) return
-        val p = phone
-        val since = now - lettingGoSince
-        if (p?.carPlay == true) {
-            // R4-08: an unadmitted iPhone retains the shared socket without forced close and never leaks to AA.
-            if (!carPlayWanted(p.address)) return
-            if (since < LET_GO_MAX_MS) return
-            log("the phone still talks, but the data socket is needed")
-            shut(now)
-            return
-        }
-        val candidateAndroid = p?.address
-        if (!androidAutoWanted(candidateAndroid)) return
-        // Who still talks is the phone that was served last, and an iPhone never gets Android Auto bytes.
-        if (lentAgain || leaseIsCarPlay) {
-            if (since < LET_GO_MAX_MS) return
-            log("the phone still talks, but the data socket is needed")
-            shut(now)
-        } else if (since >= AGAIN_MS) {
-            log("the phone still talks, so Android Auto tries again over the open data socket")
-            lettingGo = null
-            if (leaseAndroidAuto(d, now, fresh = true, address = candidateAndroid)) lentAgain = true else lettingGo = "a write of the one before is still under way"
-        }
-    }
-
-    /** The phone sent nothing for a while, or never did. */
-    private fun silent(d: ZjSharedStream, now: Long): Boolean {
-        if (d.received != heard) {
-            heard = d.received
-            heardAt = now
-        }
-        return heardAt.let { it == null || now - it >= SILENT_MS }
-    }
-
     private fun onIndication(i: ZjIndication, now: Long) {
         log("module: $i")
         when (i) {
-            is ZjIndication.Connected -> { if (i.carPlay) onIphone() else onAndroidPhone(); onPhone(i, now) }
+            is ZjIndication.Connected -> { if (data != null) bound = true; if (i.carPlay) { onIphoneAnnounced?.invoke(i.address); onIphone() } else onAndroidPhone(); onPhone(i, now) }
             ZjIndication.Disconnected -> {
                 phone = null
                 next = null
@@ -325,7 +295,12 @@ class ZjModuleRouter(
                 onDisconnected?.invoke()
                 // The module says this also when only the calls ended, which this app asks for in each session of
                 // either kind. The phone's channel stays open then, and the end of the session is what ends the lease.
-                if (lease?.active != true || !(if (leaseIsCarPlay) carPlayLive() else androidAutoLive())) disarm(now, "phone disconnected")
+                if (lease?.active != true || !(if (leaseIsCarPlay) carPlayLive() else androidAutoLive())) {
+                    val before = data
+                    disarm(now, "phone disconnected")
+                    // What the phone's protocol wrote last may still be queued. Not twice, where the end replaced it already.
+                    if (data != null && data === before) replace(now)
+                }
             }
             is ZjIndication.Other -> Unit
         }
@@ -361,7 +336,7 @@ class ZjModuleRouter(
             if (androidAutoLive()) return
             // An iPhone takes the socket from a guessing Android Auto, but not from a session.
             if (held) disarm(now, "this iPhone stays closed until the user asks for it")
-            else if (lettingGo == null) data?.let { serve(it, i, now) }
+            else { parkedUntil = 0L; if (mayArm() && commandsSent) data?.let { serve(it, i, now) } }
         } else {
             carPlayDeferredLoggedFor = null
             if (switchedFromIphone) {
@@ -389,7 +364,7 @@ class ZjModuleRouter(
             }
             carPlayDeferredLoggedFor = null
             leaseFor = p
-            val l = takeLease(d, false, now) ?: return
+            val l = takeLease(d, lent, now) ?: return
             leaseFor = null
             val gen = ++nextLeaseGeneration
             lease = l
@@ -406,7 +381,7 @@ class ZjModuleRouter(
 
     /** [address]: the Android phone it is for, null when none was announced; a lease given again keeps its phone. */
     private fun leaseAndroidAuto(d: ZjSharedStream, now: Long, fresh: Boolean = false, address: String? = if (fresh) leaseAddress else null): Boolean {
-        val l = takeLease(d, fresh, now) ?: return false
+        val l = takeLease(d, fresh || lent, now) ?: return false
         val gen = ++nextLeaseGeneration
         leaseIsCarPlay = false
         leaseAddress = address
@@ -429,6 +404,8 @@ class ZjModuleRouter(
         leaseGeneration = 0L
         next?.let { phone = it; next = null }
         if (gen > 0L) onAndroidAutoRetired?.invoke(gen)
+        if ((data?.received ?: 0L) > 0L) bound = true
+        if (!bound && lent && data != null) replace(steppedAt)
     }
 
     /**
@@ -436,16 +413,20 @@ class ZjModuleRouter(
      * does not end within [WRITE_STUCK_MS] lets the socket go, and its close ends that write.
      */
     private fun takeLease(d: ZjSharedStream, fresh: Boolean, now: Long): ZjSharedStream.Lease? {
-        d.tryLease(fresh, LEASE_WAIT_MS)?.let { leaseStuckSince = null; return it }
+        d.tryLease(fresh, LEASE_WAIT_MS)?.let { leaseStuckSince = null; lent = true; return it }
         val since = leaseStuckSince ?: now.also { leaseStuckSince = it; log("a write of the one before is still under way") }
         if (now - since >= WRITE_STUCK_MS) {
             leaseStuckSince = null
-            disarm(now, "a write of the one before did not end")
+            log("a write of the one before did not end")
+            replace(now)
         }
         return null
     }
 
-    /** Ends what is served now, and closes the data socket as soon as the phone is silent. */
+    /**
+     * Ends what is served now. The data socket stays open and is read, until the module closes it: closed under a phone
+     * whose channel is open, the next byte of that phone crashes the unit's Bluetooth.
+     */
     private fun disarm(now: Long, why: String, rearmMs: Long = REARM_MS) {
         val prevGen = if (!leaseIsCarPlay) leaseGeneration else 0L
         leaseFor = null
@@ -458,19 +439,53 @@ class ZjModuleRouter(
         next = null
         if (prevGen > 0L) onAndroidAutoRetired?.invoke(prevGen)
         val d = data ?: return
-        if (lettingGo != null) return
-        lettingGo = why
-        lettingGoSince = now
-        rearmAt = now + rearmMs
-        if (d.ended || silent(d, now)) shut(now) else log("the phone still talks, so the data socket stays open for now: $why")
+        if (d.ended) { shut(now, why); return }
+        parkedUntil = now + rearmMs
+        if (d.received > 0L) bound = true
+        log("ended, the data socket stays open: $why")
+        // Nobody is on it, but an opener was written that the next phone would get: a new socket takes its place.
+        if (!bound && phone == null && lent) replace(now)
     }
 
-    private fun shut(now: Long) {
-        log("released: $lettingGo")
+    /** The new socket first: the module then has one at every moment. The old one is closed by the keeper a little later. */
+    private fun replace(now: Long, clearPhone: Boolean = false): Boolean {
+        val old = data ?: return false
+        if (!mayOpen()) return false
+        val fresh = openData()
+        if (fresh == null) { dataRetry.failed(now); return false }
+        if (clearPhone) phone = null
+        // Any active lease belonged to the old socket; detach and notify before swapping to the fresh one.
+        val prevGen = if (!leaseIsCarPlay) leaseGeneration else 0L
+        leaseFor = null
+        lease?.close()
+        lease = null
+        leaseAddress = null
+        leaseGeneration = 0L
+        if (prevGen > 0L) onAndroidAutoRetired?.invoke(prevGen)
+        retire(old, true)
+        opened(fresh, now)
+        return true
+    }
+
+    private fun opened(d: ZjSharedStream, now: Long) {
+        data = d
+        dataRetry.worked()
+        armedAt = now
+        openedAt = now
+        commandsSent = false
+        lent = false
+        bound = phone != null
+        parkedUntil = 0L
+    }
+
+    /** The module closed the socket: the only way one ends here. */
+    private fun shut(now: Long, why: String) {
+        log("released: $why")
         data?.close()
         data = null
-        lettingGo = null
-        dataRetry.at = maxOf(rearmAt, now + REARM_MS)
+        bound = false
+        // At once, unless the module closes each new socket right away.
+        dataRetry.at = if (now - openedAt < REARM_MS) now + REARM_MS else now
     }
 
     /**
@@ -497,7 +512,7 @@ class ZjModuleRouter(
         failure?.let { throw it }
     }
 
-    /** Takes a while when a phone still talks into the data socket. The data socket is closed also when [stop] throws. */
+    /** The data socket is handed to [retire] also when [stop] throws. */
     override fun close() {
         try { stop() } finally { closeData() }
     }
@@ -505,16 +520,7 @@ class ZjModuleRouter(
     private fun closeData() {
         val d = data ?: return
         data = null
-        lettingGo = null
-        try {
-            var now = steppedAt
-            while (!d.ended && !silent(d, now) && now - steppedAt < LET_GO_MAX_MS) {
-                pause(READ_MS.toLong())
-                now += READ_MS
-            }
-        } finally {
-            d.close()
-        }
+        retire(d, false)
     }
 
     companion object {
@@ -525,12 +531,8 @@ class ZjModuleRouter(
         /** Before a still connected iPhone whose exchange ended is served again. */
         const val IPHONE_RETRY_MS = 10_000L
         const val AA_FALLBACK_MS = 6_000L
-        /** A phone in Android Auto sends every second, and was seen to take up to 2.6 s. */
-        const val SILENT_MS = 3_500L
-        /** Before Android Auto is tried again over the channel of a phone that still sends; most close it by themselves. */
-        const val AGAIN_MS = 5_000L
-        /** A phone that still sends after this gives way to one that waits, and the module may crash. */
-        const val LET_GO_MAX_MS = 10_000L
+        /** Before Android Auto is tried again over the channel of a phone that is still there; most close it by themselves. */
+        const val AA_RETRY_MS = 5_000L
         /** How long one step waits for a write of the lease before. */
         const val LEASE_WAIT_MS = 200L
         /** How long a write of the lease before may go on before the socket is let go. */

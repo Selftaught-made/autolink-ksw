@@ -26,6 +26,10 @@ class CallBackPolicy {
     private var arrivingSince: Long? = null
     private var quietUntil = Long.MIN_VALUE
     private var lastCallAt: Long? = null
+    private var lastManualCallAt: Long? = null
+    private var lastManualCallAddress: String? = null
+    private var lastManualCallResolved: Boolean = true
+    private val lastManualCallByAddress = HashMap<String, Long>()
     private var tries = 0
     private var freed = false
     private var hadSession = false
@@ -57,8 +61,47 @@ class CallBackPolicy {
         freed = f
     }
 
-    /** A call was made for the WiFi button: the next one of these keeps its distance from it. */
-    fun called(now: Long) { lastCallAt = now }
+    /** A call was made for the WiFi button or Executive tap: later calls keep their distance from it (CR7-03 / F4). */
+    fun called(now: Long, manual: Boolean = false, address: String? = null) {
+        lastCallAt = now
+        if (manual) {
+            lastManualCallAt = now
+            lastManualCallAddress = address
+            lastManualCallResolved = false
+            if (address != null) lastManualCallByAddress[address] = now
+        }
+    }
+
+    /** F4: marks the most recent manual call as having produced a result (DT or HFP connected >= 2 s after the call). */
+    fun noteManualCallResult(now: Long) {
+        if (lastManualCallResolved) return
+        val sentAt = lastManualCallAt ?: return
+        if (now - sentAt >= OTHER_PHONE_RESULT_MIN_MS) {
+            lastManualCallResolved = true
+        }
+    }
+
+    internal fun manualCallSentAt(): Long? = lastManualCallAt
+    internal fun isManualCallPendingResult(): Boolean = !lastManualCallResolved && lastManualCallAt != null
+
+    /**
+     * CR7-03 / F4: remaining delay (ms) before a subsequent manual call to [address] may go out.
+     * - Same phone: 15 s ([MANUAL_GAP_MS]), including early DT redial.
+     * - Different phone: wait until the earlier call has a result (>= 2 s), at most 6 s ([OTHER_PHONE_MAX_WAIT_MS]).
+     */
+    fun manualDialDelayMs(now: Long, address: String? = null): Long {
+        if (address == null) {
+            val last = lastManualCallAt ?: return 0L
+            return (last + MANUAL_GAP_MS - now).coerceAtLeast(0L)
+        }
+        val sameLast = lastManualCallByAddress[address]
+        val sameDelay = if (sameLast != null) (sameLast + MANUAL_GAP_MS - now).coerceAtLeast(0L) else 0L
+        val otherDelay = if (lastManualCallAddress != null && lastManualCallAddress != address && !lastManualCallResolved) {
+            val last = lastManualCallAt ?: 0L
+            (last + OTHER_PHONE_MAX_WAIT_MS - now).coerceAtLeast(0L)
+        } else 0L
+        return maxOf(sameDelay, otherDelay)
+    }
 
     /** The user asked for the phone: the calls begin anew, and the first one comes soon. */
     fun anew() {
@@ -167,6 +210,12 @@ class CallBackPolicy {
         /** After a drop. The first leaves time for a phone that comes by itself, and for the other one when they swap. */
         val AT_MS = longArrayOf(15_000, 40_000, 80_000, 180_000, 300_000)
         const val GAP_MS = 20_000L
+        /** CR7-03 / F4: minimum spacing between two manual Bluetooth calls to the same phone (including the early DT redial). */
+        const val MANUAL_GAP_MS = 15_000L
+        /** F4: minimum elapsed time after a manual call before DT or HFP counts as its result (skips immediate hang-up DT). */
+        const val OTHER_PHONE_RESULT_MIN_MS = 2_000L
+        /** F4: maximum wait for a different phone's earlier manual call result before dialing. */
+        const val OTHER_PHONE_MAX_WAIT_MS = 6_000L
         /** After a restart the unit's Bluetooth is up in 4 to 6 s and calls the last phone itself after 7 and 24 s. */
         const val QUIET_MS = 35_000L
         /** How long a phone may take from its first sign to a session before it counts as stuck. */
@@ -366,6 +415,15 @@ object RecentPhones {
  * Runs [CallBackPolicy] and [OtherPhonePolicy] on its own thread. The addresses stay in this app and are never logged.
  */
 class KswCallBack(context: Context, private val host: Host) {
+    /** Result of [callAddressWithResult], logged without the address and forwarded to the launcher (CR7-02). */
+    enum class CallAddressResult {
+        QUEUED,
+        ALREADY_ON_MODULE,
+        REFUSED,
+        /** The unit's own Bluetooth is switched off; the request waits for it. */
+        BLUETOOTH_OFF,
+    }
+
     interface Host {
         /** A session is live or starting. */
         fun busy(): Boolean
@@ -421,6 +479,17 @@ class KswCallBack(context: Context, private val host: Host) {
         wakeSeq++
         wakeLock.notifyAll()
     }
+    private val iphoneAnnounceWake: () -> Unit = { wake() }
+    @Volatile private var lastDisconnectEventGen: Long = 0L
+    @Volatile private var lastDisconnectEventAtMs: Long = Long.MIN_VALUE
+    private var manualResultObservedDisconnectGen: Long = 0L
+    private val disconnectWake: () -> Unit = {
+        lastDisconnectEventGen = KswModule.disconnectGeneration
+        lastDisconnectEventAtMs = elapsedNow()
+        wake()
+    }
+    @Volatile internal var elapsedClockMsForTest: (() -> Long)? = null
+    private fun elapsedNow(): Long = elapsedClockMsForTest?.invoke() ?: SystemClock.elapsedRealtime()
 
     private data class AutoRestartRetry(
         val address: String,
@@ -432,11 +501,39 @@ class KswCallBack(context: Context, private val host: Host) {
     private val autoRestartLock = Any()
     private var pendingAutoRestartRetry: AutoRestartRetry? = null
 
+    /** CR7-03 / F5: single owner for the bounded early second manual call after a >= 2 s `DT` (respecting 15 s gap). */
+    private data class PendingDtRedial(
+        val address: String,
+        val iphone: Boolean,
+        val retirement: KswCallRetirementToken,
+        val sentAtMs: Long,
+        var observedDisconnectGen: Long,
+        var dtReady: Boolean = false,
+        var deferredIdleLogged: Boolean = false,
+        val onResult: ((CallAddressResult) -> Unit)?,
+    )
+    private val dtRedialLock = Any()
+    private var pendingDtRedial: PendingDtRedial? = null
+
     private fun clearPendingAutoRestartRetry(onlyToken: KswCallRetirementToken? = null) {
         synchronized(autoRestartLock) {
             if (onlyToken == null || pendingAutoRestartRetry?.retirement === onlyToken) {
                 pendingAutoRestartRetry = null
             }
+        }
+    }
+
+    private fun clearPendingDtRedial(reason: String, onlyToken: KswCallRetirementToken? = null) {
+        val dropped: PendingDtRedial? = synchronized(dtRedialLock) {
+            val cur = pendingDtRedial
+            if (cur != null && (onlyToken == null || cur.retirement === onlyToken)) {
+                pendingDtRedial = null
+                cur
+            } else null
+        }
+        if (dropped != null) {
+            val kind = if (dropped.iphone) "iPhone" else "Android phone"
+            AppLog.i("CarPlayKsw: pending DT follow-up ($kind) dropped: $reason")
         }
     }
 
@@ -448,7 +545,8 @@ class KswCallBack(context: Context, private val host: Host) {
                 synchronized(wakeLock) {
                     val woke = wakeSeq != seenWakeSeq
                     if (!closed && !woke && (backoffTick || (!buttonCalls.isWaiting && !asked))) {
-                        wakeLock.wait(CallBackPolicy.TICK_MS)
+                        val waitMs = if (buttonCalls.isWaitingForPresence) PRESENCE_POLL_MS else CallBackPolicy.TICK_MS
+                        wakeLock.wait(waitMs)
                     }
                     seenWakeSeq = wakeSeq
                 }
@@ -473,6 +571,8 @@ class KswCallBack(context: Context, private val host: Host) {
     fun start() {
         KswStatus.ensureCallStatusPolling()
         KswBluetoothLine.registerCallingResolver(this, resolver)
+        KswModule.addIphoneAnnouncementListener(iphoneAnnounceWake)
+        KswModule.addDisconnectListener(disconnectWake)
         thread.start()
     }
 
@@ -481,6 +581,9 @@ class KswCallBack(context: Context, private val host: Host) {
         gate.close()
         closed = true
         clearPendingAutoRestartRetry()
+        clearPendingDtRedial("callback stopped")
+        KswModule.removeIphoneAnnouncementListener(iphoneAnnounceWake)
+        KswModule.removeDisconnectListener(disconnectWake)
         KswBluetoothLine.unregisterCallingResolver(this)
         wake()
         thread.interrupt()
@@ -518,6 +621,7 @@ class KswCallBack(context: Context, private val host: Host) {
         if (retirement?.isRetired == true) return false
         val address = lastOf(iphone) ?: return false
         clearPendingAutoRestartRetry()
+        clearPendingDtRedial("superseded by callOther")
         return buttonCalls.offer(ButtonCalls.Request(address, iphone, retirement = retirement, done = done))
             .also { if (it) wake() }
     }
@@ -527,6 +631,36 @@ class KswCallBack(context: Context, private val host: Host) {
     } else {
         RecentPhones.address(KswModule.activeAndroidAddress) == address
     }
+
+    /** CR7-02: remembers once this unit has re-announced a connected phone after `AT#IR`. */
+    private fun isAtIrUnitConfirmed(): Boolean {
+        if (prefs.getBoolean(AT_IR_CONFIRMED, false)) return true
+        if (KswModule.atIrReannounceObserved) {
+            prefs.edit().putBoolean(AT_IR_CONFIRMED, true).apply()
+            return true
+        }
+        return false
+    }
+
+    /**
+     * CR7-02 / O9: on a unit that has never re-announced a connected phone after `AT#IR`,
+     * silence means "gone" ONLY when hands-free is confirmed disconnected (`DISCONNECTED`).
+     * While HFP is connected or unreadable, do not risk dialing a really-connected phone.
+     */
+    private fun isUnconfirmedAtIrWhileHfpConnected(request: ButtonCalls.Request): Boolean =
+        request.confirmIphonePresence &&
+            !isAtIrUnitConfirmed() &&
+            KswSettingsCallCache.readHfp(resolver) != KswSettingsCallCache.HfpRead.DISCONNECTED
+
+    /** CR7-02 / CR8-08: uses fresh announcement confirmation; persists AT_IR_CONFIRMED ONLY when KswModule observed a genuine AT#IR reply. */
+    private fun isConfirmedActive(request: ButtonCalls.Request): Boolean =
+        if (request.confirmIphonePresence) {
+            val confirmed = KswModule.hasNewIphoneAnnouncement(request.address, request.confirmBaselineSeq)
+            if (confirmed) isAtIrUnitConfirmed()
+            confirmed
+        } else {
+            isAlreadyActive(request.address, request.iphone)
+        }
 
     /** CR4-03: for automatic requests, treat an active module link like an HFP link to wait on. */
     private fun automaticLink(request: ButtonCalls.Request): KswSettingsCallCache.HfpRead =
@@ -563,12 +697,70 @@ class KswCallBack(context: Context, private val host: Host) {
         automatic: Boolean,
         onRestartRetryQueued: (() -> Unit)?,
         done: (Boolean) -> Unit,
-    ): Boolean {
-        if (retirement?.isRetired == true) return false
-        val address = RecentPhones.address(rawAddress) ?: return false
-        if (!automatic && isAlreadyActive(address, iphone)) return false
+    ): Boolean = callAddressWithResult(
+        rawAddress = rawAddress,
+        iphone = iphone,
+        retirement = retirement,
+        automatic = automatic,
+        onRestartRetryQueued = onRestartRetryQueued,
+        onResult = null,
+        done = done,
+    ) == CallAddressResult.QUEUED
+
+    /**
+     * CR7-02: returns an explicit [CallAddressResult], logs it without the address, and for a manual tap on
+     * an iPhone believed connected waits up to [IPHONE_PRESENCE_WAIT_MS] for a NEW `AT#IR` announcement before calling.
+     */
+    internal fun callAddressWithResult(
+        rawAddress: String,
+        iphone: Boolean,
+        retirement: KswCallRetirementToken? = null,
+        automatic: Boolean = false,
+        onRestartRetryQueued: (() -> Unit)? = null,
+        initialDelayMs: Long = 0L,
+        onResult: ((CallAddressResult) -> Unit)? = null,
+        done: (Boolean) -> Unit = {},
+    ): CallAddressResult {
+        val kind = if (iphone) "iPhone" else "Android phone"
+        if (retirement?.isRetired == true) {
+            AppLog.i("CarPlayKsw: callAddress($kind): REFUSED (retired)")
+            return CallAddressResult.REFUSED
+        }
+        val address = RecentPhones.address(rawAddress)
+        if (address == null) {
+            AppLog.i("CarPlayKsw: callAddress($kind): REFUSED (invalid address)")
+            return CallAddressResult.REFUSED
+        }
+        var confirmIphonePresence = false
+        var confirmBaselineSeq = 0L
+        if (!automatic) {
+            if (!iphone) {
+                if (isAlreadyActive(address, iphone = false)) {
+                    AppLog.i("CarPlayKsw: callAddress($kind): ALREADY_ON_MODULE")
+                    return CallAddressResult.ALREADY_ON_MODULE
+                }
+            } else {
+                val nowMs = elapsedNow()
+                val recentProbe = KswModule.recentIphoneProbeFor(address, nowMs)
+                if (recentProbe != null) {
+                    if (KswModule.hasNewIphoneAnnouncement(address, recentProbe.first)) {
+                        isAtIrUnitConfirmed()
+                        AppLog.i("CarPlayKsw: callAddress($kind): ALREADY_ON_MODULE")
+                        return CallAddressResult.ALREADY_ON_MODULE
+                    }
+                    confirmIphonePresence = true
+                    confirmBaselineSeq = recentProbe.first
+                } else if (isAlreadyActive(address, iphone = true)) {
+                    confirmIphonePresence = true
+                    confirmBaselineSeq = KswModule.iphoneAnnouncementGeneration
+                    val hfpConnected = KswSettingsCallCache.readHfp(resolver) == KswSettingsCallCache.HfpRead.CONNECTED
+                    KswModule.requestIphonePresenceProbe(hfpConnected = hfpConnected)
+                }
+            }
+        }
         clearPendingAutoRestartRetry()
-        return buttonCalls.offer(
+        clearPendingDtRedial("superseded by newer call request")
+        val offered = buttonCalls.offer(
             ButtonCalls.Request(
                 address = address,
                 iphone = iphone,
@@ -577,16 +769,34 @@ class KswCallBack(context: Context, private val host: Host) {
                 deferWhileStarting = retirement != null,
                 automatic = automatic,
                 allowRestartRetry = automatic && retirement != null,
+                allowDtRedial = !automatic && retirement != null,
                 onRestartRetryQueued = onRestartRetryQueued,
+                confirmIphonePresence = confirmIphonePresence,
+                confirmBaselineSeq = confirmBaselineSeq,
+                initialDelayMs = initialDelayMs,
+                onResult = onResult,
                 done = done,
             )
-        ).also { if (it) wake() }
+        )
+        if (!offered) {
+            AppLog.i("CarPlayKsw: callAddress($kind): REFUSED (closed)")
+            return CallAddressResult.REFUSED
+        }
+        AppLog.i(
+            "CarPlayKsw: callAddress($kind): QUEUED" +
+                if (confirmIphonePresence) " (verifying module presence)" else ""
+        )
+        // Deliver QUEUED synchronously BEFORE wake() so an async ALREADY_ON_MODULE callback can never be overwritten.
+        onResult?.invoke(CallAddressResult.QUEUED)
+        wake()
+        return CallAddressResult.QUEUED
     }
 
     /** R4-07: atomically retires [token] and drops any matching queued request without disturbing newer requests. */
     fun retireCall(token: KswCallRetirementToken) {
         token.retire()
         clearPendingAutoRestartRetry(onlyToken = token)
+        clearPendingDtRedial("attempt token retired", onlyToken = token)
         buttonCalls.retireToken(token)
         wake()
     }
@@ -594,6 +804,7 @@ class KswCallBack(context: Context, private val host: Host) {
     /** 0.27: the queued call for the WiFi button is given up (a session came, or another press). */
     fun cancelOther() {
         clearPendingAutoRestartRetry()
+        clearPendingDtRedial("cancelled")
         buttonCalls.cancel()
         wake()
     }
@@ -603,40 +814,77 @@ class KswCallBack(context: Context, private val host: Host) {
         val request = buttonCalls.take() ?: return false
         val kind = if (request.iphone) "iPhone" else "Android phone"
         var allowStuckLinkDial = false
-        // CR1-04, CR1-08, CR2-01, CR2-02: check final vetoes (busy, retired, already active) first;
-        // defer for automatic START/QUIET/GAP/arriving/HFP-link guards or transient Bluetooth startup.
-        if (!host.busy() && !request.retired && !(request.skipIfActive && isAlreadyActive(request.address, request.iphone))) {
-            if (request.automatic) {
-                if (policy.autoDialDelayMs(now) > 0L) {
-                    if (request.linkedSinceMs != null && automaticLink(request) == KswSettingsCallCache.HfpRead.DISCONNECTED) {
-                        request.linkedSinceMs = null
+        // CR1-04, CR1-08, CR2-01, CR2-02, CR7-02, CR7-03: check final vetoes (busy, retired, DT-arriving, confirmed active) first;
+        // defer for manual iPhone AT#IR presence check (<= 1s), automatic START/QUIET/GAP/arriving/HFP-link guards, or BT startup.
+        if (!host.busy() && !request.retired && !(request.isDtRedial && host.arriving()) &&
+            !(request.skipIfActive && isConfirmedActive(request))
+        ) {
+            if (bluetoothOff()) {
+                if (request.retirement != null) {
+                    if (!request.toldBluetoothOff) {
+                        request.toldBluetoothOff = true
+                        AppLog.w("CarPlayKsw: the $kind is not called: this unit's own Bluetooth is switched off")
+                        request.onResult?.invoke(CallAddressResult.BLUETOOTH_OFF)
                     }
                     if (buttonCalls.requeueIfCurrent(request)) return true
                 }
-                if (host.arriving()) {
-                    request.linkedSinceMs = null
+                AppLog.w("CarPlayKsw: the $kind is given up: this unit's own Bluetooth is switched off")
+                buttonCalls.answer(request, false)
+                return false
+            }
+            if (request.toldBluetoothOff) {
+                request.toldBluetoothOff = false
+                request.onResult?.invoke(CallAddressResult.QUEUED)
+            }
+            if (justDisconnected(now) && buttonCalls.requeueIfCurrent(request)) return true
+            if (request.initialDelayMs > 0L && idle()) {
+                val earliest = request.notBeforeMs ?: (now + request.initialDelayMs).also { request.notBeforeMs = it }
+                if (now < earliest) {
                     if (buttonCalls.requeueIfCurrent(request)) return true
                 }
-                when (automaticLink(request)) {
-                    KswSettingsCallCache.HfpRead.DISCONNECTED -> {
-                        request.linkedSinceMs = null
-                    }
-                    KswSettingsCallCache.HfpRead.CONNECTED -> {
-                        val since = request.linkedSinceMs ?: now.also { request.linkedSinceMs = it }
-                        if (request.stuckFreed || now - since < CallBackPolicy.STUCK_MS) {
-                            if (buttonCalls.requeueIfCurrent(request)) return true
+            }
+            if (request.confirmIphonePresence) {
+                val deadline = request.confirmDeadlineMs ?: (now + IPHONE_PRESENCE_WAIT_MS).also { request.confirmDeadlineMs = it }
+                if (now < deadline && idle()) {
+                    if (buttonCalls.requeueIfCurrent(request)) return true
+                }
+            }
+            if (!isUnconfirmedAtIrWhileHfpConnected(request)) {
+                if (!request.automatic && policy.manualDialDelayMs(now, request.address) > 0L && idle()) {
+                    if (buttonCalls.requeueIfCurrent(request)) return true
+                }
+                if (request.automatic) {
+                    if (policy.autoDialDelayMs(now) > 0L) {
+                        if (request.linkedSinceMs != null && automaticLink(request) == KswSettingsCallCache.HfpRead.DISCONNECTED) {
+                            request.linkedSinceMs = null
                         }
-                        allowStuckLinkDial = true
+                        if (buttonCalls.requeueIfCurrent(request)) return true
                     }
-                    KswSettingsCallCache.HfpRead.NOT_FOUND,
-                    KswSettingsCallCache.HfpRead.UNAVAILABLE -> {
+                    if (host.arriving()) {
                         request.linkedSinceMs = null
                         if (buttonCalls.requeueIfCurrent(request)) return true
                     }
+                    when (automaticLink(request)) {
+                        KswSettingsCallCache.HfpRead.DISCONNECTED -> {
+                            request.linkedSinceMs = null
+                        }
+                        KswSettingsCallCache.HfpRead.CONNECTED -> {
+                            val since = request.linkedSinceMs ?: now.also { request.linkedSinceMs = it }
+                            if (request.stuckFreed || now - since < CallBackPolicy.STUCK_MS) {
+                                if (buttonCalls.requeueIfCurrent(request)) return true
+                            }
+                            allowStuckLinkDial = true
+                        }
+                        KswSettingsCallCache.HfpRead.NOT_FOUND,
+                        KswSettingsCallCache.HfpRead.UNAVAILABLE -> {
+                            request.linkedSinceMs = null
+                            if (buttonCalls.requeueIfCurrent(request)) return true
+                        }
+                    }
                 }
-            }
-            if (KswBluetoothLine.startingCheck() && request.deferWhileStarting) {
-                if (buttonCalls.requeueIfCurrent(request)) return true
+                if (KswBluetoothLine.startingCheck() && request.deferWhileStarting) {
+                    if (buttonCalls.requeueIfCurrent(request)) return true
+                }
             }
         }
         var requeued = false
@@ -646,11 +894,23 @@ class KswCallBack(context: Context, private val host: Host) {
             // 0.28 / R4-07: given up since it was taken (another press, session, or retirement token);
             // re-evaluated atomically with claim() right before UART write inside KswBluetoothLine.
             request.retired -> null.also { AppLog.i("CarPlayKsw: the last $kind is not called: the request was given up") }
-            request.skipIfActive && isAlreadyActive(request.address, request.iphone) ->
-                null.also { AppLog.i("CarPlayKsw: the target $kind is not called: already active on the module") }
+            request.isDtRedial && host.arriving() ->
+                null.also { AppLog.i("CarPlayKsw: DT follow-up for $kind skipped: a phone is arriving") }
+            request.skipIfActive && isConfirmedActive(request) ->
+                null.also {
+                    AppLog.i("CarPlayKsw: the target $kind is not called: already active on the module")
+                    request.onResult?.invoke(CallAddressResult.ALREADY_ON_MODULE)
+                }
+            isUnconfirmedAtIrWhileHfpConnected(request) ->
+                null.also {
+                    KswModule.clearIphonePresenceProbe()
+                    AppLog.i("CarPlayKsw: the target $kind is not called: unit has not confirmed AT#IR support while hands-free is connected")
+                    request.onResult?.invoke(CallAddressResult.ALREADY_ON_MODULE)
+                }
             KswBluetoothLine.startingCheck() -> null.also { AppLog.i("CarPlayKsw: the last $kind is not called: this unit's Bluetooth is starting") }
             else -> {
                 var activeTargetVeto = false
+                var unconfirmedAtIrVeto = false
                 var startingVeto = false
                 var autoDeferVeto = false
                 var autoLinkedVeto = false
@@ -660,15 +920,20 @@ class KswCallBack(context: Context, private val host: Host) {
                     beforeWrite = {
                         if (closed || !gate.isOpen) return@sendIf false
                         if (request.retired) return@sendIf false
+                        if (request.isDtRedial && host.arriving()) return@sendIf false
                         if (host.isBusyReadOnly()) {
                             busyVeto = true
                             return@sendIf false
                         }
-                        if (request.skipIfActive && isAlreadyActive(request.address, request.iphone)) {
+                        if (request.skipIfActive && isConfirmedActive(request)) {
                             activeTargetVeto = true
                             return@sendIf false
                         }
-                        if (KswBluetoothLine.startingCheck()) {
+                        if (isUnconfirmedAtIrWhileHfpConnected(request)) {
+                            unconfirmedAtIrVeto = true
+                            return@sendIf false
+                        }
+                        if (KswBluetoothLine.startingCheck() || justDisconnected(elapsedNow())) {
                             startingVeto = true
                             return@sendIf false
                         }
@@ -709,8 +974,14 @@ class KswCallBack(context: Context, private val host: Host) {
                 }
                 when {
                     requeued -> Unit
-                    result == null && activeTargetVeto ->
+                    result == null && activeTargetVeto -> {
                         AppLog.i("CarPlayKsw: the target $kind is not called: already active on the module")
+                        request.onResult?.invoke(CallAddressResult.ALREADY_ON_MODULE)
+                    }
+                    result == null && unconfirmedAtIrVeto -> {
+                        AppLog.i("CarPlayKsw: the target $kind is not called: unit has not confirmed AT#IR support while hands-free is connected")
+                        request.onResult?.invoke(CallAddressResult.ALREADY_ON_MODULE)
+                    }
                     result == null && startingVeto ->
                         AppLog.i("CarPlayKsw: the last $kind is not called: this unit's Bluetooth is starting")
                     result == null && busyVeto ->
@@ -728,7 +999,12 @@ class KswCallBack(context: Context, private val host: Host) {
         }
         if (requeued) return true
         if (sent == true) {
-            policy.called(now)
+            // Clear any in-flight AT#IR probe before the phone connects from AT#CC so its IS10 never false-confirms AT#IR.
+            KswModule.clearIphoneProbe()
+            policy.called(now, manual = !request.automatic, address = request.address)
+            if (!request.automatic) {
+                manualResultObservedDisconnectGen = KswModule.disconnectGeneration
+            }
             if (request.automatic && allowStuckLinkDial) {
                 request.stuckFreed = true
             }
@@ -745,6 +1021,18 @@ class KswCallBack(context: Context, private val host: Host) {
                     )
                 }
             }
+            if (request.allowDtRedial && tok != null && !tok.isRetired) {
+                synchronized(dtRedialLock) {
+                    pendingDtRedial = PendingDtRedial(
+                        address = request.address,
+                        iphone = request.iphone,
+                        retirement = tok,
+                        sentAtMs = now,
+                        observedDisconnectGen = KswModule.disconnectGeneration,
+                        onResult = request.onResult,
+                    )
+                }
+            }
         }
         buttonCalls.answer(request, sent == true)
         return false
@@ -754,12 +1042,16 @@ class KswCallBack(context: Context, private val host: Host) {
         if (!gate.isOpen) return false
         // First, as it also says whose stop counts.
         val isBusy = host.busy()
-        if (isBusy || host.arriving()) {
+        val isArriving = host.arriving()
+        if (isBusy || isArriving) {
             clearPendingAutoRestartRetry()
+            clearPendingDtRedial(if (isBusy) "session busy" else "phone arriving")
         }
         noteIphone()
         noteSession(now)
         noteRestart(now)
+        checkManualCallResult(now)
+        checkPendingDtRedial(now)
         if (asked) {
             asked = false
             policy.anew()
@@ -781,6 +1073,10 @@ class KswCallBack(context: Context, private val host: Host) {
         val address = RecentPhones.target(call, phones(), if (call == CallBackPolicy.Call.CONNECTED) KswPhoneStatus.address() else null)
         // Looked at again, as a phone may have arrived since. A call not made this way does not count.
         if (address == null || host.busy() || host.stopped() || (call != CallBackPolicy.Call.CONNECTED && KswSettingsCallCache.readHfp(resolver) == KswSettingsCallCache.HfpRead.CONNECTED)) {
+            policy.notMade()
+            return false
+        }
+        if (bluetoothOff() || justDisconnected(now)) {
             policy.notMade()
             return false
         }
@@ -963,7 +1259,140 @@ class KswCallBack(context: Context, private val host: Host) {
         }
     }
 
+    /**
+     * F4: observes whether the most recent manual call has produced a result (a `DT` or HFP connected seen at
+     * least [CallBackPolicy.OTHER_PHONE_RESULT_MIN_MS] after the call, skipping the immediate hang-up `DT`).
+     */
+    private fun checkManualCallResult(now: Long) {
+        if (!policy.isManualCallPendingResult()) return
+        val sentAt = policy.manualCallSentAt() ?: return
+        val curGen = KswModule.disconnectGeneration
+        if (curGen != manualResultObservedDisconnectGen) {
+            manualResultObservedDisconnectGen = curGen
+            val eventTime = if (lastDisconnectEventGen == curGen) lastDisconnectEventAtMs else now
+            if (eventTime - sentAt >= CallBackPolicy.OTHER_PHONE_RESULT_MIN_MS) {
+                policy.noteManualCallResult(eventTime)
+                return
+            }
+        }
+        if (now - sentAt >= CallBackPolicy.OTHER_PHONE_RESULT_MIN_MS &&
+            KswSettingsCallCache.readHfp(resolver) == KswSettingsCallCache.HfpRead.CONNECTED
+        ) {
+            policy.noteManualCallResult(now)
+        }
+    }
+
+    /**
+     * CR7-03 / F5: single call owner's early second manual call after a module `DT` >= 2 s after the first call.
+     * Fires at most once per attempt, only while not arriving, not announced, token live, and call state idle,
+     * and still respects [CallBackPolicy.MANUAL_GAP_MS] (15 s).
+     * Logs a reason whenever a pending redial is dropped; keeps it pending when the only blocker is `!idle()`.
+     */
+    private fun checkPendingDtRedial(now: Long) {
+        val curGen = KswModule.disconnectGeneration
+        var droppedReason: String? = null
+        var droppedKind: String? = null
+        val candidate: PendingDtRedial? = synchronized(dtRedialLock) {
+            val pending = pendingDtRedial ?: return
+            if (pending.retirement.isRetired) {
+                pendingDtRedial = null
+                droppedReason = "attempt token retired"
+                droppedKind = if (pending.iphone) "iPhone" else "Android phone"
+                return@synchronized null
+            }
+            if (!pending.dtReady) {
+                if (curGen == pending.observedDisconnectGen) return@synchronized null
+                pending.observedDisconnectGen = curGen
+                val eventTime = if (lastDisconnectEventGen == curGen) lastDisconnectEventAtMs else now
+                if (eventTime - pending.sentAtMs < DT_MIN_PAGE_TIMEOUT_MS) return@synchronized null
+                if (eventTime - pending.sentAtMs >= UNIT_TIMEOUT_MIN_MS) {
+                    pendingDtRedial = null
+                    droppedReason = "the unit's Bluetooth timed out and restarts"
+                    droppedKind = if (pending.iphone) "iPhone" else "Android phone"
+                    return@synchronized null
+                }
+                pending.dtReady = true
+            }
+            pending
+        }
+        if (droppedReason != null) {
+            AppLog.i("CarPlayKsw: pending DT follow-up ($droppedKind) dropped: $droppedReason")
+            return
+        }
+        if (candidate == null) return
+        val kind = if (candidate.iphone) "iPhone" else "Android phone"
+        val dropBecause: String? = when {
+            candidate.retirement.isRetired -> "attempt token retired"
+            host.busy() -> "session busy"
+            host.arriving() -> "phone arriving"
+            isAlreadyActive(candidate.address, candidate.iphone) -> "target already active on module"
+            buttonCalls.isWaiting -> "another call already queued"
+            else -> null
+        }
+        if (dropBecause != null) {
+            clearPendingDtRedial(dropBecause, onlyToken = candidate.retirement)
+            return
+        }
+        if (!idle()) {
+            if (!candidate.deferredIdleLogged) {
+                candidate.deferredIdleLogged = true
+                AppLog.i("CarPlayKsw: pending DT follow-up ($kind) waiting: call status not idle or unavailable")
+            }
+            return
+        }
+        val toQueue: PendingDtRedial? = synchronized(dtRedialLock) {
+            val cur = pendingDtRedial
+            if (cur !== candidate) return@synchronized null
+            pendingDtRedial = null
+            if (cur.retirement.isRetired) {
+                droppedReason = "attempt token retired"
+                droppedKind = kind
+                return@synchronized null
+            }
+            cur
+        }
+        if (droppedReason != null) {
+            AppLog.i("CarPlayKsw: pending DT follow-up ($droppedKind) dropped: $droppedReason")
+            return
+        }
+        if (toQueue == null) return
+        val queued = buttonCalls.offer(
+            ButtonCalls.Request(
+                address = toQueue.address,
+                iphone = toQueue.iphone,
+                skipIfActive = true,
+                retirement = toQueue.retirement,
+                deferWhileStarting = true,
+                automatic = false,
+                allowRestartRetry = false,
+                allowDtRedial = false,
+                isDtRedial = true,
+                onResult = toQueue.onResult,
+                done = {},
+            )
+        )
+        if (queued) {
+            AppLog.i("CarPlayKsw: module DT >= ${DT_MIN_PAGE_TIMEOUT_MS}ms after manual call ($kind); queued single follow-up (min gap ${CallBackPolicy.MANUAL_GAP_MS}ms)")
+            wake()
+        } else {
+            AppLog.i("CarPlayKsw: pending DT follow-up ($kind) dropped: queue refused")
+        }
+    }
+
     internal fun lookForTest(now: Long): Boolean = look(now)
+
+    /** What [start] registers, without its thread. [stop] takes it away again. */
+    internal fun listenForDisconnectsForTest() = KswModule.addDisconnectListener(disconnectWake)
+
+    /** Only an explicit 0 counts: a unit without this setting, or one that cannot be read, is called as before. */
+    private fun bluetoothOff(): Boolean =
+        runCatching { Settings.System.getInt(resolver, BT_SWITCH) }.getOrNull() == 0
+
+    /** The unit's Bluetooth may be going down right after a DT; [KswBluetoothLine.startingCheck] takes over once it is back. */
+    private fun justDisconnected(now: Long): Boolean {
+        val at = lastDisconnectEventAtMs
+        return at != Long.MIN_VALUE && now - at in 0 until AFTER_DT_HOLD_MS
+    }
 
     private fun phones() = RecentPhones.parse(prefs.getString(PHONES, null))
 
@@ -990,11 +1419,22 @@ class KswCallBack(context: Context, private val host: Host) {
             KswStatus.vendorCallState(requireWhenAbsent = KswStatus.isVendorCallStatusRequired()) == KswStatus.VendorCallState.CLEAR
     }
 
-    private companion object {
+    internal companion object {
         const val PHONES = "phones"
         const val IPHONES = "iphones"
         const val IPHONES_RECENT = "iphones_recent"
+        const val AT_IR_CONFIRMED = "at_ir_confirmed"
         const val NOTE_MS = 3_000L
+        /** CR7-02: maximum wait for a NEW AT#IR announcement on a manual tap of a believed-connected iPhone. */
+        const val IPHONE_PRESENCE_WAIT_MS = 1_000L
+        /** CR7-03: minimum delay after the first manual call before a module `DT` counts as a page timeout. */
+        const val DT_MIN_PAGE_TIMEOUT_MS = 2_000L
+        /** A DT this long after a call is the unit's own 20 s timeout, after which its Bluetooth restarts. */
+        const val UNIT_TIMEOUT_MIN_MS = 15_000L
+        const val AFTER_DT_HOLD_MS = 1_000L
+        /** The unit's own Bluetooth switch (Settings.System), only read. */
+        const val BT_SWITCH = "btSwitch"
+        private const val PRESENCE_POLL_MS = 100L
         /** Kept by the unit's own Bluetooth app: 1 while a phone is connected with its calls. */
         const val ON_PHONE = "ksw_bluetooth"
     }

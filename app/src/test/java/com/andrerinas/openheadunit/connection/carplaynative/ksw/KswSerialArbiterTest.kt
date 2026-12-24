@@ -61,8 +61,10 @@ class KswSerialArbiterTest {
     private fun getCurrentModule(): KswModule? = currentModuleField.get(null) as? KswModule
     private fun setCurrentModule(value: KswModule?) { currentModuleField.set(null, value) }
 
+    // Made before the contention starts: the first mock of a cold JVM takes seconds.
+    private val fake: KswModule = mock()
+
     private fun installFakeModule(activeAndroid: String? = null, activeIphone: String? = null) {
-        val fake = mock<KswModule>()
         val snapshotField = KswModule::class.java.getDeclaredField("snapshot").apply { isAccessible = true }
         val snapshotClass = snapshotField.type
         val ctor = snapshotClass.getDeclaredConstructor(
@@ -158,7 +160,7 @@ class KswSerialArbiterTest {
             writes += line
             if (line == "AT#DA029988776655\r\n") {
                 cmdAInWriter.countDown()
-                releaseCmdA.await(2, TimeUnit.SECONDS)
+                if (!releaseCmdA.await(2, TimeUnit.SECONDS)) workerError.set(AssertionError("command A was let go before the change was made"))
             }
             true
         }

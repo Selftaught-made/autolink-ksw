@@ -92,6 +92,7 @@
     <string name="night_overlay_speed_value">%1$d km/h</string>
     <string name="night_mode">ダークモード (Android Auto)</string>
     <string name="night_mode_carplay">ダークモード (CarPlay)</string>
+    <string name="night_mode_both">Dark Mode (Android Auto &amp; CarPlay)</string>
     <string name="night_mode_help">Android Auto をダークな見た目にするタイミングを選びます。アプリがスマートフォンに昼か夜かを伝え、スマートフォンが画面を切り替えます。自動は日の出と日の入りに従います。「車のヘッドライト信号」は、対応する機器で ILL+ 信号を読み取ります。それ以外のモードは、上のアプリの設定と同じ動作です。</string>
     <string name="night_mode_threshold">ナイトモードのしきい値</string>
     <string name="enter_threshold_value">しきい値を入力</string>
@@ -219,7 +220,7 @@
     <string name="aux_output_android_display">別の Android ディスプレイ（HDMI、USB-C）</string>
     <string name="aux_output_network">ネットワーク ストリーム</string>
     <string name="aux_output_ms912x">USB HDMI アダプター（MacroSilicon）</string>
-    <string name="aux_output_usb_display">Open Headunit USB ディスプレイ</string>
+    <string name="aux_output_usb_display">AutoLink USB ディスプレイ</string>
     <string name="aux_output_rtp_push">アドレスへの RTP プッシュ</string>
     <string name="aux_rtp_destination">受信側のアドレス</string>
     <string name="aux_rtp_destination_unset">未設定</string>
@@ -235,9 +236,9 @@
     <string name="aux_ms912x_format">アダプターのピクセル形式</string>
     <string name="aux_ms912x_format_yuv">YUV 4:2:2（高速）</string>
     <string name="aux_ms912x_format_rgb">RGB（高精細、1920x1080 では不可）</string>
-    <string name="aux_ms912x_hint_attached">MacroSilicon アダプターが接続されています。アダプターは拡大縮小を行わないため、ディスプレイが対応するモードを選択してください。Android から確認されたら、権限を維持するために Open Headunit をデフォルトで開くように設定してください。</string>
+    <string name="aux_ms912x_hint_attached">MacroSilicon アダプターが接続されています。アダプターは拡大縮小を行わないため、ディスプレイが対応するモードを選択してください。Android から確認されたら、権限を維持するために AutoLink をデフォルトで開くように設定してください。</string>
     <string name="aux_ms912x_hint_missing">MacroSilicon アダプターが接続されていません。MS9120、MS912x、MS9132 を搭載した USB-HDMI アダプター（USB ID 534d:6021、534d:0821、345f:9132）で使用でき、Android 5.0 以降が必要です。</string>
-    <string name="aux_usb_display_missing">Open Headunit USB ディスプレイが接続されていません。プロトコルに対応していれば、どのデバイスでも使えます。リファレンス デバイスは、tools/second-screen のレシーバーを実行する Raspberry Pi Zero 2 W です。</string>
+    <string name="aux_usb_display_missing">AutoLink USB ディスプレイが接続されていません。プロトコルに対応していれば、どのデバイスでも使えます。リファレンス デバイスは、tools/second-screen のレシーバーを実行する Raspberry Pi Zero 2 W です。</string>
     <string name="aux_usb_display_unread">USB ディスプレイは接続されていますが、まだ読み取られていません。下をタップしてアクセスを許可し、サイズを読み取ってください。</string>
     <string name="aux_usb_display_ready">USB ディスプレイの準備完了: %1$dx%2$d、%3$d dpi。このサイズは次回の接続時に通知されます。</string>
     <string name="aux_usb_display_check">アクセスを許可して USB ディスプレイを読み取る</string>
@@ -352,7 +353,7 @@
     <string name="usb_auto_connect_description">アプリを開いたときに、既知のUSBデバイスへ自動的に接続します。</string>
     <string name="auto_start_bt_label">Bluetoothで自動起動</string>
     <string name="auto_start_overlay_missing_hint">「他のアプリの上に重ねて表示」が許可されていないため、自動起動では画面を開かず通知を表示します。タップして許可してください。</string>
-    <string name="auto_start_bt_description">特定のBluetoothデバイスが接続されたときに、Open Headunitを自動的に起動します。</string>
+    <string name="auto_start_bt_description">特定のBluetoothデバイスが接続されたときに、AutoLinkを自動的に起動します。</string>
     <string name="auto_start_bt_help">選択した Bluetooth デバイス（スマートフォンや車の Bluetooth など）がこの機器に接続したときに、アプリを開きます。Android Auto がすでに接続中の場合や、この機器が初めてロック解除される前は、何も起こりません。「他のアプリの上に重ねて表示」の権限がない場合は、画面の代わりに通知が表示されます。</string>
     <string name="auto_start_offer_title">自動的に起動しますか?</string>
     <string name="auto_start_offer_message">このデバイス (%1$s) でアプリを自動的に起動しますか?</string>
@@ -360,7 +361,7 @@
     <string name="auto_start_offer_no">いいえ</string>
     <string name="auto_start_offer_countdown">%1$d秒後に「いいえ」</string>
     <string name="auto_start_wifi_label">Wi-Fiで自動起動</string>
-    <string name="auto_start_wifi_description">特定のWi-Fi SSIDに接続されたときにOpen Headunitを自動的に起動します。</string>
+    <string name="auto_start_wifi_description">特定のWi-Fi SSIDに接続されたときにAutoLinkを自動的に起動します。</string>
     <string name="auto_start_wifi_help">この機器が下の行で指定した Wi-Fi ネットワークに接続したときに、アプリを開きます。Android Auto がすでに接続中の場合は、何も起こりません。Android 8 以降ではバックグラウンド制限により動作しないことがあるため、このアプリをバッテリーの最適化の対象から外してください。</string>
     <string name="auto_start_wifi_ssid_label">Wi-Fi SSID</string>
     <string name="auto_start_wifi_ssid_description">このWi-Fi SSIDに接続されている場合のみ起動します。</string>
@@ -370,7 +371,7 @@
     <string name="wifi_ssid_not_set">未設定</string>
 
     <string name="listen_for_usb_attach_label">接続されたスマートフォン/AAドングルを検出</string>
-    <string name="listen_for_usb_attach_description">接続されたスマートフォンやAndroid Autoドングルに対して、AndroidがOpen Headunitを提案し、選択を記憶します。オフの場合、Androidは提案しません。USBボタンを使い、毎回ダイアログに応答します。</string>
+    <string name="listen_for_usb_attach_description">接続されたスマートフォンやAndroid Autoドングルに対して、AndroidがAutoLinkを提案し、選択を記憶します。オフの場合、Androidは提案しません。USBボタンを使い、毎回ダイアログに応答します。</string>
     <string name="listen_for_usb_attach_summary">スマートフォンやドングルを差し込んだとき、Androidがこのアプリを提案できるようにします。</string>
     <string name="auto_request_usb_permission_label">USB 権限を自動的に要求</string>
     <string name="auto_request_usb_permission_summary">接続時に Android がこのアプリを開かない場合、自動的に USB アクセスを要求します。</string>
@@ -383,12 +384,12 @@
     <string name="auto_start_usb_connect_summary">検出されたスマートフォンやドングルを差し込んだとき、Android Autoを開始します。</string>
     <string name="auto_start_usb_connect_needs_detect">先に全般設定で\"%1$s\"をオンにしてください。</string>
     <string name="auto_start_usb_open_label">差し込んだらアプリを開く</string>
-    <string name="auto_start_usb_open_description">スマートフォンまたはドングルを差し込むと、Open Headunitを開きます。起動後やスリープ復帰後にもアプリを開始して差し込まれたスマートフォンを探し、終了後も監視を続けます。</string>
+    <string name="auto_start_usb_open_description">スマートフォンまたはドングルを差し込むと、AutoLinkを開きます。起動後やスリープ復帰後にもアプリを開始して差し込まれたスマートフォンを探し、終了後も監視を続けます。</string>
     <string name="auto_start_usb_open_summary">スマートフォンやドングルを差し込んだとき、アプリを開きます。</string>
     <string name="auto_start_settings">自動起動設定</string>
     <string name="auto_start_settings_description">アプリが自動起動するタイミングを設定します。</string>
     <string name="auto_start_oem_warning">このデバイスでは、このアプリの自動起動を有効にし、バッテリーの最適化やバックグラウンド制限を解除する必要がある場合があります。\n\nクイックブート（高速起動）対応のヘッドユニットでは、自動起動が機能しない場合があります。システム設定で「DuraSpeed」を探し、そこでこのアプリを有効にしてください。一部のヘッドユニットでは、DuraSpeedが非表示になっているため、「Hidden Settings」などのアプリが必要になる場合があります。DuraSpeedがない場合は、クイックブートを無効にしてみてください。</string>
-    <string name="car_launcher_autostart_info">Open Headunitはカーランチャーとして設定されています。システムの起動時に自動的に開始されます。</string>
+    <string name="car_launcher_autostart_info">AutoLinkはカーランチャーとして設定されています。システムの起動時に自動的に開始されます。</string>
     <string name="auto_start_on_boot_label">起動時に開始</string>
     <string name="auto_start_on_boot_description">端末の起動時にアプリを自動的に開きます。Android 10以降では「他のアプリの上に重ねて表示」の権限が必要です。</string>
     <string name="auto_start_on_boot_background_label">バックグラウンドで待機</string>
@@ -403,7 +404,7 @@
     <string name="bt_permission_denied_title">Bluetoothの許可が必要です</string>
     <string name="bt_permission_denied_message">ペア設定済みのデバイスを選択するには、Bluetoothのアクセス許可が必要です。アプリの設定で許可してください。</string>
     <string name="overlay_permission_title">バックグラウンド起動許可</string>
-    <string name="overlay_permission_description">Bluetooth接続時にOpen Headunitが自動的に起動するようにするには、次の画面で「他のアプリの上に重ねて表示」の権限を有効にしてください。</string>
+    <string name="overlay_permission_description">Bluetooth接続時にAutoLinkが自動的に起動するようにするには、次の画面で「他のアプリの上に重ねて表示」の権限を有効にしてください。</string>
     <string name="open_settings">設定</string>
     <string name="wireless_connection_settings">ワイヤレス接続</string>
     <string name="right_hand_drive">右ハンドル</string>
@@ -506,10 +507,10 @@
     <!-- Info Settings -->
     <string name="category_info">情報</string>
     <string name="about">アプリとサポート</string>
-    <string name="about_description">Open Headunit の詳しい情報を表示します。</string>
+    <string name="about_description">AutoLink の詳しい情報を表示します。</string>
     <string name="version">バージョン</string>
     <string name="check_for_updates">アップデートを確認</string>
-    <string name="check_for_updates_description">Open Headunit の新しいバージョンがあるか確認します。</string>
+    <string name="check_for_updates_description">AutoLink の新しいバージョンがあるか確認します。</string>
     <string name="checking_for_updates">アップデートを確認中…</string>
     <string name="update_available_title">アップデート利用可能</string>
     <string name="update_available_playstore_message">新しいバージョン (%1$s) が利用可能です。Google Play ストアにアクセスしてアプリを更新してください。</string>
@@ -520,7 +521,7 @@
     <string name="open_play_store">Play ストアを開く</string>
     <string name="open_github_releases">GitHub Releases を開く</string>
     <string name="download_apk">APK をダウンロード</string>
-    <string name="about_title">Open Headunitについて</string>
+    <string name="about_title">AutoLinkについて</string>
     <string name="copyright">© 2025-%d André Rinas</string>
 
     <!-- Safety Disclaimer -->
@@ -531,7 +532,7 @@
         <b>1. 運転に集中する</b><br/>
         運転中にこのソフトウェアを操作することは、脇見運転になり危険です。常に安全運転を最優先し、交通規則を遵守してください。このアプリケーションは、安全な状況でのみ使用してください。<br/><br/>
         <b>2. 責任の制限</b><br/>
-        Open Headunitは、いかなる保証もなしに「現状のまま」提供されます。開発者は、本ソフトウェアの使用に起因する事故、車両／機器の損傷、または法的結果について一切の責任を負いません。<br/><br/>
+        AutoLinkは、いかなる保証もなしに「現状のまま」提供されます。開発者は、本ソフトウェアの使用に起因する事故、車両／機器の損傷、または法的結果について一切の責任を負いません。<br/><br/>
         <b>3. 他のサービスとの関連</b><br/>
         このプロジェクトは独立したオープンソースの取り組みであり、Google LLCまたはAndroid Autoブランドとは一切関係がなく、承認も受けておらず、関連性もありません。
     ]]></string>
@@ -597,7 +598,7 @@
     <string name="usb_disconnect_toast">Android Autoが切断されました：スマートフォンとのUSB接続に失敗しました。頻繁に発生する場合は、別のケーブル、別のUSBポート、またはUSBハブをお試しください。</string>
     <string name="reset_usb_option">USB接続をリセットする</string>
     <string name="reset_usb_timeout">USBデバイスが見つかりません。接続を確認してください。</string>
-    <string name="notification_service_running">Open Headunitが起動中</string>
+    <string name="notification_service_running">AutoLinkが起動中</string>
     <string name="notification_projection_active">Android Autoを投影中</string>
     <string name="shortcut_connect_title">接続</string>
     <string name="shortcut_connect_desc">最後に接続したスマートフォンに自動接続</string>
@@ -683,7 +684,7 @@
     <string name="reopen_on_reconnection_description">終了ボタンを押しても、アプリはバックグラウンドで実行され続け、USB接続の監視を続けます。デバイスが再接続されると、アプリは自動的に再び開きます。</string>
     <string name="reopen_on_reconnection_summary">終了後も USB を監視し、デバイスが再接続されたらアプリを開き直します。</string>
     <string name="overlay_permission_required">自動起動には「他のアプリの上に重ねて表示」権限が必要です</string>
-    <string name="usb_access_needed">Open HeadunitはこのUSBデバイスにアクセスできません。許可するには、USBを押してください。別のアプリが開く場合は、Androidの設定でそのアプリのUSBのデフォルト設定を消去してください。</string>
+    <string name="usb_access_needed">AutoLinkはこのUSBデバイスにアクセスできません。許可するには、USBを押してください。別のアプリが開く場合は、Androidの設定でそのアプリのUSBのデフォルト設定を消去してください。</string>
     <string name="usb_permission_denied">USBの権限が拒否されました。自動接続するには、USBアクセスを許可してください。</string>
 
     <!-- Theme -->
@@ -910,7 +911,7 @@
     <string name="carplay_native_tunnel_checking">VPNトンネルを確認しています...</string>
     <string name="carplay_native_status">Appleの署名者</string>
     <string name="carplay_native_checking">このユニットを確認しています...</string>
-    <string name="carplay_ksw_chip_help">KSW ユニット専用。ID をインポートせずにワイヤレス CarPlay を使います。再起動のたびに、Open Headunit はユニット自身の ADB で数秒間 root を取得し、Apple チップを開き、WiFi Direct ネットワークの ADB ポートを閉じます。</string>
+    <string name="carplay_ksw_chip_help">KSW ユニット専用。ID をインポートせずにワイヤレス CarPlay を使います。再起動のたびに、AutoLink はユニット自身の ADB で数秒間 root を取得し、Apple チップを開き、WiFi Direct ネットワークの ADB ポートを閉じます。</string>
     <string name="carplay_native_signer_chip">署名者: MFiチップ</string>
     <string name="carplay_native_signer_file">署名者: インポートしたファイル</string>
     <string name="carplay_native_signer_link">署名者: LIVI Link</string>
@@ -924,6 +925,11 @@
     <string name="carplay_native_import_corrupt">ファイルが破損しているか、途中で切れています</string>
     <string name="carplay_native_import_wrong_format">PKCS#7証明書と、暗号化されていないPKCS#8鍵(P-256またはRSA)をDERまたはPEM形式で含むファイルが必要です</string>
     <string name="carplay_native_import_no_picker">このユニットにはファイル選択機能がありません</string>
+    <string name="carplay_native_import_local_title">証明書と鍵を選択</string>
+    <string name="carplay_native_import_local_confirm">インポート</string>
+    <string name="carplay_native_import_local_none_selected">少なくとも1つのファイルを選択してください</string>
+    <string name="carplay_native_import_other_picker">他のファイルアプリ</string>
+    <string name="carplay_native_import_local_empty">Download、Documents、またはアプリフォルダに証明書・鍵ファイル (.pem, .crt, .cer, .key, .der, .p7b) が見つかりませんでした。\n\nファイルを以下にコピーしてください:\n%1$s\n\nその後もう一度お試しください。</string>
 
     <!-- Brightness, quick settings, key back, backup, wireless helper QR -->
     <string name="current_brightness_reading">現在の明るさ: %d / 255</string>
@@ -943,7 +949,7 @@
     <string name="settings_backup_saved_to">設定のバックアップを保存しました:\n%1$s</string>
     <string name="share_settings_backup">設定のバックアップを共有</string>
     <string name="import_settings">設定をインポート</string>
-    <string name="import_settings_description">Open Headunit のバックアップから設定を復元。</string>
+    <string name="import_settings_description">AutoLink のバックアップから設定を復元。</string>
     <string name="import_settings_app_folder">アプリのバックアップフォルダからインポート</string>
     <string name="import_settings_downloads">ダウンロードからインポート</string>
     <string name="import_settings_choose_file">バックアップファイルを選択</string>
@@ -951,8 +957,8 @@
     <string name="settings_imported">設定をインポートしました: %1$d 件適用、%2$d 件スキップ</string>
     <string name="settings_import_failed">設定のインポートに失敗しました: %1$s</string>
     <string name="no_settings_backups_title">バックアップが見つかりません</string>
-    <string name="no_settings_backups_message">アプリのバックアップフォルダに Open Headunit のバックアップが見つかりません。先にバックアップをエクスポートしてからインポートしてください。</string>
-    <string name="no_settings_backups_downloads_message">ダウンロードに Open Headunit のバックアップが見つかりません。先にバックアップをダウンロードへエクスポートしてからインポートしてください。</string>
+    <string name="no_settings_backups_message">アプリのバックアップフォルダに AutoLink のバックアップが見つかりません。先にバックアップをエクスポートしてからインポートしてください。</string>
+    <string name="no_settings_backups_downloads_message">ダウンロードに AutoLink のバックアップが見つかりません。先にバックアップをダウンロードへエクスポートしてからインポートしてください。</string>
     <string name="no_file_picker_title">利用可能なファイルピッカーがありません</string>
     <string name="no_file_picker_message">このデバイスには対応するファイルピッカーがありません。代わりにダウンロードまたはアプリのバックアップフォルダをご利用ください。</string>
     <string name="storage_permission_denied_backup">ストレージへのアクセスが拒否されました。ダウンロードを使用できませんでした。</string>
@@ -1054,7 +1060,7 @@
     <string name="settings_search_clear">検索をクリア</string>
     <string name="settings_search_no_results">「%1$s」に一致する設定はありません。</string>
     <string name="connection_mode">接続モード</string>
-    <string name="connection_mode_help">この機器がスマートフォンに接続する方法（USB、Wi-Fi、セルフモード、またはその組み合わせ）を選びます。ホーム画面と設定には、選んだ方法の項目だけが表示されます。Wi-Fi を選ばない場合、アプリはバックグラウンドでワイヤレス接続を開始しません。</string>
+    <string name="connection_mode_help">この機器がスマートフォンに接続する方法（USB、Wi-Fi、セルフモード、またはその組み合わせ）を選びます。ホーム画面と設定には、選んだ方法の項目だけが表示されます。Wi-Fi を選ばない場合、アプリはバックグラウンドでワイヤレス接続を開始しません。USB を選ばない場合、アプリはケーブルで接続されたスマートフォンに自動では接続しません。USB ポートのワイヤレスアダプターを使うには、USB を選ぶ必要があります。</string>
     <string name="connection_kind_usb_cable">USBケーブル (直接)</string>
     <string name="connection_kind_usb_wireless_adapter">USBワイヤレスアダプター</string>
     <string name="connection_kind_wifi">WiFi</string>
@@ -1062,7 +1068,7 @@
     <string name="onb_next">次へ</string>
     <string name="onb_skip">スキップ</string>
     <string name="onb_ready_finish">完了</string>
-    <string name="onb_welcome_title">Open Headunitへようこそ</string>
+    <string name="onb_welcome_title">AutoLinkへようこそ</string>
     <string name="onb_welcome_body">このクイックセットアップでは、お使いのデバイスをスキャンし、最適なビデオ、ディスプレイ、ナイトモードの設定を選択します。すべては後から設定で変更できます。</string>
     <string name="onb_safety_title">安全が最優先</string>
     <string name="onb_safety_accept">利用規約を読み、同意しました</string>
@@ -1190,7 +1196,7 @@
     <string name="support_rules_connection_title">接続方法を書いてください</string>
     <string name="support_rules_connection_desc">USBケーブル、USBワイヤレスアダプター、WiFi Direct、WiFi（headunit server）、またはSelf Mode。ワイヤレスの場合はアダプターやドングルのモデルも書いてください。</string>
     <string name="support_rules_appversion_title">アプリのバージョンを記載してください</string>
-    <string name="support_rules_appversion_desc">Open Headunitのバージョンは、アプリとサポート画面に表示されています。</string>
+    <string name="support_rules_appversion_desc">AutoLinkのバージョンは、アプリとサポート画面に表示されています。</string>
     <string name="support_rules_logs_title">発生直後にログを添付してください</string>
     <string name="support_rules_logs_desc">設定の「詳細」タブを開き、「デバッグ」セクションで「デバッグモード」をオンにして問題を再現した後、すぐに「ログをエクスポート」をタップしてください。問題が発生した瞬間を含むログが取得できます。そのファイルをissueに添付してください。</string>
     <string name="support_rules_search_title">重複を避ける</string>
@@ -1234,7 +1240,7 @@
     <string name="perm_write_settings_help">ワイヤレス接続のため、アクセス ポイントを自動で ON にできるようにします。</string>
     <string name="perm_storage_title">ストレージ</string>
     <string name="perm_storage_help">設定のバックアップと復元、カスタム読み込み画像の選択に必要です。</string>
-    <string name="onb_vehicle_help_sideload">実在する自動車ブランドを選ぶと、Android Auto の終了ボタンにそのブランドのロゴが表示されますが、Play ストア以外からインストールしたアプリは Android Auto に表示されなくなります。それらのアプリを使う場合は「Google」または「Open Headunit」のままにしてください。</string>
+    <string name="onb_vehicle_help_sideload">実在する自動車ブランドを選ぶと、Android Auto の終了ボタンにそのブランドのロゴが表示されますが、Play ストア以外からインストールしたアプリは Android Auto に表示されなくなります。それらのアプリを使う場合は「Google」または「AutoLink」のままにしてください。</string>
     <string-array name="vehicle_brands">
         <item>Google</item>
         <item>Android</item>
@@ -1289,8 +1295,8 @@
     <string name="playback_focus_mode_help">自動：Android Auto の音声が再生されている間、ヘッドユニット上の他のプレーヤー（ラジオなど）を一時停止します。これによってスマートフォン自体の再生が止まってしまう場合（ヘッドユニットがスマートフォンの Bluetooth スピーカーであるときに起こります）は、一時停止をやめ、その状態を記憶します。もう一度試すには、このモードを選び直してください。\n\n常に一時停止：Android Auto の再生中は、常に他の音声を一時停止します。Bluetooth がオンのときに音楽が 1、2 秒で止まる場合は、「自動」に戻してください。\n\n一時停止しない：システムのオーディオフォーカスには触れません。ヘッドユニット上の他の音声が、Android Auto と重なって流れ続ける場合があります。</string>
     <string name="playback_focus_mode_static_hint">「静的オーディオフォーカス」がオンの場合、この設定はスマートフォンの接続時から適用され、音声の再生中だけでなくセッション全体で続きます。</string>
     <string name="boot_loop_paused_title">ワイヤレス起動を一時停止しました</string>
-    <string name="boot_loop_paused_generic">Open Headunitがワイヤレスを開始した直後に、この端末が3回連続で再起動したため、今回はワイヤレスをオフにしました。USBは引き続き使用できます。オンに戻すには、アプリを開いてください。</string>
-    <string name="boot_loop_paused_native_wifi_direct">Open Headunitがワイヤレスを開始した直後に、この端末が3回連続で再起動したため、今回はワイヤレスをオフにしました。一部のヘッドユニットでは、スマートフォンがWi-Fi Directネットワークに参加するとWi-Fiチップセットが原因でシステム全体が停止します。Android Autoのモードをヘッドユニットのホットスポットに切り替えてみてください。USBは引き続き使用できます。</string>
+    <string name="boot_loop_paused_generic">AutoLinkがワイヤレスを開始した直後に、この端末が3回連続で再起動したため、今回はワイヤレスをオフにしました。USBは引き続き使用できます。オンに戻すには、アプリを開いてください。</string>
+    <string name="boot_loop_paused_native_wifi_direct">AutoLinkがワイヤレスを開始した直後に、この端末が3回連続で再起動したため、今回はワイヤレスをオフにしました。一部のヘッドユニットでは、スマートフォンがWi-Fi Directネットワークに参加するとWi-Fiチップセットが原因でシステム全体が停止します。Android Autoのモードをヘッドユニットのホットスポットに切り替えてみてください。USBは引き続き使用できます。</string>
     <string name="vehicle_make_hint">実在する自動車ブランドを設定すると、Android Autoの終了ボタンにそのブランドのロゴが表示されますが、Play ストア以外からインストールしたアプリがAndroid Autoに表示されなくなります。それらのアプリを再び表示するには、「Google」に戻してください。</string>
     <string name="external_bt_nativeaa">この機器ではネイティブワイヤレスを利用できません</string>
     <string name="external_bt_nativeaa_desc">スマートフォンは、Android がアプリに提供する Bluetooth ではなく、このヘッドユニット独自の Bluetooth モジュール (%1$s) とペアリングするため、ワイヤレスのハンドシェイクはそこに届きません。\n\nこのアプリがそのモジュールに到達できるのは ZJ/ZLink サービス経由だけですが、このヘッドユニットはそのサービスを実行していません。代わりに USB か WiFi モードをご利用ください。</string>
@@ -1559,15 +1565,15 @@
     <string name="external_power_screen_off_label">画面もオフにする</string>
     <string name="external_power_screen_off_description">電源が戻らない間、セッションの終了後や何も接続されていないときに画面を暗くし、電源が戻ると再び点灯します。</string>
     <string name="external_power_screen_off_summary">電源が戻るまで画面を消します。</string>
-    <string name="external_power_grant_label">Open Headunit による画面のオフを許可</string>
+    <string name="external_power_grant_label">AutoLink による画面のオフを許可</string>
     <string name="external_power_grant_allowed">許可</string>
     <string name="external_power_grant_missing">許可されていません</string>
     <string name="external_power_grant_uninstall_hint">この権限が許可されている間、Android はアンインストールをブロックします。アプリをアンインストールする前に、ここで権限を削除してください。</string>
-    <string name="external_power_grant_explanation">Open Headunit はこの権限を画面をオフにするためだけに使用します。デバイスのロック解除や情報の読み取りはできません。</string>
+    <string name="external_power_grant_explanation">AutoLink はこの権限を画面をオフにするためだけに使用します。デバイスのロック解除や情報の読み取りはできません。</string>
     <string name="external_power_grant_remove_message">画面をオフにする権限を削除しますか？</string>
     <string name="external_power_grant_remove">削除</string>
     <string name="screen_off_admin_label">画面をオフにする</string>
-    <string name="screen_off_admin_description">外部電源が失われたときに、Open Headunit が画面をオフにできるようにします。</string>
+    <string name="screen_off_admin_description">外部電源が失われたときに、AutoLink が画面をオフにできるようにします。</string>
     <string name="audio_stream_vendor_format">%1$s (%2$d)</string>
     <string name="debug_video_fault_injection">ビデオ障害の挿入</string>
     <string name="debug_video_fault_injection_help">テスト専用です。アプリの回復動作を確認するため、受信した映像をわざと壊します。モードごとに、フレームの異なる部分を削除または隠します。ログにはすべての障害が記録されます。次の接続から反映されます。映像が乱れるため、通常は Off のままにしてください。</string>
@@ -1612,8 +1618,8 @@
     <string name="device_specific_pause_projection_reverse_tengshi_help">車がリバースに入っている間、Android Auto はバックカメラの背面に残り、リバースが終わると戻ります。この修正には本機の MainUI サービスが必要です。</string>
     <string name="device_specific_pause_projection_reverse_help">車がリバースに入っている間、アプリは Android Auto の映像フォーカスを解放し、バックカメラを表示できるようにします。リバースが終わると、投影が戻ります。アプリはこの機器の MCU からギアを読み取るため、アプリが MCU にアクセスできる場合のみ動作します。</string>
     <string name="pref_enable_floating_button_title">フローティングランチャーボタン</string>
-    <string name="pref_enable_floating_button_summary">Open Headunit に戻るボタンを表示します。</string>
-    <string name="pref_enable_floating_button_help">純正ランチャーや他のアプリの上にフローティングボタンを表示し、Open Headunitに素早く戻れるようにします。</string>
+    <string name="pref_enable_floating_button_summary">AutoLink に戻るボタンを表示します。</string>
+    <string name="pref_enable_floating_button_help">純正ランチャーや他のアプリの上にフローティングボタンを表示し、AutoLinkに素早く戻れるようにします。</string>
     <string name="pref_floating_button_connection_status_title">接続状態インジケーター</string>
     <string name="pref_floating_button_connection_status_summary">スマートフォンの接続中はボタンを薄くします。</string>
     <string name="pref_floating_button_connection_status_help" formatted="false">スマートフォンが接続されていないときは「未接続時の不透明度」を使い、接続中は「フローティングボタンの不透明度」まで薄くなります。0%ではボタンは非表示になり、タップを通過させます。</string>
@@ -1646,12 +1652,12 @@
     <string name="oem_app_management">OEMアプリ競合管理 (ADB)</string>
     <string name="oem_app_management_help">この機器にある工場出荷時のアプリのうち、このアプリより先に USB や Bluetooth の接続を奪うものを見つけます。それぞれを無効にして停止したり、あとで元に戻したりできます。root 権限、またはこの機器のポート 5555 でのネットワーク経由の ADB が必要です。オプションを使うと、このアプリの起動のたびにこれらのアプリを無効にします。</string>
     <string name="oem_app_management_desc">競合するアプリ (Zlink、AutoKitなど) を検出して無効化。</string>
-    <string name="oem_app_explanation">工場出荷時のヘッドユニット付属アプリ（Zlink、AutoKit、SpeedPlayなど）が USB や Bluetooth の接続を横取りし、Open Headunit が接続できなくなることがあります。Root または Self-ADB（ポート 5555）で無効化できます。</string>
+    <string name="oem_app_explanation">工場出荷時のヘッドユニット付属アプリ（Zlink、AutoKit、SpeedPlayなど）が USB や Bluetooth の接続を横取りし、AutoLink が接続できなくなることがあります。Root または Self-ADB（ポート 5555）で無効化できます。</string>
     <string name="oem_app_backend_root">実行方法: Root (su) 利用可能</string>
     <string name="oem_app_backend_adb">実行方法: Self-ADB (127.0.0.1:5555) 接続済み</string>
     <string name="oem_app_backend_none">実行方法: なし。ワイヤレスデバッグを有効にするか「adb tcpip 5555」を実行してください</string>
     <string name="oem_app_autokill_switch">起動時に競合するOEMアプリを自動無効化</string>
-    <string name="oem_app_autokill_switch_desc">Open Headunitの起動時に競合するアプリやデーモンを停止します。</string>
+    <string name="oem_app_autokill_switch_desc">AutoLinkの起動時に競合するアプリやデーモンを停止します。</string>
     <string name="oem_app_autokill_enabled">自動無効化が有効</string>
     <string name="oem_app_none_detected">競合するOEMアプリは見つかりませんでした。</string>
     <string name="oem_app_btn_commands">コマンド</string>
@@ -1730,7 +1736,7 @@
     <string name="native_aa_wake_remeasure_done">Bluetoothの起動は次回の接続時に再測定されます。</string>
     <string name="pref_enable_car_launcher_title">カーランチャーとして使用</string>
     <string name="pref_enable_car_launcher_summary">ホームボタンでアプリを開きます。</string>
-    <string name="pref_enable_car_launcher_help">Open Headunitをホーム画面アプリとして登録し、車またはヘッドユニットのホームボタンを押したときに開くようにします。</string>
+    <string name="pref_enable_car_launcher_help">AutoLinkをホーム画面アプリとして登録し、車またはヘッドユニットのホームボタンを押したときに開くようにします。</string>
     <string name="pref_set_default_launcher_title">デフォルトのホームアプリ</string>
     <string name="pref_set_default_launcher_help">このアプリがこの機器のデフォルトのホームアプリかどうかを表示します。タップすると、このアプリをデフォルトにするようシステムに要求します。ホームボタンでこのアプリが開くのは、デフォルトになっている間だけです。</string>
     <string name="pref_default_launcher_status_active">有効（タップして管理）</string>
@@ -1819,9 +1825,9 @@
     <string name="home_shortcut_badge">ショートカット</string>
     <string name="app_drawer_tab_shortcuts">ショートカット</string>
     <string name="home_show_favorite_apps">ホーム画面のお気に入りアプリ</string>
-    <string name="home_show_favorite_apps_description">Open Headunit をランチャーにしているとき、お気に入りのアプリをメインボタンの下に表示します</string>
+    <string name="home_show_favorite_apps_description">AutoLink をランチャーにしているとき、お気に入りのアプリをメインボタンの下に表示します</string>
     <string name="home_show_widgets">ホーム画面のウィジェット</string>
-    <string name="home_show_widgets_description">Open Headunit をランチャーにしているとき、ウィジェット、そのページ、「ウィジェットを追加」タイルを表示します</string>
+    <string name="home_show_widgets_description">AutoLink をランチャーにしているとき、ウィジェット、そのページ、「ウィジェットを追加」タイルを表示します</string>
     <string name="home_surface_opacity">パネルの不透明度</string>
     <string name="home_surface_opacity_description">下げると、ホーム画面のパネルやボタンから背景画像が透けて見えます。</string>
     <string name="home_show_clock">ホーム画面に日付と時刻</string>
@@ -1845,12 +1851,12 @@
     <string name="home_widget_fallback_title">ウィジェット</string>
     <!-- Onboarding wizard: car launcher step -->
     <string name="onb_launcher_title">カーランチャー</string>
-    <string name="onb_launcher_help">Open Headunitを端末のホーム画面にできます。起動時やHomeボタンを押したときに表示されます。</string>
+    <string name="onb_launcher_help">AutoLinkを端末のホーム画面にできます。起動時やHomeボタンを押したときに表示されます。</string>
     <string name="onb_launcher_warning">現在のホーム画面には、エアコン操作、ラジオ、バックカメラがあることが多いです。別の方法で開ける場合にのみオンにしてください。</string>
     <string name="onb_launcher_default_home">デフォルトのホームアプリに設定</string>
-    <string name="onb_launcher_default_home_active">Open Headunitがデフォルトのホームアプリです</string>
-    <string name="onb_launcher_reopen_note">Open Headunitがホームアプリの間は、ユニットが自動的に戻るため「再接続時に再開」は適用されません。カーランチャーをオフにすると再び有効になります。</string>
-    <string name="onb_summary_launcher_home">ランチャー: Open Headunitがホームアプリです</string>
+    <string name="onb_launcher_default_home_active">AutoLinkがデフォルトのホームアプリです</string>
+    <string name="onb_launcher_reopen_note">AutoLinkがホームアプリの間は、ユニットが自動的に戻るため「再接続時に再開」は適用されません。カーランチャーをオフにすると再び有効になります。</string>
+    <string name="onb_summary_launcher_home">ランチャー: AutoLinkがホームアプリです</string>
     <string name="onb_summary_launcher_registered">ランチャー: ホームアプリとして登録済み</string>
     <string name="dpi_pane_map_and_media">マップとメディア</string>
     <string name="dpi_pane_one_app">1つのアプリ</string>
@@ -1890,20 +1896,20 @@
     <string name="bt_manufacturer_devices_title">ヘッドユニットでペア設定したデバイス</string>
     <string name="connection_issue_banner_wifi_direct_stuck">このヘッドユニットのWi-Fi Directが停止しており、Wi-Fiを再起動しないと解除できません。タップしてWi-Fiを再起動します。</string>
     <string name="hct_aa_bluetooth_busy">Bluetoothが使用中です。Android Autoは、通話中または接続中の状態を再起動しません。</string>
-    <string name="hct_aa_handoff_unavailable">ヘッドユニットがAndroid Autoの接続を提供しませんでした。Open Headunitはこの試行を中止しました。</string>
+    <string name="hct_aa_handoff_unavailable">ヘッドユニットがAndroid Autoの接続を提供しませんでした。AutoLinkはこの試行を中止しました。</string>
     <string name="hct_aa_no_paired_phone">ヘッドユニットのBluetoothリストに保存されたスマートフォンがありません。ヘッドユニットのBluetoothアプリでスマートフォンをペア設定してから、ここで選択してください。</string>
     <string name="hct_aa_selection_pending">以前のスマートフォンの接続をまだ処理しています。今回の選択では置き換えられていません。</string>
     <string name="hct_aa_waiting_existing_bluetooth">Bluetoothはすでに接続されています。ヘッドユニットがAndroid Autoを開くのを待っています。既存の接続は再起動しません。</string>
-    <string name="hct_aa_wake_unconfirmed">ヘッドユニットがAndroid Autoの接続を完了しませんでした。スマートフォンをもう一度選択して再試行するか、スマートフォンのBluetooth設定から再接続してください。Open HeadunitはAndroid Autoを待機し続けています。</string>
+    <string name="hct_aa_wake_unconfirmed">ヘッドユニットがAndroid Autoの接続を完了しませんでした。スマートフォンをもう一度選択して再試行するか、スマートフォンのBluetooth設定から再接続してください。AutoLinkはAndroid Autoを待機し続けています。</string>
     <string name="wifi_restart_failed">Wi-Fiを再起動できませんでした。ここでWi-Fiをいったんオフにしてからオンにしてください。</string>
     <string name="wifi_restart_running">Wi-Fiを再起動しています…</string>
     <string name="hct_aa_wake_not_sent">接続の状態が変わったため、スマートフォンの再接続を開始しませんでした。現在の接続処理が終わってから、もう一度お試しください。</string>
-    <string name="wifi_scan_adb_usb">Android 8～10\n1. Shizukuのコンピューター/USBでの起動手順に従います。\n2. ここに戻り、Open Headunitを許可します。\n\n対応するFYT機器では、上の「このFYT機器でShizukuを起動」も使えます。</string>
-    <string name="wifi_scan_adb_wireless">Android 11以降\n1. Shizukuを開き、ワイヤレスデバッグのペア設定と起動の手順に従います。\n2. ここに戻り、Open Headunitを許可します。\n\nペア設定にはWi-Fi接続が必要な場合があります。Android Autoを接続する前にセットアップを完了してください。ワイヤレスデバッグを利用できない場合は、Shizukuのコンピューター/USBの手順に従ってください。</string>
-    <string name="wifi_scan_authorize">Open Headunitを許可</string>
-    <string name="wifi_scan_common_help">1. Shizukuをインストールします。\n2. 下のFYT用または一般機器用の方法でサービスを起動します。\n3. この画面でOpen Headunitを許可します。</string>
+    <string name="wifi_scan_adb_usb">Android 8～10\n1. Shizukuのコンピューター/USBでの起動手順に従います。\n2. ここに戻り、AutoLinkを許可します。\n\n対応するFYT機器では、上の「このFYT機器でShizukuを起動」も使えます。</string>
+    <string name="wifi_scan_adb_wireless">Android 11以降\n1. Shizukuを開き、ワイヤレスデバッグのペア設定と起動の手順に従います。\n2. ここに戻り、AutoLinkを許可します。\n\nペア設定にはWi-Fi接続が必要な場合があります。Android Autoを接続する前にセットアップを完了してください。ワイヤレスデバッグを利用できない場合は、Shizukuのコンピューター/USBの手順に従ってください。</string>
+    <string name="wifi_scan_authorize">AutoLinkを許可</string>
+    <string name="wifi_scan_common_help">1. Shizukuをインストールします。\n2. 下のFYT用または一般機器用の方法でサービスを起動します。\n3. この画面でAutoLinkを許可します。</string>
     <string name="wifi_scan_continue">続行</string>
-    <string name="wifi_scan_detail_allowed">Open Headunitのアクセス: 許可済み</string>
+    <string name="wifi_scan_detail_allowed">AutoLinkのアクセス: 許可済み</string>
     <string name="wifi_scan_detail_debugging_off">USBデバッグ: OFF</string>
     <string name="wifi_scan_detail_debugging_on">USBデバッグ: ON</string>
     <string name="wifi_scan_detail_fyt_available">FYT起動: 利用可能</string>
@@ -1913,20 +1919,20 @@
     <string name="wifi_scan_detail_fyt_running">FYT起動: 不要です。Shizukuはすでに実行中です</string>
     <string name="wifi_scan_detail_fyt_unavailable">FYT起動: この機器またはAndroidのバージョンでは利用できません</string>
     <string name="wifi_scan_detail_installed">Shizukuアプリ: インストール済み</string>
-    <string name="wifi_scan_detail_not_allowed">Open Headunitのアクセス: 未許可</string>
+    <string name="wifi_scan_detail_not_allowed">AutoLinkのアクセス: 未許可</string>
     <string name="wifi_scan_detail_not_installed">Shizukuアプリ: 未インストール</string>
-    <string name="wifi_scan_detail_permission_unknown">Open Headunitのアクセス: Shizukuの起動後に確認してください</string>
+    <string name="wifi_scan_detail_permission_unknown">AutoLinkのアクセス: Shizukuの起動後に確認してください</string>
     <string name="wifi_scan_detail_running">Shizukuサービス: 実行中</string>
     <string name="wifi_scan_detail_stopped">Shizukuサービス: 停止中</string>
     <string name="wifi_scan_developer_settings">デバッグ設定を開く</string>
     <string name="wifi_scan_done">終了</string>
     <string name="wifi_scan_enable">ワイヤレス接続中は一時停止</string>
     <string name="wifi_scan_explanation">ネイティブのワイヤレス接続中は、Wi-Fiの自動検索を一時停止します。接続が終わると制御を解除します。\n\nShizukuが必要です。設定の変更はすぐに反映されます。</string>
-    <string name="wifi_scan_fyt_adb_owned">ワイヤレスADB: Open Headunitが管理中 · 下のボタンで終了できます</string>
-    <string name="wifi_scan_fyt_adb_unowned">ワイヤレスADB: Open Headunitが管理しているセッションはありません</string>
+    <string name="wifi_scan_fyt_adb_owned">ワイヤレスADB: AutoLinkが管理中 · 下のボタンで終了できます</string>
+    <string name="wifi_scan_fyt_adb_unowned">ワイヤレスADB: AutoLinkが管理しているセッションはありません</string>
     <string name="wifi_scan_fyt_authorize">起動しています… この機器にデバッグ許可の確認が表示されたら許可してください。</string>
     <string name="wifi_scan_fyt_close_help">ワイヤレスADBの終了\n• 先にWi-Fi検索を元に戻します。元に戻せない場合は、復旧のためADBを開いたままにします。\n• Shizukuが停止したり、USBデバッグが切断されたりすることがあります。\n• 接続時のFYT自動起動を無効にします。再び有効にするには、FYT起動ボタンを使ってください。\n\nこのアプリに終了できるADBセッションがない場合、ボタンは無効になります。</string>
-    <string name="wifi_scan_fyt_confirm">このFYT機器でShizukuを起動します。\n\n• 「ワイヤレスADBを終了」をタップするまで、ワイヤレスADBを開いたままにします。\n• デバッグ許可の確認が表示されたら許可してください。\n• ここで終了するのは、Open Headunitが開いたADBだけです。既存のADB設定は変更されません。信頼できるネットワークで使用してください。\n\nセットアップ後、このオプションが有効でShizukuが停止していると、ネイティブのワイヤレス接続ごとに1回、起動を試みます。Androidからデバッグ許可を再度求められることがあります。</string>
+    <string name="wifi_scan_fyt_confirm">このFYT機器でShizukuを起動します。\n\n• 「ワイヤレスADBを終了」をタップするまで、ワイヤレスADBを開いたままにします。\n• デバッグ許可の確認が表示されたら許可してください。\n• ここで終了するのは、AutoLinkが開いたADBだけです。既存のADB設定は変更されません。信頼できるネットワークで使用してください。\n\nセットアップ後、このオプションが有効でShizukuが停止していると、ネイティブのワイヤレス接続ごとに1回、起動を試みます。Androidからデバッグ許可を再度求められることがあります。</string>
     <string name="wifi_scan_fyt_failed">Shizukuを起動できませんでした。Shizukuの起動手順に従ってください。</string>
     <string name="wifi_scan_fyt_failed_at">Shizukuのセットアップが次の段階で失敗しました: %1$s</string>
     <string name="wifi_scan_fyt_finished">Shizukuを起動しました。続行するにはアクセスを許可してください。</string>
@@ -1934,8 +1940,8 @@
     <string name="wifi_scan_fyt_manual_setup">このファームウェアでは、一時的なADBまたはShizukuの起動が完了しませんでした。開発者向けオプションでUSBデバッグを有効にして、もう一度お試しください。デバッグ許可の確認が表示されたら許可してください。それでも失敗する場合は、Shizukuアプリの起動手順に従ってください。</string>
     <string name="wifi_scan_fyt_recovery">ADBのクリーンアップが完了しませんでした。「ワイヤレスADBを終了」をタップして再試行してください。失敗する場合は、システム設定でデバッグをオフにするか、機器を再起動してください。</string>
     <string name="wifi_scan_fyt_restore">ワイヤレスADBを終了</string>
-    <string name="wifi_scan_fyt_restore_scans">Wi-Fi検索の設定を元に戻せなかったため、ワイヤレスADBを開いたままにしました。Shizukuを実行したままOpen Headunitを許可して、もう一度お試しください。上のWi-Fi復元操作も使えます。</string>
-    <string name="wifi_scan_fyt_restored">Open Headunitが開いたADBは、すでに無効です。</string>
+    <string name="wifi_scan_fyt_restore_scans">Wi-Fi検索の設定を元に戻せなかったため、ワイヤレスADBを開いたままにしました。Shizukuを実行したままAutoLinkを許可して、もう一度お試しください。上のWi-Fi復元操作も使えます。</string>
+    <string name="wifi_scan_fyt_restored">AutoLinkが開いたADBは、すでに無効です。</string>
     <string name="wifi_scan_fyt_stage_connect">ADB接続とデバッグの承認</string>
     <string name="wifi_scan_fyt_stage_open">ワイヤレスADBを開いています</string>
     <string name="wifi_scan_fyt_stage_prepare">起動の前提条件を確認しています</string>
@@ -1951,12 +1957,12 @@
     <string name="wifi_scan_off">OFF</string>
     <string name="wifi_scan_open_shizuku">Shizukuを開く</string>
     <string name="wifi_scan_other_help">FYT起動を利用できない場合は、下の方法でShizukuを起動してください。</string>
-    <string name="wifi_scan_permission_explanation">Shizukuで承認すると、検索を一時停止し、使用後に解除できるようになります。これは、Androidの位置情報や付近のデバイスの権限とは別です。\n\n「Open Headunitを許可」をタップし、Shizukuで承認してください。\n以前に拒否したために確認が表示されない場合は、Shizukuアプリでアクセスを許可してください。</string>
+    <string name="wifi_scan_permission_explanation">Shizukuで承認すると、検索を一時停止し、使用後に解除できるようになります。これは、Androidの位置情報や付近のデバイスの権限とは別です。\n\n「AutoLinkを許可」をタップし、Shizukuで承認してください。\n以前に拒否したために確認が表示されない場合は、Shizukuアプリでアクセスを許可してください。</string>
     <string name="wifi_scan_step">%1$d. %2$s</string>
     <string name="wifi_scan_step_done">%1$d. %2$s · 完了</string>
     <string name="wifi_scan_step_install">Shizukuをインストール</string>
     <string name="wifi_scan_step_start">Shizukuサービスを起動</string>
-    <string name="wifi_scan_step_allow">ShizukuでOpen Headunitを許可</string>
+    <string name="wifi_scan_step_allow">ShizukuでAutoLinkを許可</string>
     <string name="wifi_scan_prepare">Shizukuのセットアップ</string>
     <string name="wifi_scan_recovery_notice">前回の接続で変更したWi-Fi設定を元に戻します。</string>
     <string name="wifi_scan_restore_short">元に戻す</string>
@@ -1973,7 +1979,7 @@
     <string name="wifi_scan_summary_failed">Wi-Fiスキャンの設定を変更できませんでした</string>
     <string name="wifi_scan_summary_install">Shizukuがインストールされていません</string>
     <string name="wifi_scan_summary_native">ネイティブ接続モードが必要です</string>
-    <string name="wifi_scan_summary_permission">ShizukuでOpen Headunitを許可してください</string>
+    <string name="wifi_scan_summary_permission">ShizukuでAutoLinkを許可してください</string>
     <string name="wifi_scan_summary_recovery">以前のWi-Fi設定を元に戻す必要があります</string>
     <string name="wifi_scan_summary_start">Shizukuサービスが実行されていません</string>
     <string name="wifi_scan_summary_unsupported">このAndroidバージョンとこの接続方法では対応していません</string>
@@ -2026,7 +2032,7 @@
     <string name="esp32_relay_phase_failed">失敗: %1$s</string>
     <string name="usb_wireless_dongle_label">ワイヤレス USB ドングル</string>
     <string name="usb_wireless_dongle_summary">USB 接続時にホーム画面でケーブルではなくワイヤレス表記を表示します。</string>
-    <string name="usb_wireless_dongle_help">AAWireless や Carlinkit などのワイヤレス USB アダプターで接続する場合に有効にします。Open Headunit はドングルとケーブルを判別できないため、ホーム画面の表示をケーブルからワイヤレスに切り替えます。</string>
+    <string name="usb_wireless_dongle_help">AAWireless や Carlinkit などのワイヤレス USB アダプターで接続する場合に有効にします。AutoLink はドングルとケーブルを判別できないため、ホーム画面の表示をケーブルからワイヤレスに切り替えます。</string>
     <string name="home_subtitle_usb_dongle">ワイヤレス接続</string>
     <string name="home_action_connect_wireless_dongle">ワイヤレスで接続</string>
     <string name="home_wifi_not_connected">Wi-Fi未接続</string>
@@ -2056,7 +2062,7 @@
     <string name="device_specific_lynk_co_wifi_help">Lynk &amp; Co 09 でのみテスト済みです。</string>
     <string name="device_specific_tengshi_sound">Android Autoの音が出ない問題を修正</string>
     <string name="device_specific_tengshi_sound_summary">ヘッドユニットの音声をラジオからAndroid Autoに切り替えます。</string>
-    <string name="device_specific_tengshi_sound_help">Android Autoに接続しても音が出ない場合や、ラジオが鳴り続ける場合にオンにしてください。Android Autoが開くたびに、Open Headunitがヘッドユニットの音声をAndroidに切り替えます。車両側のBluetoothで音声を聞いている場合は、オフのままにしてください。</string>
+    <string name="device_specific_tengshi_sound_help">Android Autoに接続しても音が出ない場合や、ラジオが鳴り続ける場合にオンにしてください。Android Autoが開くたびに、AutoLinkがヘッドユニットの音声をAndroidに切り替えます。車両側のBluetoothで音声を聞いている場合は、オフのままにしてください。</string>
     <string name="carplay_native_wireless_listening">ワイヤレス: 待機中</string>
     <string name="carplay_native_wireless_connected">ワイヤレス: 接続済み</string>
     <string name="carplay_native_wireless_bt_mac_hint">ワイヤレス: AndroidがBluetooth MACを非表示にしています — 設定でBluetoothアドレスを入力してください</string>
@@ -2081,4 +2087,7 @@
     <string name="home_action_connect_carplay_usb">USB接続を確認</string>
     <string name="carplay_connecting">Apple CarPlayに接続中…</string>
     <string name="exit_dialog_title_carplay">Apple CarPlayを終了しますか？</string>
+    <string name="carplay_keep_group_seconds_help">How long to keep the WiFi Direct network up after you press Stop in CarPlay, so tapping again reconnects faster. Android Auto always removes the network at once on Stop.</string>
+    <string name="carplay_fps_mode_help">Frame rate offered to CarPlay only (does not affect Android Auto). Automatic caps to 30 fps when the hardware decoder cannot sustain 60 fps. 60 fps is optional when supported and falls back to 30 fps on the next session if frames drop.</string>
+    <string name="carplay_touch_primary_input_help">Test setting (off by default). Reports touch as CarPlay\'s primary input while keeping the rotary knob declared, so CarPlay starts without an idle knob highlight.</string>
 </resources>

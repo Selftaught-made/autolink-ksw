@@ -149,7 +149,12 @@ object CarPlayNativeWiring {
      * The one manager of a service, or null below [IphoneUsbPolicy.API_FLOOR]. Below API 21 the iPhone opens through
      * [LegacyIphoneUsbPort]. [ask] is the launcher's permission request.
      */
-    fun manager(service: Context, aaSessionLive: () -> Boolean, ask: (UsbDevice) -> Unit): CarPlayNativeManager? {
+    fun manager(
+        service: Context,
+        aaSessionLive: () -> Boolean,
+        ask: (UsbDevice) -> Unit,
+        currentNightMode: (() -> Boolean)? = null,
+    ): CarPlayNativeManager? {
         if (Build.VERSION.SDK_INT < IphoneUsbPolicy.API_FLOOR) return null
         val context = service.applicationContext
         val app = App.provide(context)
@@ -175,10 +180,11 @@ object CarPlayNativeWiring {
                     aaSessionLive = aaSessionLive(),
                 )
             },
-            product = CarPlayNativeProduct("Open Headunit", "OpenHeadunit1,1", "Open Headunit", BuildConfig.VERSION_NAME, "1.0"),
+            product = CarPlayNativeProduct("AutoLink", "OpenHeadunit1,1", "AutoLink", BuildConfig.VERSION_NAME, "1.0"),
             displaySize = { metrics.widthPixels to metrics.heightPixels },
             densityDpi = { metrics.densityDpi },
-            options = { optionsFor(context, app.settings) },
+            options = { optionsFor(context, app.settings, currentNightMode) },
+            currentNightMode = currentNightMode,
         )
     }
 
@@ -188,6 +194,7 @@ object CarPlayNativeWiring {
         aaSessionLive: () -> Boolean,
         onRaiseScreen: () -> Unit,
         androidAutoHostsGroup: () -> Boolean,
+        currentNightMode: (() -> Boolean)? = null,
     ): com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager? {
         if (Build.VERSION.SDK_INT < IphoneUsbPolicy.API_FLOOR) return null
         val context = service.applicationContext
@@ -203,7 +210,8 @@ object CarPlayNativeWiring {
             densityDpi = { metrics.densityDpi },
             onRaiseScreen = onRaiseScreen,
             androidAutoHostsGroup = androidAutoHostsGroup,
-            options = { optionsFor(context, app.settings) },
+            options = { optionsFor(context, app.settings, currentNightMode) },
+            currentNightMode = currentNightMode,
             link = {
                 com.andrerinas.openheadunit.connection.carplaynative.wireless.CarPlayWirelessManager.LinkConfig(
                     app.settings.carPlayWirelessLink, app.settings.carPlayNetworkSsid, app.settings.carPlayNetworkPassword,
@@ -212,18 +220,30 @@ object CarPlayNativeWiring {
         )
     }
 
-    internal fun optionsFor(context: Context, settings: com.andrerinas.openheadunit.utils.Settings): CarPlayNativeOptions {
-        val uiMode = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        var systemNight = uiMode == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        if (settings.nightMode == com.andrerinas.openheadunit.utils.Settings.NightMode.SYSTEM_SIGNAL) {
-            // The unit's own theme key, not the Android night mode, which it never changes.
-            val profile = settings.themeSignalProfile
-            profile?.resolve(profile.read(context.contentResolver))?.let { systemNight = it }
+    internal fun resolveSystemNightMode(): Boolean {
+        val uiMode = android.content.res.Resources.getSystem().configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        return uiMode == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
+    internal fun optionsFor(
+        context: Context,
+        settings: com.andrerinas.openheadunit.utils.Settings,
+        currentNightMode: (() -> Boolean)? = null,
+    ): CarPlayNativeOptions {
+        val resolvedNight = currentNightMode?.invoke() ?: run {
+            var systemNight = resolveSystemNightMode()
+            if (settings.nightMode == com.andrerinas.openheadunit.utils.Settings.NightMode.SYSTEM_SIGNAL) {
+                val profile = settings.themeSignalProfile
+                profile?.resolve(profile.read(context.contentResolver))?.let { systemNight = it }
+            }
+            systemNight
         }
         val icons = if (settings.hideExitButton) emptyList() else CarPlayOemIcons.load(context)
-        return CarPlayNativeOptions.fromSettings(
-            settings, systemNight, com.andrerinas.openheadunit.utils.CarPlayScreenSize.preset(context, settings), icons
+        val base = CarPlayNativeOptions.fromSettings(
+            settings, resolvedNight, com.andrerinas.openheadunit.utils.CarPlayScreenSize.preset(context, settings), icons
         )
+        return if (currentNightMode != null) base.copy(nightMode = resolvedNight) else base
     }
 
     /** The Android Auto test the service gives the manager, for the callers that have no service at hand. */

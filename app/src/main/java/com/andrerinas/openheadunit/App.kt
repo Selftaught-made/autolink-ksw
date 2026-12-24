@@ -168,6 +168,7 @@ class App : Application(), Application.ActivityLifecycleCallbacks {
                 // The blacklist joins them: an install that predates the mirror has its list only in
                 // credential storage, so without this it is invisible until the user edits it.
                 Settings.syncUsbBlacklistToDeviceStorage(appContext, settings.usbBlacklist)
+                Settings.syncUsbSelectedToDeviceStorage(appContext, settings.showsUsb())
             }
         }
 

@@ -11,7 +11,7 @@
     <string name="executive_disconnect">Disconnect</string>
     <string name="executive_settings_title">Connection settings</string>
     <string name="executive_settings_save">Save &amp; return</string>
-    <string name="executive_open_app_settings">OpenHU Settings</string>
+    <string name="executive_open_app_settings">AutoLink Settings</string>
     <string name="executive_preferred_driver">Preferred driver</string>
     <string name="executive_profile_add_title">Add driver profile</string>
     <string name="executive_profile_edit_title">Edit driver profile</string>
@@ -25,4 +25,9 @@
     <string name="executive_empty_body">Add up to 8 Android Auto or CarPlay driver profiles to manage wireless connections cleanly.</string>
     <string name="executive_edit_profile_cd">Edit driver profile</string>
     <string name="executive_settings_cd">Connection settings</string>
+    <string name="exec_photo_crop_title">Adjust driver photo</string>
+    <string name="exec_photo_crop_confirm">Use photo</string>
+    <string name="exec_photo_load_failed">Could not load selected image</string>
+    <string name="exec_photo_zoom_out">Zoom out</string>
+    <string name="exec_photo_zoom_in">Zoom in</string>
 </resources>

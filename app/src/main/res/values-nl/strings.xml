@@ -91,6 +91,7 @@
     <string name="night_overlay_speed_value">%1$d km/u</string>
     <string name="night_mode">Donkere modus (Android Auto)</string>
     <string name="night_mode_carplay">Donkere modus (CarPlay)</string>
+    <string name="night_mode_both">Dark Mode (Android Auto &amp; CarPlay)</string>
     <string name="night_mode_help">Bepaalt wanneer Android Auto zijn donkere uiterlijk toont. De app geeft de telefoon door of het dag of nacht is, en de telefoon past zijn schermen aan. Auto volgt zonsopgang en zonsondergang. Koplampsignaal auto leest het ILL+-signaal op units die dat doorgeven. De andere modi werken zoals bij de app-instelling hierboven.</string>
     <string name="night_mode_threshold">Drempelwaarde nachtmodus</string>
     <string name="enter_threshold_value">Voer drempelwaarde in</string>
@@ -213,7 +214,7 @@
     <string name="aux_output_android_display">Ander Android-scherm (HDMI, USB-C)</string>
     <string name="aux_output_network">Netwerkstream</string>
     <string name="aux_output_ms912x">USB-HDMI-adapter (MacroSilicon)</string>
-    <string name="aux_output_usb_display">Open Headunit-USB-scherm</string>
+    <string name="aux_output_usb_display">AutoLink-USB-scherm</string>
     <string name="aux_output_rtp_push">RTP-push naar een adres</string>
     <string name="aux_rtp_destination">Adres van de ontvanger</string>
     <string name="aux_rtp_destination_unset">Niet ingesteld</string>
@@ -229,9 +230,9 @@
     <string name="aux_ms912x_format">Pixelformaat van de adapter</string>
     <string name="aux_ms912x_format_yuv">YUV 4:2:2 (sneller)</string>
     <string name="aux_ms912x_format_rgb">RGB (scherper; niet bij 1920x1080)</string>
-    <string name="aux_ms912x_hint_attached">Er is een MacroSilicon-adapter aangesloten. Kies de modus waarmee je scherm werkt, want de adapter schaalt niet. Laat Open Headunit de adapter standaard openen als Android erom vraagt, zodat de toestemming behouden blijft.</string>
+    <string name="aux_ms912x_hint_attached">Er is een MacroSilicon-adapter aangesloten. Kies de modus waarmee je scherm werkt, want de adapter schaalt niet. Laat AutoLink de adapter standaard openen als Android erom vraagt, zodat de toestemming behouden blijft.</string>
     <string name="aux_ms912x_hint_missing">Er is geen MacroSilicon-adapter aangesloten. Dit werkt met USB-HDMI-adapters op basis van de MS9120, MS912x of MS9132 (USB-ID’s 534d:6021, 534d:0821, 345f:9132) en vereist Android 5.0 of hoger.</string>
-    <string name="aux_usb_display_missing">Er is geen Open Headunit-USB-scherm aangesloten. Elk apparaat dat het protocol volgt, werkt. Het referentieapparaat is een Raspberry Pi Zero 2 W met de ontvanger uit tools/second-screen.</string>
+    <string name="aux_usb_display_missing">Er is geen AutoLink-USB-scherm aangesloten. Elk apparaat dat het protocol volgt, werkt. Het referentieapparaat is een Raspberry Pi Zero 2 W met de ontvanger uit tools/second-screen.</string>
     <string name="aux_usb_display_unread">Er is een USB-scherm aangesloten, maar het is nog niet uitgelezen. Tik hieronder om toegang toe te staan en de grootte uit te lezen.</string>
     <string name="aux_usb_display_ready">USB-scherm gereed: %1$dx%2$d bij %3$d dpi. Deze grootte wordt bij de volgende verbinding doorgegeven.</string>
     <string name="aux_usb_display_check">Toegang toestaan en USB-scherm uitlezen</string>
@@ -320,7 +321,7 @@
     <string name="usb_auto_connect_description">Maak automatisch verbinding met een bekend USB-apparaat wanneer de app wordt geopend.</string>
     <string name="auto_start_bt_label">Automatisch starten bij Bluetooth</string>
     <string name="auto_start_overlay_missing_hint">Weergeven vóór andere apps is niet toegestaan, dus bij automatisch starten verschijnt een melding in plaats van het scherm. Tik om toe te staan.</string>
-    <string name="auto_start_bt_description">Start Open Headunit automatisch wanneer een specifiek Bluetooth-apparaat verbinding maakt.</string>
+    <string name="auto_start_bt_description">Start AutoLink automatisch wanneer een specifiek Bluetooth-apparaat verbinding maakt.</string>
     <string name="auto_start_bt_help">Opent de app zodra een van de gekozen Bluetooth-apparaten verbinding maakt met deze unit, bijvoorbeeld de telefoon of de Bluetooth van de auto. Er gebeurt niets als Android Auto al verbonden is, of voordat de unit voor het eerst is ontgrendeld. Zonder Weergeven vóór andere apps toont de app een melding in plaats van het scherm.</string>
     <string name="auto_start_offer_title">Automatisch starten?</string>
     <string name="auto_start_offer_message">Wil je de app automatisch starten met dit apparaat, %1$s?</string>
@@ -328,7 +329,7 @@
     <string name="auto_start_offer_no">Nee</string>
     <string name="auto_start_offer_countdown">Nee over %1$d s</string>
     <string name="auto_start_wifi_label">Automatisch starten bij Wi-Fi</string>
-    <string name="auto_start_wifi_description">Open Open Headunit automatisch bij verbinding met een specifieke Wi-Fi-SSID.</string>
+    <string name="auto_start_wifi_description">Open AutoLink automatisch bij verbinding met een specifieke Wi-Fi-SSID.</string>
     <string name="auto_start_wifi_help">Opent de app zodra deze unit verbinding maakt met het wifi-netwerk dat in de rij hieronder staat. Er gebeurt niets als Android Auto al verbonden is. Vanaf Android 8 kunnen achtergrondbeperkingen dit tegenhouden. Haal de app daarom uit de batterijoptimalisatie.</string>
     <string name="auto_start_wifi_ssid_label">Wi-Fi-SSID</string>
     <string name="auto_start_wifi_ssid_description">Alleen starten als je verbonden bent met deze Wi-Fi-SSID.</string>
@@ -338,7 +339,7 @@
     <string name="wifi_ssid_not_set">Niet ingesteld</string>
 
     <string name="listen_for_usb_attach_label">Aangesloten telefoons/AA-dongles detecteren</string>
-    <string name="listen_for_usb_attach_description">Android kan Open Headunit aanbieden voor een aangesloten telefoon of Android Auto-dongle en onthoudt je keuze. Als dit uit staat, biedt Android de app niet aan. Gebruik de USB-knop en beantwoord elke keer een dialoogvenster.</string>
+    <string name="listen_for_usb_attach_description">Android kan AutoLink aanbieden voor een aangesloten telefoon of Android Auto-dongle en onthoudt je keuze. Als dit uit staat, biedt Android de app niet aan. Gebruik de USB-knop en beantwoord elke keer een dialoogvenster.</string>
     <string name="listen_for_usb_attach_summary">Android kan deze app aanbieden als je een telefoon of dongle aansluit.</string>
     <string name="auto_request_usb_permission_label">USB-toestemming automatisch aanvragen</string>
     <string name="auto_request_usb_permission_summary">Vraagt automatisch USB-toegang aan als Android deze app bij aansluiten niet opent.</string>
@@ -351,12 +352,12 @@
     <string name="auto_start_usb_connect_summary">Start Android Auto als je een gedetecteerde telefoon of dongle aansluit.</string>
     <string name="auto_start_usb_connect_needs_detect">Zet eerst \"%1$s\" aan in de algemene instellingen.</string>
     <string name="auto_start_usb_open_label">App openen bij aansluiten</string>
-    <string name="auto_start_usb_open_description">Opent Open Headunit zodra een telefoon of dongle wordt aangesloten. Start de app ook na het opstarten of ontwaken om een aangesloten telefoon te zoeken en blijft kijken na Afsluiten.</string>
+    <string name="auto_start_usb_open_description">Opent AutoLink zodra een telefoon of dongle wordt aangesloten. Start de app ook na het opstarten of ontwaken om een aangesloten telefoon te zoeken en blijft kijken na Afsluiten.</string>
     <string name="auto_start_usb_open_summary">Opent de app als je een telefoon of dongle aansluit.</string>
     <string name="auto_start_settings">Instellingen automatisch starten</string>
     <string name="auto_start_settings_description">Stel in wanneer de app automatisch start.</string>
     <string name="auto_start_oem_warning">Op dit apparaat moet je mogelijk automatisch starten inschakelen en batterijoptimalisatie of achtergrondbeperkingen voor deze app uitschakelen.\n\nOp headunits met Quick Boot (snel opstarten) werkt automatisch starten mogelijk niet. Zoek naar \"DuraSpeed\" in de systeeminstellingen en schakel deze app daar in. Op sommige headunits is DuraSpeed verborgen en heb je mogelijk een app zoals \"Hidden Settings\" nodig om het te vinden. Als je geen DuraSpeed hebt, probeer dan Quick Boot uit te schakelen.</string>
-    <string name="car_launcher_autostart_info">Open Headunit is ingesteld als launcher van je auto. De app start automatisch bij het opstarten van het systeem.</string>
+    <string name="car_launcher_autostart_info">AutoLink is ingesteld als launcher van je auto. De app start automatisch bij het opstarten van het systeem.</string>
     <string name="auto_start_on_boot_label">Starten bij opstarten</string>
     <string name="auto_start_on_boot_description">Open de app automatisch wanneer het apparaat opstart. Vereist de machtiging \'Weergeven vóór andere apps\' op Android 10+.</string>
     <string name="auto_start_on_boot_background_label">Wachten op de achtergrond</string>
@@ -371,7 +372,7 @@
     <string name="bt_permission_denied_title">Bluetooth-toestemming vereist</string>
     <string name="bt_permission_denied_message">Bluetooth-toestemming is nodig om gekoppelde apparaten te selecteren. Verleen deze in de app-instellingen.</string>
     <string name="overlay_permission_title">Toestemming voor starten op achtergrond</string>
-    <string name="overlay_permission_description">Om Open Headunit automatisch te openen wanneer Bluetooth verbinding maakt, zet je in het volgende scherm de machtiging \"Weergeven vóór andere apps\" aan.</string>
+    <string name="overlay_permission_description">Om AutoLink automatisch te openen wanneer Bluetooth verbinding maakt, zet je in het volgende scherm de machtiging \"Weergeven vóór andere apps\" aan.</string>
     <string name="open_settings">Instellingen</string>
     <string name="wireless_connection_settings">Draadloze verbinding</string>
     <string name="right_hand_drive">Rechtsgestuurd</string>
@@ -473,10 +474,10 @@
     <!-- Info Settings -->
     <string name="category_info">Info</string>
     <string name="about">Info en ondersteuning</string>
-    <string name="about_description">Meer informatie over Open Headunit.</string>
+    <string name="about_description">Meer informatie over AutoLink.</string>
     <string name="version">Versie</string>
     <string name="check_for_updates">Controleren op updates</string>
-    <string name="check_for_updates_description">Controleren of er een nieuwere versie van Open Headunit beschikbaar is.</string>
+    <string name="check_for_updates_description">Controleren of er een nieuwere versie van AutoLink beschikbaar is.</string>
     <string name="checking_for_updates">Controleren op updates…</string>
     <string name="update_available_title">Update beschikbaar</string>
     <string name="update_available_playstore_message">Er is een nieuwere versie (%1$s) beschikbaar. Ga naar de Google Play Store om je app bij te werken.</string>
@@ -487,7 +488,7 @@
     <string name="open_play_store">Play Store openen</string>
     <string name="open_github_releases">GitHub Releases openen</string>
     <string name="download_apk">APK downloaden</string>
-    <string name="about_title">Over Open Headunit</string>
+    <string name="about_title">Over AutoLink</string>
     <string name="copyright">© 2025-%d André Rinas</string>
 
     <!-- Safety Disclaimer -->
@@ -498,7 +499,7 @@
         <b>1. Houd je ogen op de weg</b><br/>
         Het gebruik van deze software tijdens het rijden kan afleiden en gevaarlijk zijn. Geef veilig rijden altijd voorrang en houd je aan alle plaatselijke verkeersregels. Gebruik deze app alleen als dat veilig kan.<br/><br/>
         <b>2. Beperking van aansprakelijkheid</b><br/>
-        Open Headunit wordt geleverd "zoals het is", zonder enige vorm van garantie. De ontwikkelaars aanvaarden geen aansprakelijkheid voor ongelukken, schade aan je voertuig of apparaat, of juridische gevolgen die voortvloeien uit het gebruik van deze software.<br/><br/>
+        AutoLink wordt geleverd "zoals het is", zonder enige vorm van garantie. De ontwikkelaars aanvaarden geen aansprakelijkheid voor ongelukken, schade aan je voertuig of apparaat, of juridische gevolgen die voortvloeien uit het gebruik van deze software.<br/><br/>
         <b>3. Geen verbondenheid</b><br/>
         Dit project is een onafhankelijk open-sourceinitiatief en is niet verbonden aan, goedgekeurd door of gelieerd aan Google LLC of het merk Android Auto.
     ]]></string>
@@ -564,7 +565,7 @@
     <string name="usb_disconnect_toast">Android Auto is losgekoppeld. De USB-verbinding met de telefoon is mislukt. Gebeurt dit vaak? Probeer dan een andere kabel, een andere USB-poort of een USB-hub.</string>
     <string name="reset_usb_option">USB-verbinding resetten</string>
     <string name="reset_usb_timeout">USB-apparaat niet gevonden. Controleer de verbinding.</string>
-    <string name="notification_service_running">Open Headunit is actief</string>
+    <string name="notification_service_running">AutoLink is actief</string>
     <string name="notification_projection_active">Android Auto wordt geprojecteerd</string>
     <string name="shortcut_connect_title">Verbinden</string>
     <string name="shortcut_connect_desc">Automatisch verbinden met de laatste telefoon</string>
@@ -672,7 +673,7 @@
     <string name="overlay_position">Positie van prestatie-overlay</string>
     <string name="overlay_position_help">Zet het vak met meetwaarden in de linker- of rechterbovenhoek van het beeld. Verplaats het als een balk op het scherm van deze unit die hoek bedekt.</string>
     <string name="overlay_permission_required">Automatisch starten vereist de machtiging \'Weergeven vóór andere apps\'</string>
-    <string name="usb_access_needed">Open Headunit heeft geen toegang tot dit USB-apparaat. Druk op USB om toegang toe te staan. Als er een andere app voor opent, wis dan de USB-standaard van die app in de Android-instellingen.</string>
+    <string name="usb_access_needed">AutoLink heeft geen toegang tot dit USB-apparaat. Druk op USB om toegang toe te staan. Als er een andere app voor opent, wis dan de USB-standaard van die app in de Android-instellingen.</string>
     <string name="usb_permission_denied">USB-machtiging geweigerd. Sta USB-toegang toe om automatisch te verbinden.</string>
     <string name="use_white_background">Witte achtergrond voor startscherm gebruiken</string>
     <string name="reopen_on_reconnection_label">Heropenen bij herverbinding</string>
@@ -901,7 +902,7 @@
     <string name="carplay_native_tunnel_checking">VPN-tunnel controleren...</string>
     <string name="carplay_native_status">Apple-ondertekenaar</string>
     <string name="carplay_native_checking">Dit apparaat controleren...</string>
-    <string name="carplay_ksw_chip_help">Alleen voor KSW-units. Draadloos CarPlay zonder geïmporteerde identiteit. Na elke herstart neemt Open Headunit enkele seconden root via de eigen ADB van de unit, opent de Apple-chip en sluit de ADB-poort op het WiFi Direct-netwerk.</string>
+    <string name="carplay_ksw_chip_help">Alleen voor KSW-units. Draadloos CarPlay zonder geïmporteerde identiteit. Na elke herstart neemt AutoLink enkele seconden root via de eigen ADB van de unit, opent de Apple-chip en sluit de ADB-poort op het WiFi Direct-netwerk.</string>
     <string name="carplay_native_signer_chip">Ondertekenaar: MFi-chip</string>
     <string name="carplay_native_signer_file">Ondertekenaar: geïmporteerd bestand</string>
     <string name="carplay_native_signer_link">Ondertekenaar: LIVI Link</string>
@@ -915,6 +916,11 @@
     <string name="carplay_native_import_corrupt">Het bestand is beschadigd of afgekapt</string>
     <string name="carplay_native_import_wrong_format">De bestanden hebben een PKCS#7-certificaat en een niet-versleutelde PKCS#8-sleutel (P-256 of RSA) in DER- of PEM-indeling nodig</string>
     <string name="carplay_native_import_no_picker">Dit apparaat heeft geen bestandskiezer</string>
+    <string name="carplay_native_import_local_title">Certificaat en sleutel selecteren</string>
+    <string name="carplay_native_import_local_confirm">Importeren</string>
+    <string name="carplay_native_import_local_none_selected">Selecteer minstens één bestand</string>
+    <string name="carplay_native_import_other_picker">Andere bestandsapp</string>
+    <string name="carplay_native_import_local_empty">Geen certificaat- of sleutelbestanden (.pem, .crt, .cer, .key, .der, .p7b) gevonden in Download, Documenten of de app-map.\n\nKopieer je bestanden naar:\n%1$s\n\nen probeer het opnieuw.</string>
 
     <!-- Brightness, quick settings, key back, backup, wireless helper QR -->
     <string name="current_brightness_reading">Huidige helderheid: %d / 255</string>
@@ -934,7 +940,7 @@
     <string name="settings_backup_saved_to">Back-up opgeslagen in:\n%1$s</string>
     <string name="share_settings_backup">Back-up van instellingen delen</string>
     <string name="import_settings">Instellingen importeren</string>
-    <string name="import_settings_description">Instellingen herstellen vanuit een back-up van Open Headunit.</string>
+    <string name="import_settings_description">Instellingen herstellen vanuit een back-up van AutoLink.</string>
     <string name="import_settings_app_folder">Importeren uit back-upmap van app</string>
     <string name="import_settings_downloads">Importeren uit Downloads</string>
     <string name="import_settings_choose_file">Back-upbestand kiezen</string>
@@ -942,8 +948,8 @@
     <string name="settings_imported">Instellingen geïmporteerd: %1$d toegepast, %2$d overgeslagen</string>
     <string name="settings_import_failed">Importeren van instellingen mislukt: %1$s</string>
     <string name="no_settings_backups_title">Geen back-ups gevonden</string>
-    <string name="no_settings_backups_message">Er zijn geen Open Headunit back-ups gevonden in de back-upmap van de app. Exporteer eerst een back-up en importeer deze daarna van hier.</string>
-    <string name="no_settings_backups_downloads_message">Er zijn geen Open Headunit back-ups gevonden in Downloads. Exporteer eerst een back-up naar Downloads en importeer deze daarna van hier.</string>
+    <string name="no_settings_backups_message">Er zijn geen AutoLink back-ups gevonden in de back-upmap van de app. Exporteer eerst een back-up en importeer deze daarna van hier.</string>
+    <string name="no_settings_backups_downloads_message">Er zijn geen AutoLink back-ups gevonden in Downloads. Exporteer eerst een back-up naar Downloads en importeer deze daarna van hier.</string>
     <string name="no_file_picker_title">Geen bestandskiezer beschikbaar</string>
     <string name="no_file_picker_message">Dit apparaat heeft geen compatibele bestandskiezer. Gebruik in plaats daarvan Downloads of de back-upmap van de app.</string>
     <string name="storage_permission_denied_backup">Toegang tot opslag geweigerd. Downloads kan niet worden gebruikt.</string>
@@ -1047,7 +1053,7 @@
     <string name="settings_search_clear">Zoekopdracht wissen</string>
     <string name="settings_search_no_results">Geen instellingen gevonden voor \"%1$s\".</string>
     <string name="connection_mode">Verbindingsmodus</string>
-    <string name="connection_mode_help">Bepaalt hoe deze unit verbinding maakt met de telefoon: USB, wifi, Zelfstandige modus of een combinatie. Het startscherm en de instellingen tonen alleen de opties voor de gekozen manieren. Is wifi niet gekozen, dan start de app geen draadloze verbinding op de achtergrond.</string>
+    <string name="connection_mode_help">Bepaalt hoe deze unit verbinding maakt met de telefoon: USB, wifi, Zelfstandige modus of een combinatie. Het startscherm en de instellingen tonen alleen de opties voor de gekozen manieren. Is wifi niet gekozen, dan start de app geen draadloze verbinding op de achtergrond. Is USB niet gekozen, dan verbindt de app een aangesloten telefoon niet uit zichzelf. Voor een draadloze adapter op de USB-poort moet USB gekozen zijn.</string>
     <string name="connection_kind_usb_cable">USB-kabel (direct)</string>
     <string name="connection_kind_usb_wireless_adapter">Draadloze USB-adapter</string>
     <string name="connection_kind_wifi">WiFi</string>
@@ -1055,7 +1061,7 @@
     <string name="onb_next">Volgende</string>
     <string name="onb_skip">Overslaan</string>
     <string name="onb_ready_finish">Voltooien</string>
-    <string name="onb_welcome_title">Welkom bij Open Headunit</string>
+    <string name="onb_welcome_title">Welkom bij AutoLink</string>
     <string name="onb_welcome_body">Deze snelle installatie scant je apparaat en kiest de beste video-, weergave- en nachtmodusinstellingen voor je. Je kunt alles later wijzigen in Instellingen.</string>
     <string name="onb_safety_title">Veiligheid eerst</string>
     <string name="onb_safety_accept">Ik heb de voorwaarden gelezen en ga ermee akkoord</string>
@@ -1208,7 +1214,7 @@
     <string name="support_rules_connection_title">Vermeld hoe je verbinding maakt</string>
     <string name="support_rules_connection_desc">USB-kabel, draadloze USB-adapter, WiFi Direct, WiFi (headunit server) of Self Mode. Als het draadloos is, voeg dan het model van de adapter of dongle toe.</string>
     <string name="support_rules_appversion_title">Vermeld de app-versie</string>
-    <string name="support_rules_appversion_desc">De versie van Open Headunit, te zien op het scherm Info en ondersteuning.</string>
+    <string name="support_rules_appversion_desc">De versie van AutoLink, te zien op het scherm Info en ondersteuning.</string>
     <string name="support_rules_logs_title">Voeg logs toe, direct nadat het probleem optreedt</string>
     <string name="support_rules_logs_desc">Ga naar het tabblad Geavanceerd in Instellingen, zet Debug Modus aan in het gedeelte Debug, reproduceer het probleem en tik daarna meteen op Logs exporteren zodat het logbestand het moment van de fout bevat en niet alleen de start. Voeg dat bestand toe aan je issue.</string>
     <string name="support_rules_search_title">Geen duplicaten</string>
@@ -1230,7 +1236,7 @@
     <string name="aa174_notice_button_confirm">Begrepen</string>
     <string name="aa174_notice_button_guide">Handleiding openen</string>
 
-    <string name="onb_vehicle_help_sideload">Als je een echt automerk kiest, verschijnt het logo van dat merk ook op de afsluitknop van Android Auto. Android Auto toont dan wel geen apps meer die je buiten de Play Store hebt geïnstalleerd. Kies \"Google\" of \"Open Headunit\" als je zulke apps gebruikt.</string>
+    <string name="onb_vehicle_help_sideload">Als je een echt automerk kiest, verschijnt het logo van dat merk ook op de afsluitknop van Android Auto. Android Auto toont dan wel geen apps meer die je buiten de Play Store hebt geïnstalleerd. Kies \"Google\" of \"AutoLink\" als je zulke apps gebruikt.</string>
     <string-array name="vehicle_brands">
         <item>Google</item>
         <item>Android</item>
@@ -1287,8 +1293,8 @@
     <string name="github_issues_url">https://github.com/andreknieriem/open-headunit/issues</string>
     <string name="support_rules_english_title">All posts in English</string>
     <string name="boot_loop_paused_title">Draadloos opstarten gepauzeerd</string>
-    <string name="boot_loop_paused_generic">Dit apparaat is drie keer achter elkaar opnieuw opgestart kort nadat Open Headunit draadloos was gestart. Daarom blijft draadloos deze keer uit. USB werkt nog. Open de app om draadloos weer in te schakelen.</string>
-    <string name="boot_loop_paused_native_wifi_direct">Dit apparaat is drie keer achter elkaar opnieuw opgestart kort nadat Open Headunit draadloos was gestart. Daarom blijft draadloos deze keer uit. Bij sommige head-units laat de Wi-Fi-chip het hele systeem crashen als een telefoon verbinding maakt met een Wi-Fi Direct-netwerk. Probeer de Android Auto-modus te wisselen naar de hotspot van de head-unit. USB werkt nog.</string>
+    <string name="boot_loop_paused_generic">Dit apparaat is drie keer achter elkaar opnieuw opgestart kort nadat AutoLink draadloos was gestart. Daarom blijft draadloos deze keer uit. USB werkt nog. Open de app om draadloos weer in te schakelen.</string>
+    <string name="boot_loop_paused_native_wifi_direct">Dit apparaat is drie keer achter elkaar opnieuw opgestart kort nadat AutoLink draadloos was gestart. Daarom blijft draadloos deze keer uit. Bij sommige head-units laat de Wi-Fi-chip het hele systeem crashen als een telefoon verbinding maakt met een Wi-Fi Direct-netwerk. Probeer de Android Auto-modus te wisselen naar de hotspot van de head-unit. USB werkt nog.</string>
     <string name="vehicle_make_hint">Bij een echt automerk verschijnt het logo van dat merk op de afsluitknop van Android Auto, maar dan toont Android Auto geen apps meer die buiten de Play Store zijn geïnstalleerd. Zet het terug op \"Google\" om die apps weer te zien.</string>
     <string name="external_bt_nativeaa">Native Wireless werkt niet op deze headunit</string>
     <string name="external_bt_nativeaa_desc">Je telefoon koppelt met de eigen Bluetooth-module van deze headunit (%1$s) en niet met de Bluetooth die Android aan apps aanbiedt. De draadloze handshake komt daar dus nooit aan.\n\nDeze app bereikt die module alleen via een ZJ/ZLink-dienst, en die draait niet op deze headunit. Gebruik in plaats daarvan USB of een wifi-modus.</string>
@@ -1557,15 +1563,15 @@
     <string name="external_power_screen_off_label">Scherm ook uitschakelen</string>
     <string name="external_power_screen_off_description">Dimt het scherm als er geen stroom is, nadat de sessie is beëindigd of als er niets is verbonden, en zet het weer aan zodra er weer stroom is.</string>
     <string name="external_power_screen_off_summary">Zet het scherm uit zolang de voeding weg is.</string>
-    <string name="external_power_grant_label">Open Headunit toestaan het scherm uit te schakelen</string>
+    <string name="external_power_grant_label">AutoLink toestaan het scherm uit te schakelen</string>
     <string name="external_power_grant_allowed">Toegestaan</string>
     <string name="external_power_grant_missing">Niet toegestaan</string>
     <string name="external_power_grant_uninstall_hint">Android blokkeert het verwijderen van de app zolang dit is toegestaan. Trek de toestemming hier in voordat je de app verwijdert.</string>
-    <string name="external_power_grant_explanation">Open Headunit gebruikt dit alleen om het scherm uit te schakelen. De app kan het apparaat niet ontgrendelen of iets lezen.</string>
+    <string name="external_power_grant_explanation">AutoLink gebruikt dit alleen om het scherm uit te schakelen. De app kan het apparaat niet ontgrendelen of iets lezen.</string>
     <string name="external_power_grant_remove_message">Toestemming om het scherm uit te schakelen intrekken?</string>
     <string name="external_power_grant_remove">Intrekken</string>
     <string name="screen_off_admin_label">Scherm uitschakelen</string>
-    <string name="screen_off_admin_description">Staat Open Headunit toe het scherm uit te schakelen als de externe voeding wegvalt.</string>
+    <string name="screen_off_admin_description">Staat AutoLink toe het scherm uit te schakelen als de externe voeding wegvalt.</string>
     <string name="audio_stream_vendor_format">%1$s (%2$d)</string>
     <string name="debug_video_fault_injection">Videofout-injectie</string>
     <string name="debug_video_fault_injection_help">Alleen voor tests. Beschadigt het binnenkomende video met opzet, om te testen hoe de app herstelt. Elke modus haalt een ander deel van een frame weg of verbergt het. Het log noteert elke fout. Geldt bij de volgende verbinding. Laat voor normaal gebruik Off staan, want het beeld valt dan uiteen.</string>
@@ -1610,8 +1616,8 @@
     <string name="device_specific_pause_projection_reverse_tengshi_help">Android Auto blijft achter de camera zolang de auto in de achteruit staat en komt daarna terug. De oplossing heeft de MainUI-service van de headunit nodig.</string>
     <string name="device_specific_pause_projection_reverse_help">Als de auto in de achteruit staat, geeft de app de videofocus van Android Auto vrij, zodat de achteruitrijcamera kan tonen. Als je niet meer achteruit rijdt, komt de projectie terug. De app leest de versnelling uit de MCU van de unit. De oplossing werkt dus alleen waar de app bij de MCU kan.</string>
     <string name="pref_enable_floating_button_title">Zwevende startknop</string>
-    <string name="pref_enable_floating_button_summary">Toont een knop om terug te keren naar Open Headunit.</string>
-    <string name="pref_enable_floating_button_help">Toont een zwevende knop boven de OEM-launcher en andere apps om snel terug te keren naar Open Headunit.</string>
+    <string name="pref_enable_floating_button_summary">Toont een knop om terug te keren naar AutoLink.</string>
+    <string name="pref_enable_floating_button_help">Toont een zwevende knop boven de OEM-launcher en andere apps om snel terug te keren naar AutoLink.</string>
     <string name="pref_floating_button_connection_status_title">Verbindingsstatus-indicator</string>
     <string name="pref_floating_button_connection_status_summary">Dimt de knop zolang een telefoon verbonden is.</string>
     <string name="pref_floating_button_connection_status_help" formatted="false">Gebruikt Dekking bij verbroken verbinding als er geen telefoon is verbonden en vervaagt naar Dekking van zwevende knop zodra er een telefoon is verbonden. Bij 0% is de knop verborgen en laat hij tikken door.</string>
@@ -1644,12 +1650,12 @@
     <string name="oem_app_management">Beheer van conflicterende OEM-apps (ADB)</string>
     <string name="oem_app_management_help">Zoekt fabrieksapps op deze unit die USB- of Bluetooth-verbindingen overnemen voordat deze app dat kan. Je kunt elke app uitschakelen en stoppen, of later herstellen. Hiervoor heb je root nodig, of ADB via het netwerk op poort 5555 van deze unit. Een optie schakelt deze apps uit telkens als deze app start.</string>
     <string name="oem_app_management_desc">Conflicterende apps (Zlink, AutoKit enz.) detecteren en uitschakelen.</string>
-    <string name="oem_app_explanation">Begeleidende apps van de fabrikant van de headunit (bijv. Zlink, AutoKit, SpeedPlay) onderscheppen vaak USB- en Bluetooth-verbindingen, waardoor Open Headunit geen verbinding kan maken. Je kunt ze uitschakelen via Root of Self-ADB (poort 5555).</string>
+    <string name="oem_app_explanation">Begeleidende apps van de fabrikant van de headunit (bijv. Zlink, AutoKit, SpeedPlay) onderscheppen vaak USB- en Bluetooth-verbindingen, waardoor AutoLink geen verbinding kan maken. Je kunt ze uitschakelen via Root of Self-ADB (poort 5555).</string>
     <string name="oem_app_backend_root">Uitvoeringsmethode: Root (su) beschikbaar</string>
     <string name="oem_app_backend_adb">Uitvoeringsmethode: Self-ADB (127.0.0.1:5555) verbonden</string>
     <string name="oem_app_backend_none">Uitvoeringsmethode: geen. Schakel draadloos debuggen in of voer \"adb tcpip 5555\" uit</string>
     <string name="oem_app_autokill_switch">Conflicterende OEM-apps automatisch uitschakelen bij opstarten</string>
-    <string name="oem_app_autokill_switch_desc">Zet bekende conflicterende apps en achtergronddaemons uit zodra Open Headunit start.</string>
+    <string name="oem_app_autokill_switch_desc">Zet bekende conflicterende apps en achtergronddaemons uit zodra AutoLink start.</string>
     <string name="oem_app_autokill_enabled">Automatisch uitschakelen actief</string>
     <string name="oem_app_none_detected">Geen conflicterende OEM-apps gevonden.</string>
     <string name="oem_app_btn_commands">Commando\'s</string>
@@ -1728,7 +1734,7 @@
     <string name="native_aa_wake_remeasure_done">De Bluetooth-wekking wordt bij de volgende verbinding opnieuw gemeten.</string>
     <string name="pref_enable_car_launcher_title">Gebruiken als autolauncher</string>
     <string name="pref_enable_car_launcher_summary">Opent de app met de Home-knop.</string>
-    <string name="pref_enable_car_launcher_help">Registreert Open Headunit als startschermapp wanneer op de Home-knop van de auto of headunit wordt gedrukt.</string>
+    <string name="pref_enable_car_launcher_help">Registreert AutoLink als startschermapp wanneer op de Home-knop van de auto of headunit wordt gedrukt.</string>
     <string name="pref_set_default_launcher_title">Standaard startapp</string>
     <string name="pref_set_default_launcher_help">Toont of deze app de standaard startapp van deze unit is. Tik erop om het systeem te vragen deze app standaard te maken. De Home-knop opent deze app alleen zolang hij de standaard is.</string>
     <string name="pref_default_launcher_status_active">Actief (tik om te beheren)</string>
@@ -1817,9 +1823,9 @@
     <string name="home_shortcut_badge">Snelkoppeling</string>
     <string name="app_drawer_tab_shortcuts">Snelkoppelingen</string>
     <string name="home_show_favorite_apps">Favoriete apps op het startscherm</string>
-    <string name="home_show_favorite_apps_description">Je favoriete apps onder de hoofdknop, als Open Headunit je launcher is</string>
+    <string name="home_show_favorite_apps_description">Je favoriete apps onder de hoofdknop, als AutoLink je launcher is</string>
     <string name="home_show_widgets">Widgets op het startscherm</string>
-    <string name="home_show_widgets_description">Je widgets, hun pagina\'s en de tegel Een widget toevoegen, als Open Headunit je launcher is</string>
+    <string name="home_show_widgets_description">Je widgets, hun pagina\'s en de tegel Een widget toevoegen, als AutoLink je launcher is</string>
     <string name="home_surface_opacity">Dekking van panelen</string>
     <string name="home_surface_opacity_description">Verlaag deze om je achtergrondafbeelding door de panelen en knoppen van het startscherm te laten schijnen.</string>
     <string name="home_show_clock">Datum en tijd op het startscherm</string>
@@ -1843,12 +1849,12 @@
     <string name="home_widget_fallback_title">Widget</string>
     <!-- Onboarding wizard: car launcher step -->
     <string name="onb_launcher_title">Auto-launcher</string>
-    <string name="onb_launcher_help">Open Headunit kan het startscherm van het apparaat zijn, dus wat verschijnt bij het opstarten en bij het indrukken van de Home-knop.</string>
+    <string name="onb_launcher_help">AutoLink kan het startscherm van het apparaat zijn, dus wat verschijnt bij het opstarten en bij het indrukken van de Home-knop.</string>
     <string name="onb_launcher_warning">Het huidige startscherm is meestal waar de klimaatregeling, de radio of de achteruitrijcamera zit. Zet dit alleen aan als je ze ook anders kunt openen.</string>
     <string name="onb_launcher_default_home">Instellen als standaard start-app</string>
-    <string name="onb_launcher_default_home_active">Open Headunit is de standaard start-app</string>
-    <string name="onb_launcher_reopen_note">Heropenen bij herverbinding geldt niet zolang Open Headunit de start-app is, omdat het apparaat er al naar terugkeert. Het werkt weer als je de auto-launcher uitzet.</string>
-    <string name="onb_summary_launcher_home">Launcher: Open Headunit is het startscherm</string>
+    <string name="onb_launcher_default_home_active">AutoLink is de standaard start-app</string>
+    <string name="onb_launcher_reopen_note">Heropenen bij herverbinding geldt niet zolang AutoLink de start-app is, omdat het apparaat er al naar terugkeert. Het werkt weer als je de auto-launcher uitzet.</string>
+    <string name="onb_summary_launcher_home">Launcher: AutoLink is het startscherm</string>
     <string name="onb_summary_launcher_registered">Launcher: geregistreerd als startscherm</string>
     <string name="dpi_pane_map_and_media">Kaart en media</string>
     <string name="dpi_pane_one_app">Eén app</string>
@@ -1888,20 +1894,20 @@
     <string name="bt_manufacturer_devices_title">Apparaten gekoppeld via de headunit</string>
     <string name="connection_issue_banner_wifi_direct_stuck">Wi-Fi Direct op deze headunit is vastgelopen en komt alleen vrij na een herstart van wifi. Tik om wifi te herstarten.</string>
     <string name="hct_aa_bluetooth_busy">Bluetooth is bezig. Android Auto start een actief gesprek of een actieve verbinding niet opnieuw.</string>
-    <string name="hct_aa_handoff_unavailable">De headunit heeft geen Android Auto-verbinding geleverd. Open Headunit heeft deze poging gestopt.</string>
+    <string name="hct_aa_handoff_unavailable">De headunit heeft geen Android Auto-verbinding geleverd. AutoLink heeft deze poging gestopt.</string>
     <string name="hct_aa_no_paired_phone">Geen opgeslagen telefoon gevonden in de Bluetooth-lijst van de headunit. Koppel je telefoon via de Bluetooth-app van de headunit en kies hem dan hier.</string>
     <string name="hct_aa_selection_pending">De vorige telefoonverbinding wordt nog afgehandeld. Deze keuze heeft die niet vervangen.</string>
     <string name="hct_aa_waiting_existing_bluetooth">Bluetooth is al verbonden. Wachten tot de headunit Android Auto opent; de bestaande verbinding wordt niet opnieuw gestart.</string>
-    <string name="hct_aa_wake_unconfirmed">De headunit heeft de Android Auto-verbinding niet voltooid. Kies de telefoon opnieuw om het nog eens te proberen, of verbind hem opnieuw via de Bluetooth-instellingen. Open Headunit blijft luisteren naar Android Auto.</string>
+    <string name="hct_aa_wake_unconfirmed">De headunit heeft de Android Auto-verbinding niet voltooid. Kies de telefoon opnieuw om het nog eens te proberen, of verbind hem opnieuw via de Bluetooth-instellingen. AutoLink blijft luisteren naar Android Auto.</string>
     <string name="wifi_restart_failed">Wifi kon niet worden herstart. Zet wifi hier uit en weer aan.</string>
     <string name="wifi_restart_running">Wifi herstarten…</string>
     <string name="hct_aa_wake_not_sent">De verbindingsstatus is veranderd, dus het opnieuw verbinden van de telefoon is niet gestart. Probeer het opnieuw als de huidige verbindingsactiviteit klaar is.</string>
-    <string name="wifi_scan_adb_usb">Android 8–10\n1. Volg de startinstructies voor computer/USB in Shizuku.\n2. Kom terug en geef Open Headunit toegang.\n\nOndersteunde FYT-apparaten kunnen ook hierboven Shizuku starten op dit FYT-apparaat gebruiken.</string>
-    <string name="wifi_scan_adb_wireless">Android 11 of nieuwer\n1. Open Shizuku en volg de stappen voor koppelen en starten van draadloos foutopsporen.\n2. Kom terug en geef Open Headunit toegang.\n\nVoor het koppelen is mogelijk een wifi-verbinding nodig; rond de installatie af voordat je Android Auto verbindt. Als draadloos foutopsporen niet beschikbaar is, volg dan de computer/USB-instructies in Shizuku.</string>
-    <string name="wifi_scan_authorize">Open Headunit toestaan</string>
-    <string name="wifi_scan_common_help">1. Installeer Shizuku.\n2. Start de service met de FYT-methode of de algemene methode hieronder.\n3. Sta Open Headunit toe op dit scherm.</string>
+    <string name="wifi_scan_adb_usb">Android 8–10\n1. Volg de startinstructies voor computer/USB in Shizuku.\n2. Kom terug en geef AutoLink toegang.\n\nOndersteunde FYT-apparaten kunnen ook hierboven Shizuku starten op dit FYT-apparaat gebruiken.</string>
+    <string name="wifi_scan_adb_wireless">Android 11 of nieuwer\n1. Open Shizuku en volg de stappen voor koppelen en starten van draadloos foutopsporen.\n2. Kom terug en geef AutoLink toegang.\n\nVoor het koppelen is mogelijk een wifi-verbinding nodig; rond de installatie af voordat je Android Auto verbindt. Als draadloos foutopsporen niet beschikbaar is, volg dan de computer/USB-instructies in Shizuku.</string>
+    <string name="wifi_scan_authorize">AutoLink toestaan</string>
+    <string name="wifi_scan_common_help">1. Installeer Shizuku.\n2. Start de service met de FYT-methode of de algemene methode hieronder.\n3. Sta AutoLink toe op dit scherm.</string>
     <string name="wifi_scan_continue">Doorgaan</string>
-    <string name="wifi_scan_detail_allowed">Toegang Open Headunit: toegestaan</string>
+    <string name="wifi_scan_detail_allowed">Toegang AutoLink: toegestaan</string>
     <string name="wifi_scan_detail_debugging_off">USB-foutopsporing: uit</string>
     <string name="wifi_scan_detail_debugging_on">USB-foutopsporing: aan</string>
     <string name="wifi_scan_detail_fyt_available">FYT-start: beschikbaar</string>
@@ -1911,20 +1917,20 @@
     <string name="wifi_scan_detail_fyt_running">FYT-start: niet nodig, Shizuku draait al</string>
     <string name="wifi_scan_detail_fyt_unavailable">FYT-start: niet beschikbaar op dit apparaat of deze Android-versie</string>
     <string name="wifi_scan_detail_installed">Shizuku-app: geïnstalleerd</string>
-    <string name="wifi_scan_detail_not_allowed">Toegang Open Headunit: niet toegestaan</string>
+    <string name="wifi_scan_detail_not_allowed">Toegang AutoLink: niet toegestaan</string>
     <string name="wifi_scan_detail_not_installed">Shizuku-app: niet geïnstalleerd</string>
-    <string name="wifi_scan_detail_permission_unknown">Toegang Open Headunit: controleer na het starten van Shizuku</string>
+    <string name="wifi_scan_detail_permission_unknown">Toegang AutoLink: controleer na het starten van Shizuku</string>
     <string name="wifi_scan_detail_running">Shizuku-service: actief</string>
     <string name="wifi_scan_detail_stopped">Shizuku-service: niet actief</string>
     <string name="wifi_scan_developer_settings">Foutopsporingsinstellingen openen</string>
     <string name="wifi_scan_done">Klaar</string>
     <string name="wifi_scan_enable">Pauzeren tijdens draadloze verbindingen</string>
     <string name="wifi_scan_explanation">Pauzeert automatisch zoeken naar wifi tijdens een draadloze Native-verbinding. Geeft de controle terug als de verbinding eindigt.\n\nVereist Shizuku. Wijzigingen in de instelling gelden direct.</string>
-    <string name="wifi_scan_fyt_adb_owned">Draadloze ADB: beheerd door Open Headunit · sluit af met de knop hieronder</string>
-    <string name="wifi_scan_fyt_adb_unowned">Draadloze ADB: geen sessie beheerd door Open Headunit</string>
+    <string name="wifi_scan_fyt_adb_owned">Draadloze ADB: beheerd door AutoLink · sluit af met de knop hieronder</string>
+    <string name="wifi_scan_fyt_adb_unowned">Draadloze ADB: geen sessie beheerd door AutoLink</string>
     <string name="wifi_scan_fyt_authorize">Starten… Accepteer het autorisatieverzoek voor foutopsporing op dit apparaat als het verschijnt.</string>
     <string name="wifi_scan_fyt_close_help">Draadloze ADB sluiten\n• Herstelt eerst het zoeken naar wifi. Mislukt dat, dan blijft ADB open voor herstel.\n• Kan Shizuku stoppen of USB-foutopsporing verbreken.\n• Schakelt het automatisch starten van FYT bij verbinding uit. Gebruik de FYT-startknop om het weer in te schakelen.\n\nDe knop is uitgeschakeld als deze app geen ADB-sessie heeft om te sluiten.</string>
-    <string name="wifi_scan_fyt_confirm">Start Shizuku op dit FYT-apparaat.\n\n• Opent draadloze ADB totdat je op Draadloze ADB sluiten tikt.\n• Accepteer het autorisatieverzoek voor foutopsporing als het verschijnt.\n• Hier wordt alleen ADB gesloten die Open Headunit heeft geopend. Bestaande ADB-instellingen blijven ongewijzigd. Gebruik een vertrouwd netwerk.\n\nAls deze optie na de installatie aan staat en Shizuku gestopt is, wordt bij elke draadloze Native-verbinding één keer geprobeerd te starten. Android kan opnieuw om autorisatie voor foutopsporing vragen.</string>
+    <string name="wifi_scan_fyt_confirm">Start Shizuku op dit FYT-apparaat.\n\n• Opent draadloze ADB totdat je op Draadloze ADB sluiten tikt.\n• Accepteer het autorisatieverzoek voor foutopsporing als het verschijnt.\n• Hier wordt alleen ADB gesloten die AutoLink heeft geopend. Bestaande ADB-instellingen blijven ongewijzigd. Gebruik een vertrouwd netwerk.\n\nAls deze optie na de installatie aan staat en Shizuku gestopt is, wordt bij elke draadloze Native-verbinding één keer geprobeerd te starten. Android kan opnieuw om autorisatie voor foutopsporing vragen.</string>
     <string name="wifi_scan_fyt_failed">Shizuku kon niet worden gestart. Volg de startinstructies in Shizuku.</string>
     <string name="wifi_scan_fyt_failed_at">Installatie van Shizuku mislukt bij: %1$s</string>
     <string name="wifi_scan_fyt_finished">Shizuku is gestart. Geef toegang om door te gaan.</string>
@@ -1932,8 +1938,8 @@
     <string name="wifi_scan_fyt_manual_setup">Tijdelijke ADB of de start van Shizuku is op deze firmware niet voltooid. Zet USB-foutopsporing aan in de ontwikkelaarsinstellingen en probeer het opnieuw. Accepteer het autorisatieverzoek voor foutopsporing als het verschijnt. Lukt het nog niet, volg dan de startinstructies in de Shizuku-app.</string>
     <string name="wifi_scan_fyt_recovery">ADB-opschoning is niet voltooid. Tik op Draadloze ADB sluiten om het opnieuw te proberen. Lukt het niet, zet foutopsporing dan uit in de systeeminstellingen of herstart het apparaat.</string>
     <string name="wifi_scan_fyt_restore">Draadloze ADB sluiten</string>
-    <string name="wifi_scan_fyt_restore_scans">De instellingen voor zoeken naar wifi konden niet worden hersteld, dus draadloze ADB is open gebleven. Laat Shizuku draaien, sta Open Headunit toe en probeer het opnieuw. Je kunt ook de wifi-herstelactie hierboven gebruiken.</string>
-    <string name="wifi_scan_fyt_restored">ADB die door Open Headunit is geopend, is niet meer actief.</string>
+    <string name="wifi_scan_fyt_restore_scans">De instellingen voor zoeken naar wifi konden niet worden hersteld, dus draadloze ADB is open gebleven. Laat Shizuku draaien, sta AutoLink toe en probeer het opnieuw. Je kunt ook de wifi-herstelactie hierboven gebruiken.</string>
+    <string name="wifi_scan_fyt_restored">ADB die door AutoLink is geopend, is niet meer actief.</string>
     <string name="wifi_scan_fyt_stage_connect">ADB-verbinding en goedkeuring van foutopsporing</string>
     <string name="wifi_scan_fyt_stage_open">Draadloze ADB openen</string>
     <string name="wifi_scan_fyt_stage_prepare">Vereisten voor de start controleren</string>
@@ -1949,12 +1955,12 @@
     <string name="wifi_scan_off">Uit</string>
     <string name="wifi_scan_open_shizuku">Shizuku openen</string>
     <string name="wifi_scan_other_help">Is de FYT-start niet beschikbaar, gebruik dan de methode hieronder om Shizuku te starten.</string>
-    <string name="wifi_scan_permission_explanation">Met goedkeuring in Shizuku kan zoeken worden gepauzeerd en na gebruik worden vrijgegeven. Dit staat los van de Android-rechten voor locatie en apparaten in de buurt.\n\nTik op Open Headunit toestaan en keur goed in Shizuku.\nBlokkeert een eerdere weigering het verzoek, sta toegang dan toe in de Shizuku-app.</string>
+    <string name="wifi_scan_permission_explanation">Met goedkeuring in Shizuku kan zoeken worden gepauzeerd en na gebruik worden vrijgegeven. Dit staat los van de Android-rechten voor locatie en apparaten in de buurt.\n\nTik op AutoLink toestaan en keur goed in Shizuku.\nBlokkeert een eerdere weigering het verzoek, sta toegang dan toe in de Shizuku-app.</string>
     <string name="wifi_scan_step">%1$d. %2$s</string>
     <string name="wifi_scan_step_done">%1$d. %2$s · Klaar</string>
     <string name="wifi_scan_step_install">Shizuku installeren</string>
     <string name="wifi_scan_step_start">Shizuku-service starten</string>
-    <string name="wifi_scan_step_allow">Open Headunit toestaan in Shizuku</string>
+    <string name="wifi_scan_step_allow">AutoLink toestaan in Shizuku</string>
     <string name="wifi_scan_prepare">Shizuku instellen</string>
     <string name="wifi_scan_recovery_notice">Herstel de wifi-instelling die voor je laatste verbinding is gewijzigd.</string>
     <string name="wifi_scan_restore_short">Herstellen</string>
@@ -1971,7 +1977,7 @@
     <string name="wifi_scan_summary_failed">Wifi-scaninstelling kon niet worden gewijzigd</string>
     <string name="wifi_scan_summary_install">Shizuku niet geïnstalleerd</string>
     <string name="wifi_scan_summary_native">Native-verbindingsmodus vereist</string>
-    <string name="wifi_scan_summary_permission">Sta Open Headunit toe in Shizuku</string>
+    <string name="wifi_scan_summary_permission">Sta AutoLink toe in Shizuku</string>
     <string name="wifi_scan_summary_recovery">Vorige wifi-instelling moet worden hersteld</string>
     <string name="wifi_scan_summary_start">Shizuku-service draait niet</string>
     <string name="wifi_scan_summary_unsupported">Niet ondersteund op deze Android-versie met deze verbindingsmethode</string>
@@ -2024,7 +2030,7 @@
     <string name="esp32_relay_phase_failed">Mislukt: %1$s</string>
     <string name="usb_wireless_dongle_label">Draadloze USB-dongle</string>
     <string name="usb_wireless_dongle_summary">Toon draadloze tekst in plaats van kabel op het startscherm voor USB.</string>
-    <string name="usb_wireless_dongle_help">Schakel dit in als je verbindt via een draadloze USB-adapter zoals AAWireless of Carlinkit. Open Headunit kan een dongle niet van een kabel onderscheiden, dus deze optie verandert de startschermteksten van kabel naar draadloos.</string>
+    <string name="usb_wireless_dongle_help">Schakel dit in als je verbindt via een draadloze USB-adapter zoals AAWireless of Carlinkit. AutoLink kan een dongle niet van een kabel onderscheiden, dus deze optie verandert de startschermteksten van kabel naar draadloos.</string>
     <string name="home_subtitle_usb_dongle">Draadloos</string>
     <string name="home_action_connect_wireless_dongle">Draadloos verbinden</string>
     <string name="home_wifi_not_connected">Wifi niet verbonden</string>
@@ -2054,7 +2060,7 @@
     <string name="device_specific_lynk_co_wifi_help">Alleen getest op Lynk &amp; Co 09.</string>
     <string name="device_specific_tengshi_sound">Ontbrekend Android Auto-geluid herstellen</string>
     <string name="device_specific_tengshi_sound_summary">Schakelt het geluid van de unit van de radio naar Android Auto.</string>
-    <string name="device_specific_tengshi_sound_help">Zet dit aan als Android Auto verbinding maakt maar je geen geluid hoort, of als de radio blijft spelen. Telkens als Android Auto opent, schakelt Open Headunit het geluid van de unit naar Android. Laat het uit als je via de eigen Bluetooth van de auto luistert.</string>
+    <string name="device_specific_tengshi_sound_help">Zet dit aan als Android Auto verbinding maakt maar je geen geluid hoort, of als de radio blijft spelen. Telkens als Android Auto opent, schakelt AutoLink het geluid van de unit naar Android. Laat het uit als je via de eigen Bluetooth van de auto luistert.</string>
     <string name="carplay_native_wireless_listening">Draadloos: wachtend</string>
     <string name="carplay_native_wireless_connected">Draadloos: verbonden</string>
     <string name="carplay_native_wireless_bt_mac_hint">Draadloos: Bluetooth-MAC verborgen door Android — stel het Bluetooth-adres in bij Instellingen</string>
@@ -2079,4 +2085,7 @@
     <string name="home_action_connect_carplay_usb">USB-verbinding controleren</string>
     <string name="carplay_connecting">Verbinden met Apple CarPlay…</string>
     <string name="exit_dialog_title_carplay">Apple CarPlay afsluiten?</string>
+    <string name="carplay_keep_group_seconds_help">How long to keep the WiFi Direct network up after you press Stop in CarPlay, so tapping again reconnects faster. Android Auto always removes the network at once on Stop.</string>
+    <string name="carplay_fps_mode_help">Frame rate offered to CarPlay only (does not affect Android Auto). Automatic caps to 30 fps when the hardware decoder cannot sustain 60 fps. 60 fps is optional when supported and falls back to 30 fps on the next session if frames drop.</string>
+    <string name="carplay_touch_primary_input_help">Test setting (off by default). Reports touch as CarPlay\'s primary input while keeping the rotary knob declared, so CarPlay starts without an idle knob highlight.</string>
 </resources>

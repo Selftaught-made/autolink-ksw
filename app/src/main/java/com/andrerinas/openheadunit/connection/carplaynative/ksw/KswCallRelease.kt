@@ -203,7 +203,7 @@ class KswCallRelease internal constructor(
         }
         /** The phone the module gave the session of that kind to, or null. */
         fun leased(carPlay: Boolean): String?
-        /** An iPhone on the module (it holds an Android Auto session's release back), or the unit's Bluetooth starting. */
+        /** CarPlay active on the module (holds an Android Auto session's release back), or the unit's Bluetooth starting. */
         fun heldBack(carPlay: Boolean): Boolean
         /** 0.29: whether this phone had a CarPlay session here (the call-back's list of iPhones). */
         fun iphone(address: String): Boolean = false
@@ -550,7 +550,7 @@ class KswCallRelease internal constructor(
             heldBackLogged = false
         } else if (policy.pending && calling == false && now >= settleUntil && policy.remaining(now) == 0L && !heldBackLogged) {
             heldBackLogged = true
-            AppLog.i("CarPlayKsw: hands-free release is held back (iPhone on module or Bluetooth starting)")
+            AppLog.i("CarPlayKsw: hands-free release is held back (CarPlay active or Bluetooth starting)")
         }
         if (policy.release(now, calling != false || now < settleUntil || heldBack)) confirm(now)
         if (policy.pending || asking != 0L) {
@@ -787,7 +787,7 @@ class KswCallRelease internal constructor(
         look()
     }
 
-    private class UnitFacts(private val resolver: ContentResolver, private val context: Context) : Facts {
+    internal class UnitFacts(private val resolver: ContentResolver, private val context: Context) : Facts {
         override fun calling(): Boolean? = when (KswSettingsCallCache.readCalling(resolver)) {
             KswSettingsCallCache.CallingRead.ACTIVE -> true
             KswSettingsCallCache.CallingRead.CLEAR -> false
@@ -824,7 +824,7 @@ class KswCallRelease internal constructor(
         }.getOrDefault(false)
 
         override fun heldBack(carPlay: Boolean): Boolean =
-            (!carPlay && KswModule.iphoneConnected) || KswBluetoothLine.startingCheck()
+            (!carPlay && KswModule.carPlayActive) || KswBluetoothLine.startingCheck()
 
         override fun send(stillFine: () -> Boolean): Boolean? = send(target = null, scope = ReleaseScope.CALLS_ONLY, stillFine = stillFine)
 

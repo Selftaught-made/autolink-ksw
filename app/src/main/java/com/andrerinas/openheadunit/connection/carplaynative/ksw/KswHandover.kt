@@ -207,11 +207,21 @@ internal class ButtonCalls {
         val deferWhileStarting: Boolean = false,
         val automatic: Boolean = false,
         val allowRestartRetry: Boolean = false,
+        val allowDtRedial: Boolean = false,
+        val isDtRedial: Boolean = false,
         val onRestartRetryQueued: (() -> Unit)? = null,
+        val confirmIphonePresence: Boolean = false,
+        val confirmBaselineSeq: Long = 0L,
+        val initialDelayMs: Long = 0L,
+        val onResult: ((KswCallBack.CallAddressResult) -> Unit)? = null,
         val done: (Boolean) -> Unit,
     ) {
         @Volatile var linkedSinceMs: Long? = null
         @Volatile var stuckFreed: Boolean = false
+        @Volatile var confirmDeadlineMs: Long? = null
+        @Volatile var notBeforeMs: Long? = null
+        /** Said once that the unit's own Bluetooth is switched off, while this request waits for it. */
+        @Volatile var toldBluetoothOff: Boolean = false
         private val finished = AtomicBoolean(false)
         private val state = AtomicInteger(STATE_PENDING)
 
@@ -255,6 +265,7 @@ internal class ButtonCalls {
     private var closed = false
 
     val isWaiting: Boolean @Synchronized get() = waiting != null
+    val isWaitingForPresence: Boolean @Synchronized get() = waiting?.confirmIphonePresence == true
 
     /** False once closed or already retired; the earlier requests, waiting or taken, are retired and told they did not go out. */
     fun offer(request: Request): Boolean {

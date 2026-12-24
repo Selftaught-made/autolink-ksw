@@ -547,12 +547,12 @@ class ClaudeR3AuditRemediationTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(listOf(driverCp.id), starts.toList())
 
-            // Call becomes active/unknown before dial and outlasts the entire 90s cap!
+            // Call becomes active/unknown before dial and outlasts the entire 120s cap (CR7-03)!
             callState.set(blockedCallVal)
             KswStatus.setCallStatusOverrideForTest(
                 if (blockedCallVal == true) KswStatus.VendorCallState.ACTIVE else KswStatus.VendorCallState.UNKNOWN_OR_STALE
             )
-            while (now.get() < 120_000L) {
+            while (now.get() < 150_000L) {
                 now.addAndGet(1_000L)
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_000L))
                 cb.lookForTest(now.get())
@@ -723,12 +723,12 @@ class ClaudeR3AuditRemediationTest {
                 cb.lookForTest(59_000L)
                 assertEquals("Dial must go out at 59s (${driver.protocol})", 1, dials.size)
 
-                // Proof of "sent": advance 30.5s after dial (to 89.5s < 115s cap). Without onAutomaticAttemptDialSent,
-                // the 90s cap watchdog would NOT fire until 115s!
-                now.set(89_500L)
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(30_500L))
+                // Proof of "sent": advance 60.5s after dial (to 119.5s < 145s cap, CR7-03). Without onAutomaticAttemptDialSent,
+                // the 120s cap watchdog would NOT fire until 145s!
+                now.set(119_500L)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60_500L))
                 assertNull(
-                    "Real AapService bridge must report sent so 30s post-dial window fires at 89.5s (${driver.protocol})",
+                    "Real AapService bridge must report sent so 60s post-dial window fires at 119.5s (${driver.protocol})",
                     controller.snapshot.value.activeAttempt,
                 )
                 cb.stop()
@@ -782,11 +782,11 @@ class ClaudeR3AuditRemediationTest {
                 nowNs.set(59_000L)
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(34_000L))
                 assertNotNull(ctrlNs.snapshot.value.activeAttempt)
-                cbNs.lookForTest(59_000L) // writer returns false -> done(false) -> arms 30s window!
-                nowNs.set(89_500L)
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(30_500L))
+                cbNs.lookForTest(59_000L) // writer returns false -> done(false) -> arms 60s window (CR7-03)!
+                nowNs.set(119_500L)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60_500L))
                 assertNull(
-                    "Not-sent automatic dial must still arm 30s window instead of holding to 90s cap (${driver.protocol})",
+                    "Not-sent automatic dial must still arm 60s window instead of holding to 120s cap (${driver.protocol})",
                     ctrlNs.snapshot.value.activeAttempt,
                 )
                 // Calling onAutomaticAttemptDialSent for an inactive attempt is a clean no-op

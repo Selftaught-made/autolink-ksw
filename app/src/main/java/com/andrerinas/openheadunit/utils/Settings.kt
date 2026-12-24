@@ -2,6 +2,7 @@ package com.andrerinas.openheadunit.utils
 
 import com.andrerinas.openheadunit.connection.usb.UsbAutoStartPolicy
 import com.andrerinas.openheadunit.connection.usb.UsbPlugInPolicy
+import com.andrerinas.openheadunit.connection.usb.UsbSelectionPolicy
 import android.annotation.SuppressLint
 import com.andrerinas.openheadunit.app.ExternalPowerDisconnectPolicy
 import android.content.ComponentName
@@ -105,6 +106,10 @@ class Settings(private val context: Context) {
     var bluetoothAnnounceMode: String?
         get() = prefs.getString("bt-announce", null)
         set(value) = prefs.edit().putString("bt-announce", value).apply()
+
+    /** CR7-11: true only after a real location fix has been stored (never compares coordinates to the built-in fallback). */
+    val hasStoredLastKnownLocation: Boolean
+        get() = prefs.contains("last-loc-latitude") && prefs.contains("last-loc-longitude")
 
     var lastKnownLocation: Location
         get() {
@@ -1006,6 +1011,50 @@ class Settings(private val context: Context) {
         get() = CarPlayWirelessLink.byIdOrDefault(prefs.getInt("carplay-wireless-link", -1))
         set(value) { prefs.edit().putInt("carplay-wireless-link", value.id).apply() }
 
+    /** CR7-14 / O6: CarPlay-only frame rate mode. Automatic (default) keeps today's hardware-sustain cap; 60 is optional and never default. */
+    enum class CarPlayFpsMode(val wireValue: Int) {
+        AUTO(0),
+        FPS_30(30),
+        FPS_60(60),
+        ;
+
+        companion object {
+            fun fromWire(value: Int): CarPlayFpsMode = when (value) {
+                30 -> FPS_30
+                60 -> FPS_60
+                else -> AUTO
+            }
+        }
+    }
+
+    /** CR7-14 / O6: CarPlay-only frame rate setting (never touches Android Auto's fpsLimit). */
+    var carPlayFpsMode: CarPlayFpsMode
+        get() = CarPlayFpsMode.fromWire(prefs.getInt("carplay-fps-mode", CarPlayFpsMode.AUTO.wireValue))
+        set(value) {
+            prefs.edit().putInt("carplay-fps-mode", value.wireValue).apply()
+        }
+
+    /** CR7-15: CarPlay test setting (OFF by default) switching primaryInputDevice from 3 (knobs) to 1 (touch) while keeping knob features declared. */
+    var carPlayTouchPrimaryInput: Boolean
+        get() = prefs.getBoolean("carplay-touch-primary-input", false)
+        set(value) {
+            prefs.edit().putBoolean("carplay-touch-primary-input", value).apply()
+        }
+
+    /** Seconds to keep the Wi-Fi Direct network up after a CarPlay Stop: 0, 60 (default), or 300 (CR7-05 / O1). */
+    var carPlayKeepGroupSeconds: Int
+        get() = when (val v = prefs.getInt("carplay-keep-group-seconds", 60)) {
+            0, 60, 300 -> v
+            else -> 60
+        }
+        set(value) {
+            val clamped = when (value) {
+                0, 60, 300 -> value
+                else -> 60
+            }
+            prefs.edit().putInt("carplay-keep-group-seconds", clamped).apply()
+        }
+
     /** The named network's SSID; empty takes the network the unit has joined. */
     var carPlayNetworkSsid: String
         get() = prefs.getString("carplay-network-ssid", "") ?: ""
@@ -1384,12 +1433,27 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean("right-hand-drive", false)
         set(value) { prefs.edit().putBoolean("right-hand-drive", value).apply() }
 
+    /** CR7-12: migrates only the old default vehicle name ("Open Headunit") to "AutoLink", preserving custom names. */
+    fun migrateLegacyVehicleDisplayNameIfNeeded() {
+        val stored = prefs.getString("vehicle-display-name", null)
+        if (stored == "Open Headunit") {
+            prefs.edit().putString("vehicle-display-name", "AutoLink").apply()
+        }
+    }
+
     // Vehicle info settings (sent to phone during Android Auto handshake)
     var vehicleDisplayName: String
         // Cosmetic: the phone shows this in its connection history and on the Android Auto
         // welcome screen. It is not the reported manufacturer, which stays "Google" unless
         // the user picks a real car brand — see the car step in OnboardingActivity.
-        get() = prefs.getString("vehicle-display-name", "Open Headunit")!!
+        get() {
+            val stored = prefs.getString("vehicle-display-name", null) ?: return "AutoLink"
+            if (stored == "Open Headunit") {
+                prefs.edit().putString("vehicle-display-name", "AutoLink").apply()
+                return "AutoLink"
+            }
+            return stored
+        }
         set(value) { prefs.edit().putString("vehicle-display-name", value).apply() }
 
     var vehicleMake: String
@@ -1655,6 +1719,7 @@ class Settings(private val context: Context) {
         }
         set(value) {
             prefs.edit().putStringSet("connection-modes", value.map { it.key }.toSet()).apply()
+            syncUsbSelectedToDeviceStorage(context, UsbSelectionPolicy.usbSelected(value))
         }
 
     private fun migrateLegacyConnectionModes(): Set<ConnectionMode> = when (primaryConnection) {
@@ -1666,7 +1731,7 @@ class Settings(private val context: Context) {
     }
 
     /** Whether USB-related settings should be shown (empty selection shows everything). */
-    fun showsUsb(): Boolean = connectionModes.isEmpty() || ConnectionMode.USB in connectionModes
+    fun showsUsb(): Boolean = UsbSelectionPolicy.usbSelected(connectionModes)
     /** Whether WiFi/wireless settings should be shown (empty selection shows everything). */
     fun showsWifi(): Boolean = connectionModes.isEmpty() || ConnectionMode.WIFI in connectionModes
     /** The external-GPS choice only applies when a phone is connected; false only for Self-only. */
@@ -2246,6 +2311,7 @@ class Settings(private val context: Context) {
             syncAutoStartOnScreenOnToDeviceStorage(context, false)
             syncAutoStartOnUsbToDeviceStorage(context, false)
             syncUsbConnectOnPlugInToDeviceStorage(context, UsbPlugInPolicy.DEFAULT_CONNECT_ON_PLUG_IN)
+            syncUsbSelectedToDeviceStorage(context, true)
             syncAutoStartOnWifiToDeviceStorage(context, false)
             syncListenForUsbDevicesToDeviceStorage(context, true)
             syncAutoStartBtMacToDeviceStorage(context, "")
@@ -2726,6 +2792,28 @@ class Settings(private val context: Context) {
                 deviceContext.getSharedPreferences(DEVICE_PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_USB_CONNECT_ON_PLUG_IN, enabled)
+                    .apply()
+            }
+        }
+
+        private const val KEY_USB_SELECTED = "usb-selected"
+
+        /** Reads whether USB is a chosen connection type; safe during locked boot. */
+        fun isUsbSelected(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+                return Settings(context).showsUsb()
+            }
+            val deviceContext = context.createDeviceProtectedStorageContext()
+            val prefs = deviceContext.getSharedPreferences(DEVICE_PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getBoolean(KEY_USB_SELECTED, true)
+        }
+
+        fun syncUsbSelectedToDeviceStorage(context: Context, selected: Boolean) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val deviceContext = context.createDeviceProtectedStorageContext()
+                deviceContext.getSharedPreferences(DEVICE_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_USB_SELECTED, selected)
                     .apply()
             }
         }

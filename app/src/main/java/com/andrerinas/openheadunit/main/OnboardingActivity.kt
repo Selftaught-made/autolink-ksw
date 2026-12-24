@@ -147,6 +147,17 @@ class OnboardingActivity : BaseActivity() {
     private val carPlayIdentityLauncher = registerForActivityResult(OpenAnyFiles()) { uris ->
         if (uris.isNotEmpty()) importCarPlayIdentity(uris)
     }
+    private val carPlayIdentityGetContentLauncher = registerForActivityResult(OpenAnyFiles(forceGetContent = true)) { uris ->
+        if (uris.isNotEmpty()) importCarPlayIdentity(uris)
+    }
+    private val carPlayIdentityStorageLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalPickerDialog
+            .handleStoragePermissionResult(this, granted) {
+                openLocalCarPlayIdentityPicker()
+            }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -466,13 +477,7 @@ class OnboardingActivity : BaseActivity() {
             val storable = com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityFile.storable(this@OnboardingActivity)
             isEnabled = storable
             setOnClickListener {
-                if (storable) {
-                    try {
-                        carPlayIdentityLauncher.launch("*/*")
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        ToastUtils.showToast(this@OnboardingActivity, R.string.carplay_native_import_no_picker, Toast.LENGTH_LONG, force = true)
-                    }
-                }
+                if (storable) launchCarPlayIdentityPicker()
             }
         }
         updateCarPlayStep()
@@ -1629,12 +1634,55 @@ class OnboardingActivity : BaseActivity() {
         }
     }
 
+    private fun launchCarPlayIdentityPicker() {
+        val strategy = com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.chooseStrategy(
+            Build.VERSION.SDK_INT,
+            com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.canResolveOpenDocument(this),
+        )
+        if (strategy == com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.PickerStrategy.OPEN_DOCUMENT) {
+            try {
+                carPlayIdentityLauncher.launch("*/*")
+                return
+            } catch (_: android.content.ActivityNotFoundException) {
+                // Fall through to local fallback below.
+            }
+        }
+        launchCarPlayIdentityLocalFallback()
+    }
+
+    private fun launchCarPlayIdentityLocalFallback() {
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.S_V2 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            carPlayIdentityStorageLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+        } else {
+            openLocalCarPlayIdentityPicker()
+        }
+    }
+
+    private fun openLocalCarPlayIdentityPicker() {
+        if (isFinishing) return
+        com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalPickerDialog.show(
+            context = this,
+            onFilesSelected = { uris -> importCarPlayIdentity(uris) },
+            onTryGetContent = {
+                try {
+                    carPlayIdentityGetContentLauncher.launch("*/*")
+                } catch (_: android.content.ActivityNotFoundException) {
+                    ToastUtils.showToast(this, R.string.carplay_native_import_no_picker, Toast.LENGTH_LONG, force = true)
+                }
+            },
+        )
+    }
+
     private fun importCarPlayIdentity(uris: List<android.net.Uri>) {
         val appContext = applicationContext
         val base64: (String) -> ByteArray = { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
         lifecycleScope.launch {
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val files = uris.map { uri -> appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                val files = uris.map { uri ->
+                    runCatching { appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                }
                 if (files.any { it == null || it.size > 64 * 1024 }) {
                     com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityImport.Result.WrongFormat
                 } else {
@@ -1734,6 +1782,6 @@ class OnboardingActivity : BaseActivity() {
         private const val AUDIO_BACKEND_AUDIOTRACK = "AudioTrack"
         // Names the car step offers that are not car brands: the head unit make itself and
         // the app's own name. Lowercase, compared against a lowercased input.
-        private val NOT_A_MANUFACTURER = setOf("google", "open headunit")
+        private val NOT_A_MANUFACTURER = setOf("google", "open headunit", "autolink")
     }
 }

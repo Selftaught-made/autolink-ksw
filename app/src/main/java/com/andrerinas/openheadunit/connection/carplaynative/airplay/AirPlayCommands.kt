@@ -10,6 +10,13 @@ import com.andrerinas.openheadunit.connection.carplaynative.codec.PlistValue
 object AirPlayCommands {
     const val TYPE_HID = "hidSendReport"
     const val TYPE_KEY_FRAME = "forceKeyFrame"
+    const val TYPE_NIGHT_MODE = "setNightMode"
+
+    /** CR7-11: live night-mode toggle on the event channel (matches xcertplay AirPlaySession.kt). */
+    fun setNightMode(nightMode: Boolean): PlistValue.Dict = PlistValue.dict(
+        "type" to PlistValue.Text(TYPE_NIGHT_MODE),
+        "params" to PlistValue.dict("nightMode" to PlistValue.Bool(nightMode)),
+    )
 
     /** [uid] is a HID device uid; the plist holds it as lower-case hex. */
     fun hidSendReport(uid: Long, report: ByteArray): PlistValue.Dict = PlistValue.dict(

@@ -24,12 +24,26 @@ import java.util.Calendar
 class NightModeManager(
     private val context: Context,
     private val settings: Settings,
-    private val onUpdate: (Boolean) -> Unit
+    private val onUpdate: (Boolean) -> Unit,
+    /** CR7-11: when true (CarPlay instance), unresolved sensor/signal readings suppress live emission instead of sending a bogus false. */
+    private val suppressUnresolved: Boolean = false,
+    /** CR7-11 / O8: when true (CarPlay instance), Auto without a stored/fixed place follows Android dark mode until a location arrives. */
+    private val fallbackSystemWhenNoPlaceInAuto: Boolean = false,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val systemDarkProvider: () -> Boolean = {
+        (Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    },
 ) : SensorEventListener {
 
-    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
-    private var nightModeCalculator = NightMode(settings, false)
+    constructor(
+        context: Context,
+        settings: Settings,
+        onUpdate: (Boolean) -> Unit,
+    ) : this(context = context, settings = settings, onUpdate = onUpdate, suppressUnresolved = false)
+
+    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private val lightSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)
+    private var nightModeCalculator = NightMode(settings, false, clockMs)
     
     // State
     private var lastEmittedValue: Boolean? = null
@@ -40,6 +54,7 @@ class NightModeManager(
     private var isObserverRegistered = false
     private var isCarSignalObserverRegistered = false
     private var isSystemCallbacksRegistered = false
+    private var isLocationPrefListenerRegistered = false
     private var themeSignalUri: android.net.Uri? = null
     
     private val handler = Handler(Looper.getMainLooper())
@@ -87,15 +102,29 @@ class NightModeManager(
         override fun onLowMemory() {}
     }
 
+    /** CR7-11 / O8: switches CarPlay Auto immediately when the first real GPS fix is stored, independent of receiver order. */
+    private val locationPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if ((key == "last-loc-latitude" || key == "last-loc-longitude") && hasUsableAutoPlace()) {
+            val oldLux = currentLux
+            val oldBright = currentBrightness
+            nightModeCalculator = NightMode(settings, true, clockMs)
+            nightModeCalculator.currentLux = oldLux
+            nightModeCalculator.currentBrightness = oldBright
+            refreshListeners()
+            update(debounce = false)
+        }
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == LocationUpdateIntent.action) {
                 // Keep the sensor values when recreating the calculator
                 val oldLux = currentLux
                 val oldBright = currentBrightness
-                nightModeCalculator = NightMode(settings, true)
+                nightModeCalculator = NightMode(settings, true, clockMs)
                 nightModeCalculator.currentLux = oldLux
                 nightModeCalculator.currentBrightness = oldBright
+                if (fallbackSystemWhenNoPlaceInAuto) refreshListeners()
             }
             update()
         }
@@ -108,6 +137,13 @@ class NightModeManager(
         }
         
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        if (fallbackSystemWhenNoPlaceInAuto && !isLocationPrefListenerRegistered) {
+            runCatching {
+                context.getSharedPreferences(Settings.PREFS_NAME, Context.MODE_PRIVATE)
+                    .registerOnSharedPreferenceChangeListener(locationPrefListener)
+                isLocationPrefListenerRegistered = true
+            }
+        }
         
         // Initial setup of sensors/observers based on current settings
         refreshListeners()
@@ -121,7 +157,7 @@ class NightModeManager(
     fun stop() {
         try { context.unregisterReceiver(receiver) } catch (e: Exception) {}
         if (isSensorRegistered) {
-            sensorManager.unregisterListener(this)
+            sensorManager?.unregisterListener(this)
             isSensorRegistered = false
         }
         if (isObserverRegistered) {
@@ -136,6 +172,13 @@ class NightModeManager(
             context.unregisterComponentCallbacks(systemThemeCallbacks)
             isSystemCallbacksRegistered = false
         }
+        if (isLocationPrefListenerRegistered) {
+            runCatching {
+                context.getSharedPreferences(Settings.PREFS_NAME, Context.MODE_PRIVATE)
+                    .unregisterOnSharedPreferenceChangeListener(locationPrefListener)
+            }
+            isLocationPrefListenerRegistered = false
+        }
         if (themeSignalUri != null) {
             context.contentResolver.unregisterContentObserver(themeSignalObserver)
             themeSignalUri = null
@@ -145,7 +188,7 @@ class NightModeManager(
 
     fun resendCurrentState() {
         // Force a fresh check and SEND even if value hasn't changed (e.g. new connection)
-        nightModeCalculator = NightMode(settings, true)
+        nightModeCalculator = NightMode(settings, true, clockMs)
         nightModeCalculator.currentLux = currentLux
         nightModeCalculator.currentBrightness = currentBrightness
         
@@ -154,16 +197,28 @@ class NightModeManager(
         update(debounce = false)
     }
 
+    /** CR7-11: single source of truth for connect `/info` value; falls back to last known value or Android dark mode if unresolved. */
+    fun resolveNowForConnect(): Boolean {
+        nightModeCalculator = NightMode(settings, settings.hasStoredLastKnownLocation, clockMs).also {
+            it.currentLux = currentLux
+            it.currentBrightness = currentBrightness
+        }
+        return evaluateNightMode() ?: lastEmittedValue ?: systemDarkProvider()
+    }
+
+    private fun hasUsableAutoPlace(): Boolean =
+        settings.useFixedSunriseLocation || settings.hasStoredLastKnownLocation
+
     private fun refreshListeners() {
         // 1. Light Sensor
         if (settings.nightMode == Settings.NightMode.LIGHT_SENSOR) {
-            if (!isSensorRegistered && lightSensor != null) {
+            if (!isSensorRegistered && lightSensor != null && sensorManager != null) {
                 sensorManager.registerListener(this, lightSensor, SensorManager.SENSOR_DELAY_NORMAL)
                 isSensorRegistered = true
             }
         } else {
             if (isSensorRegistered) {
-                sensorManager.unregisterListener(this)
+                sensorManager?.unregisterListener(this)
                 isSensorRegistered = false
             }
         }
@@ -228,8 +283,10 @@ class NightModeManager(
             }
         }
 
-        // 4. System dark theme
-        if (settings.nightMode == Settings.NightMode.SYSTEM) {
+        // 4. System dark theme (also observed when CarPlay Auto has no place yet, until a location arrives)
+        val needsSystemCallbacks = settings.nightMode == Settings.NightMode.SYSTEM ||
+            (fallbackSystemWhenNoPlaceInAuto && settings.nightMode == Settings.NightMode.AUTO && !hasUsableAutoPlace())
+        if (needsSystemCallbacks) {
             if (!isSystemCallbacksRegistered) {
                 context.registerComponentCallbacks(systemThemeCallbacks)
                 isSystemCallbacksRegistered = true
@@ -242,30 +299,23 @@ class NightModeManager(
         }
     }
 
-    // Made public so Service can force an update
-    fun update(debounce: Boolean = true) {
-        var isNight = false
+    /** Evaluates the current night mode, returning null only when [suppressUnresolved] is enabled and the source has no real reading yet. */
+    private fun evaluateNightMode(): Boolean? {
         val threshold = settings.nightModeThresholdLux
         val thresholdBrightness = settings.nightModeThresholdBrightness
 
-        when (settings.nightMode) {
+        return when (settings.nightMode) {
             Settings.NightMode.LOCATION -> {
-                // Dark/light depending on the saved place the device is inside, or the
-                // user's outside-places default when outside all of them.
-                isNight = com.andrerinas.openheadunit.location.GeofenceLocation
+                com.andrerinas.openheadunit.location.GeofenceLocation
                     .resolveNight(context, settings)
             }
             Settings.NightMode.LIGHT_SENSOR -> {
                 if (currentLux >= 0) {
-                    // Hysteresis Logic
                     val hyst = 10.0f // 5 Lux buffer
                     val currentIsNight = lastEmittedValue ?: false
-                    
-                    isNight = if (currentIsNight) {
-                        currentLux < (threshold + hyst)
-                    } else {
-                        currentLux < threshold
-                    }
+                    if (currentIsNight) currentLux < (threshold + hyst) else currentLux < threshold
+                } else {
+                    if (suppressUnresolved) null else false
                 }
             }
             Settings.NightMode.SCREEN_BRIGHTNESS -> {
@@ -273,55 +323,60 @@ class NightModeManager(
                 if (currentBrightness >= 0) {
                     val hyst = 10
                     val currentIsNight = lastEmittedValue ?: false
-
-                    isNight = if (currentIsNight) {
+                    val isNight = if (currentIsNight) {
                         currentBrightness < (thresholdBrightness + hyst)
                     } else {
                         currentBrightness < thresholdBrightness
                     }
                     AppLog.d("NightModeManager: SCREEN_BRIGHTNESS brightness=$currentBrightness threshold=$thresholdBrightness isNight=$isNight")
+                    isNight
                 } else {
                     AppLog.w("NightModeManager: SCREEN_BRIGHTNESS read failed; keeping previous state")
-                    isNight = lastEmittedValue ?: false
+                    if (suppressUnresolved) null else (lastEmittedValue ?: false)
                 }
             }
             Settings.NightMode.CAR_SIGNAL -> {
-                // Many Chinese aftermarket head units (e.g. OLEDPRO) expose the car's
-                // ILL+ headlight signal as Settings.System.car_mode.
                 val carMode = try {
                     SystemSettings.System.getInt(context.contentResolver, "car_mode")
                 } catch (_: Exception) { -1 }
                 if (carMode >= 0) {
-                    isNight = settings.resolveCarSignalNight(carMode)
+                    val isNight = settings.resolveCarSignalNight(carMode)
                     AppLog.d("NightModeManager: CAR_SIGNAL car_mode=$carMode invert=${settings.carSignalInvert} isNight=$isNight")
+                    isNight
                 } else {
                     AppLog.w("NightModeManager: CAR_SIGNAL key 'car_mode' not present; keeping previous state")
-                    isNight = lastEmittedValue ?: false
+                    if (suppressUnresolved) null else (lastEmittedValue ?: false)
                 }
             }
             Settings.NightMode.SYSTEM_SIGNAL -> {
                 val profile = settings.themeSignalProfile
                 val value = profile?.read(context.contentResolver)
-                // A value the profile does not know falls back to the wallpaper's dark-theme
-                // hint, then to what was last sent.
                 val resolved = profile?.resolve(value)
                     ?: ThemeSignalProfile.wallpaperIsDark(context).takeIf { profile != null }
-                isNight = resolved ?: lastEmittedValue ?: false
-                AppLog.d("NightModeManager: SYSTEM_SIGNAL key=${profile?.key} value=$value resolved=$resolved isNight=$isNight")
+                AppLog.d("NightModeManager: SYSTEM_SIGNAL key=${profile?.key} value=$value resolved=$resolved")
+                if (resolved != null) resolved else if (suppressUnresolved) null else (lastEmittedValue ?: false)
             }
             Settings.NightMode.SYSTEM -> {
-                // Resources.getSystem() rather than the context's resources: the app theme's
-                // AppCompatDelegate.setDefaultNightMode override can leak into app-level resources.
-                val uiMode = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                isNight = uiMode == Configuration.UI_MODE_NIGHT_YES
-                AppLog.d("NightModeManager: SYSTEM uiMode=$uiMode isNight=$isNight")
+                val isNight = systemDarkProvider()
+                AppLog.d("NightModeManager: SYSTEM isNight=$isNight")
+                isNight
             }
-            // Delegate to standard calculator for other modes (Auto, Day, Night, Manual)
+            Settings.NightMode.AUTO -> {
+                if (fallbackSystemWhenNoPlaceInAuto && !hasUsableAutoPlace()) {
+                    systemDarkProvider()
+                } else {
+                    nightModeCalculator.current
+                }
+            }
             else -> {
-                // Ensure calculator has latest settings reference/values
-                isNight = nightModeCalculator.current
+                nightModeCalculator.current
             }
         }
+    }
+
+    // Made public so Service can force an update
+    fun update(debounce: Boolean = true) {
+        val isNight = evaluateNightMode() ?: return
 
         // Apply
         if (debounce) {

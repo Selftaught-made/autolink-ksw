@@ -98,7 +98,7 @@ class GpsLocation constructor(private val context: Context): LocationListener {
                 LocationManager.GPS_PROVIDER, UPDATE_INTERVAL_MS, 0f, this
             )
             val location = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-            AppLog.i("Last known location:  ${location?.toString() ?: "Unknown"}")
+            AppLog.i(formatLastKnownLocationLog(location))
             requested = true
             subscribedAtMs = SystemClock.elapsedRealtime()
             handler.postDelayed(periodicResend, RESEND_INTERVAL_MS)
@@ -165,11 +165,23 @@ class GpsLocation constructor(private val context: Context): LocationListener {
         handler.removeCallbacks(periodicResend)
     }
 
-    private companion object {
+    internal companion object {
         const val UPDATE_INTERVAL_MS = 1000L
         const val RESEND_INTERVAL_MS = 3000L
 
         /** How stale the last real fix may be before a resend stops standing in for it. */
         const val RESEND_MAX_AGE_MS = 60_000L
+
+        /** F6: logs only whether a cached GPS location exists and its age — never coordinates. */
+        fun formatLastKnownLocationLog(location: Location?, nowWallMs: Long = System.currentTimeMillis()): String {
+            if (location == null) return "GpsLocation: last known location unavailable"
+            val timeMs = location.time
+            val ageText = if (timeMs > 0L && nowWallMs >= timeMs) {
+                "age=${(nowWallMs - timeMs) / 1000}s"
+            } else {
+                "age=unknown"
+            }
+            return "GpsLocation: last known location present ($ageText)"
+        }
     }
 }

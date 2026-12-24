@@ -1608,6 +1608,17 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             )
         ) {
             coveredByOtherApp = true
+        } else if (MainActivity.isForeground &&
+            !userMovedToHome &&
+            !isFinishing &&
+            !isChangingConfigurations &&
+            !App.isPiPActive &&
+            commManager.isConnected &&
+            CarLauncherManager.isDefaultLauncher(this)
+        ) {
+            // Left projection straight to our own Home / driver tiles (e.g. Navigation button or
+            // launcher HOME) on backends whose surface survives onStop (TextureView/GLES).
+            commManager.send(VideoFocusEvent(gain = false, unsolicited = false))
         }
         if (isDestroyedSafely()) return
         if (!DecoderCoverPolicy.shouldReleaseOnCover(App.isPiPActive, isChangingConfigurations)) return
@@ -2565,6 +2576,9 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         val isHome = CarLauncherManager.isDefaultLauncher(this)
         userMovedToHome = true
         coveredByOtherApp = false
+        if (commManager.isConnected) {
+            commManager.send(VideoFocusEvent(gain = false, unsolicited = false))
+        }
         val startMain = if (isHome) {
             Intent(this, MainActivity::class.java).apply {
                 action = Intent.ACTION_MAIN
@@ -2702,6 +2716,16 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     } catch (e: Exception) {
         AppLog.w("AapProjectionActivity: Could not read the audio mode: ${e.message}")
         android.media.AudioManager.MODE_NORMAL
+    }
+
+    private fun isCallScreenActive(): Boolean {
+        val kswCalling = com.andrerinas.openheadunit.connection.carplaynative.ksw.KswSettingsCallCache
+            .readCalling(applicationContext.contentResolver) ==
+            com.andrerinas.openheadunit.connection.carplaynative.ksw.KswSettingsCallCache.CallingRead.ACTIVE
+        if (kswCalling) return true
+        return SelfModeCallRaisePolicy.isCallish(
+            audioModeOrNormal(), MicRecorder.holdsCommunicationMode, isCallRaiseSelfMode()
+        )
     }
 
     /**
@@ -3104,19 +3128,25 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         AppLog.i("SurfaceCallback: onSurfaceDestroyed. Surface: $surface")
         isSurfaceSet = false
         val nowMs = SystemClock.elapsedRealtime()
+        val reverseCameraActive = ReverseCameraHold.process.status(nowMs) == ReverseCameraHold.Status.REVERSE
+        val callScreenActive = isCallScreenActive()
         if (VideoFocusReleasePolicy.shouldReleaseOnSurfaceLost(
                 coverFollowsTouch = VideoFocusReleasePolicy.coverFollowsTouch(lastProjectionTouchMs, nowMs),
                 sessionConnected = commManager.isConnected,
                 activityEnding = isFinishing || isChangingConfigurations,
                 pipActive = App.isPiPActive,
                 focusCycleInFlight = focusCycleGainPending,
+                userMovedToHome = userMovedToHome || MainActivity.isForeground,
+                reverseCameraActive = reverseCameraActive,
+                callScreenActive = callScreenActive,
             )
         ) {
             commManager.send(VideoFocusEvent(gain = false, unsolicited = false))
         } else {
             AppLog.i(
-                "AapProjectionActivity: the surface went away ${nowMs - lastProjectionTouchMs}ms after " +
-                    "a touch - holding video focus so Android Auto keeps its keyboard up"
+                "AapProjectionActivity: holding video focus on surface loss " +
+                    "(reverseCamera=$reverseCameraActive, callScreen=$callScreenActive, " +
+                    "msSinceTouch=${if (lastProjectionTouchMs > 0L) nowMs - lastProjectionTouchMs else -1L})"
             )
         }
         videoDecoder.detachSurfaceIfCurrent(surface, DecoderStopPolicy.REASON_SURFACE_DESTROYED)
@@ -3333,6 +3363,9 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         if (ProjectionKeyPolicy.isHomeKey(event.keyCode)) {
             if (action == KeyEvent.ACTION_DOWN) {
                 AppLog.i("AapProjectionActivity: KEYCODE_HOME pressed -> returning to App Home")
+                if (commManager.isConnected) {
+                    commManager.send(VideoFocusEvent(gain = false, unsolicited = false))
+                }
                 returnToAppHome(this)
             }
             return true
@@ -3386,6 +3419,9 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         if (ProjectionKeyPolicy.isHomeKey(keyCode)) {
             if (isPress) {
                 AppLog.i("AapProjectionActivity: KEYCODE_HOME broadcast received -> returning to App Home")
+                if (commManager.isConnected) {
+                    commManager.send(VideoFocusEvent(gain = false, unsolicited = false))
+                }
                 returnToAppHome(this)
             }
             return

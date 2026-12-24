@@ -248,13 +248,13 @@ class ClaudeR4AuditRemediationTest {
                     val answered = CountDownLatch(1)
                     val afterEnqueue = CountDownLatch(1)
                     val mockCb = mock<KswCallBack>()
-                    whenever(mockCb.callAddress(any(), any(), anyOrNull(), any(), anyOrNull(), any())).thenAnswer { inv ->
+                    whenever(mockCb.callAddressWithResult(any(), any(), anyOrNull(), any(), anyOrNull(), any(), anyOrNull(), any())).thenAnswer { inv ->
                         @Suppress("UNCHECKED_CAST")
-                        val done = inv.getArgument<(Boolean) -> Unit>(5)
-                        // Force the exact race order: dial completes and invokes done(true) BEFORE callAddress returns!
+                        val done = inv.getArgument<(Boolean) -> Unit>(7)
+                        // Force the exact race order: dial completes and invokes done(true) BEFORE callAddressWithResult returns!
                         done(true)
                         answered.countDown()
-                        true
+                        KswCallBack.CallAddressResult.QUEUED
                     }
                     val (service, boundBridge) = makeRealBridgeHarness(controller, mockCb, scope)
                     if (driver.protocol == ProjectionProtocol.CARPLAY) {
@@ -271,11 +271,11 @@ class ClaudeR4AuditRemediationTest {
                     shadowOf(Looper.getMainLooper()).idle()
                     assertNotNull("Attempt must still be live immediately after dial", controller.snapshot.value.activeAttempt)
 
-                    // Advance 30.5s (< 90s cap): MUST expire at 30s! Without CR4-01, a late queued report overwrites it to 90s.
-                    now.set(230_500L)
-                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(30_500L))
+                    // Advance 60.5s (< 120s cap, CR7-03): MUST expire at 60s! Without CR4-01, a late queued report overwrites it to 120s.
+                    now.set(260_500L)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60_500L))
                     assertNull(
-                        "Attempt must end 30s after dial even when done(true) fires before callAddress returns (${driver.protocol})",
+                        "Attempt must end 60s after dial even when done(true) fires before callAddressWithResult returns (${driver.protocol})",
                         controller.snapshot.value.activeAttempt,
                     )
                 }
@@ -302,9 +302,9 @@ class ClaudeR4AuditRemediationTest {
                     val callSeen = CountDownLatch(1)
                     val afterEnqueue = CountDownLatch(1)
                     val mockCb = mock<KswCallBack>()
-                    whenever(mockCb.callAddress(any(), any(), anyOrNull(), any(), anyOrNull(), any())).thenAnswer {
+                    whenever(mockCb.callAddressWithResult(any(), any(), anyOrNull(), any(), anyOrNull(), any(), anyOrNull(), any())).thenAnswer {
                         callSeen.countDown()
-                        false
+                        KswCallBack.CallAddressResult.REFUSED
                     }
                     val (service, boundBridge) = makeRealBridgeHarness(controller, mockCb, scope)
                     if (driver.protocol == ProjectionProtocol.CARPLAY) {
@@ -320,10 +320,10 @@ class ClaudeR4AuditRemediationTest {
                     }
                     shadowOf(Looper.getMainLooper()).idle()
 
-                    now.set(230_500L)
-                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(30_500L))
+                    now.set(260_500L)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60_500L))
                     assertNull(
-                        "callAddress returning false must arm 30s window instead of 90s cap (${driver.protocol})",
+                        "callAddressWithResult returning REFUSED must arm 60s window instead of 120s cap (${driver.protocol})",
                         controller.snapshot.value.activeAttempt,
                     )
                 }
@@ -596,7 +596,7 @@ class ClaudeR4AuditRemediationTest {
 
                 var restarted = false
                 var attemptEndMs: Long? = null
-                while (now.get() < 130_000L) {
+                while (now.get() < 155_000L) {
                     now.addAndGet(1_000L)
                     if (!restarted && now.get() >= 46_100L) {
                         socketMtime.set(46_100L)
@@ -688,22 +688,34 @@ class ClaudeR4AuditRemediationTest {
             cb.stop()
         }
 
-        // Manual tap on an already-active phone -> still skipped (returns false, 0 writes)!
+        // Manual tap on an already-active Android phone -> skipped immediately (returns false, 0 writes).
+        // Manual tap on a believed-connected iPhone -> waits for fresh AT#IR announcement (CR7-02); when confirmed present, 0 writes!
         run {
-            setModuleActiveAddresses(androidAddr = null, iphoneAddr = driverCp.bluetoothAddress)
+            setModuleActiveAddresses(androidAddr = driverAa.bluetoothAddress, iphoneAddr = null)
             val dials = CopyOnWriteArrayList<String>()
             KswBluetoothLine.writer = { _, bytes ->
                 dials += String(bytes)
                 true
             }
             val cb = KswCallBack(app, makeHost())
-            val tok = KswCallRetirementToken(803L)
+            val tokAa = KswCallRetirementToken(803L)
             assertFalse(
-                "Manual tap on already-active module phone must still be skipped",
-                cb.callAddress(driverCp.bluetoothAddress!!, iphone = true, retirement = tok, automatic = false),
+                "Manual tap on already-active module Android phone must be skipped immediately",
+                cb.callAddress(driverAa.bluetoothAddress!!, iphone = false, retirement = tokAa, automatic = false),
             )
             cb.lookForTest(60_000L)
             assertEquals(0, dials.size)
+
+            setModuleActiveAddresses(androidAddr = null, iphoneAddr = driverCp.bluetoothAddress)
+            val tokCp = KswCallRetirementToken(804L)
+            assertTrue(
+                "CR7-02: manual tap on believed-connected iPhone queues 1s AT#IR presence check",
+                cb.callAddress(driverCp.bluetoothAddress!!, iphone = true, retirement = tokCp, automatic = false),
+            )
+            // Fresh AT#IR announcement confirms iPhone is really there -> 0 writes!
+            KswModule.recordIphoneAnnouncement(driverCp.bluetoothAddress!!)
+            cb.lookForTest(60_100L)
+            assertEquals("Confirmed-present iPhone must receive 0 AT#CC writes", 0, dials.size)
             cb.stop()
             setModuleActiveAddresses(null, null)
         }

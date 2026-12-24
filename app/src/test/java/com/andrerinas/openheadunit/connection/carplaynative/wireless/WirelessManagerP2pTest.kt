@@ -3,6 +3,7 @@ package com.andrerinas.openheadunit.connection.carplaynative.wireless
 
 import android.app.Application
 import android.content.Context
+import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pGroup
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Looper
@@ -71,6 +72,7 @@ class WirelessManagerP2pTest {
             doAnswer { (it.getArgument<WifiP2pManager.GroupInfoListener>(1)).onGroupInfoAvailable(group); null }
                 .whenever(manager).requestGroupInfo(any(), any())
             doAnswer { creates.add(it.getArgument(1)); null }.whenever(manager).createGroup(any(), any<WifiP2pManager.ActionListener>())
+            doAnswer { creates.add(it.getArgument(2)); null }.whenever(manager).createGroup(any(), any<WifiP2pConfig>(), any())
             doAnswer { removes.add(it.getArgument(1)); null }.whenever(manager).removeGroup(any(), any())
         }
     }
@@ -186,7 +188,7 @@ class WirelessManagerP2pTest {
         assertFalse(started.get(20, TimeUnit.SECONDS).getOrThrow())
         verify(p2p.channels.single(), times(1)).close()
         assertTrue(p2p.removes.isEmpty())
-        verify(p2p.manager, times(1)).createGroup(any(), any<WifiP2pManager.ActionListener>())
+        verify(p2p.manager, times(1)).createGroup(any(), any<WifiP2pConfig>(), any())
     }
 
     @Test(timeout = 60_000)

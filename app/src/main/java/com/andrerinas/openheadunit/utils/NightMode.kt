@@ -5,8 +5,12 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class NightMode(private val settings: Settings, val hasGPSLocation: Boolean) {
-    private val calculator = NightModeCalculator(settings)
+class NightMode(
+    private val settings: Settings,
+    val hasGPSLocation: Boolean,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+) {
+    private val calculator = NightModeCalculator(settings, clockMs)
     var currentLux: Float = -1f
     var currentBrightness: Int = -1
 
@@ -25,7 +29,7 @@ class NightMode(private val settings: Settings, val hasGPSLocation: Boolean) {
                 Settings.NightMode.DAY -> false
                 Settings.NightMode.NIGHT -> true
                 Settings.NightMode.MANUAL_TIME -> {
-                    val now = Calendar.getInstance()
+                    val now = Calendar.getInstance().apply { timeInMillis = clockMs() }
                     val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
                     val start = settings.nightModeManualStart
                     val end = settings.nightModeManualEnd
@@ -79,7 +83,10 @@ class NightMode(private val settings: Settings, val hasGPSLocation: Boolean) {
     }
 }
 
-private class NightModeCalculator(private val settings: Settings) {
+private class NightModeCalculator(
+    private val settings: Settings,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+) {
     private val twilightCalculator = TwilightCalculator()
     private val format = SimpleDateFormat("HH:mm", Locale.US)
 
@@ -95,8 +102,7 @@ private class NightModeCalculator(private val settings: Settings) {
             settings.fixedSunriseLongitude else settings.lastKnownLocation.longitude
 
     fun getCalculationInfo(): String {
-        val time = Calendar.getInstance().time
-        twilightCalculator.calculateTwilight(time.time, latitude(), longitude())
+        twilightCalculator.calculateTwilight(clockMs(), latitude(), longitude())
         
         val sunrise = if (twilightCalculator.mSunrise > 0) format.format(Date(twilightCalculator.mSunrise)) else "--:--"
         val sunset = if (twilightCalculator.mSunset > 0) format.format(Date(twilightCalculator.mSunset)) else "--:--"
@@ -105,8 +111,7 @@ private class NightModeCalculator(private val settings: Settings) {
 
     var current: Boolean = false
         get()  {
-            val time = Calendar.getInstance().time
-            twilightCalculator.calculateTwilight(time.time, latitude(), longitude())
+            twilightCalculator.calculateTwilight(clockMs(), latitude(), longitude())
             return twilightCalculator.mState == TwilightCalculator.NIGHT
         }
 

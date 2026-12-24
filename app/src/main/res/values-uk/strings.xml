@@ -92,6 +92,7 @@
     <string name="night_overlay_speed_value">%1$d км/год</string>
     <string name="night_mode">Темний режим (Android Auto)</string>
     <string name="night_mode_carplay">Темний режим (CarPlay)</string>
+    <string name="night_mode_both">Dark Mode (Android Auto &amp; CarPlay)</string>
     <string name="night_mode_help">Вибирає, коли Android Auto показує темне оформлення. Додаток повідомляє телефону «день» або «ніч», і телефон змінює свої екрани. «Авто» дотримується сходу й заходу сонця. «Сигнал фар» зчитує сигнал ILL+ на пристроях, які його передають. Інші режими працюють як у налаштуванні додатка вище.</string>
     <string name="night_mode_threshold">Поріг нічного режиму</string>
     <string name="enter_threshold_value">Введіть порогове значення</string>
@@ -243,7 +244,7 @@
     <string name="aux_output_android_display">Інший екран Android (HDMI, USB-C)</string>
     <string name="aux_output_network">Мережева трансляція</string>
     <string name="aux_output_ms912x">USB-HDMI-адаптер (MacroSilicon)</string>
-    <string name="aux_output_usb_display">USB-екран Open Headunit</string>
+    <string name="aux_output_usb_display">USB-екран AutoLink</string>
     <string name="aux_output_rtp_push">Надсилання RTP на адресу</string>
     <string name="aux_rtp_destination">Адреса приймача</string>
     <string name="aux_rtp_destination_unset">Не вказано</string>
@@ -259,9 +260,9 @@
     <string name="aux_ms912x_format">Формат пікселів адаптера</string>
     <string name="aux_ms912x_format_yuv">YUV 4:2:2 (швидше)</string>
     <string name="aux_ms912x_format_rgb">RGB (чіткіше; не для 1920x1080)</string>
-    <string name="aux_ms912x_hint_attached">Адаптер MacroSilicon підключено. Виберіть режим, у якому працює ваш екран: адаптер не масштабує зображення. Коли Android запитає, дозвольте Open Headunit відкривати адаптер за умовчанням, щоб дозвіл зберігся.</string>
+    <string name="aux_ms912x_hint_attached">Адаптер MacroSilicon підключено. Виберіть режим, у якому працює ваш екран: адаптер не масштабує зображення. Коли Android запитає, дозвольте AutoLink відкривати адаптер за умовчанням, щоб дозвіл зберігся.</string>
     <string name="aux_ms912x_hint_missing">Адаптер MacroSilicon не підключено. Функція працює з USB-HDMI-адаптерами на чипах MS9120, MS912x або MS9132 (USB ID 534d:6021, 534d:0821, 345f:9132) і потребує Android 5.0 або новішої версії.</string>
-    <string name="aux_usb_display_missing">USB-екран Open Headunit не підключено. Підійде будь-який пристрій, що підтримує протокол. Еталонний пристрій: Raspberry Pi Zero 2 W із приймачем із tools/second-screen.</string>
+    <string name="aux_usb_display_missing">USB-екран AutoLink не підключено. Підійде будь-який пристрій, що підтримує протокол. Еталонний пристрій: Raspberry Pi Zero 2 W із приймачем із tools/second-screen.</string>
     <string name="aux_usb_display_unread">USB-екран підключено, але його ще не зчитано. Натисніть нижче, щоб дозволити доступ і зчитати його розмір.</string>
     <string name="aux_usb_display_ready">USB-екран готовий: %1$dx%2$d, %3$d dpi. Цей розмір буде передано під час наступного підключення.</string>
     <string name="aux_usb_display_check">Дозволити доступ і зчитати USB-екран</string>
@@ -349,7 +350,7 @@
     <string name="usb_auto_connect_description">Автоматично підключатися до відомого USB-пристрою під час відкриття застосунку.</string>
     <string name="auto_start_bt_label">Автозапуск за Bluetooth</string>
     <string name="auto_start_overlay_missing_hint">Дозвіл «Показувати поверх інших застосунків» не надано, тому автозапуск покаже сповіщення замість відкриття екрана. Торкніться, щоб надати.</string>
-    <string name="auto_start_bt_description">Автоматично відкривати Open Headunit, коли підключається певний пристрій Bluetooth.</string>
+    <string name="auto_start_bt_description">Автоматично відкривати AutoLink, коли підключається певний пристрій Bluetooth.</string>
     <string name="auto_start_bt_help">Відкриває додаток, коли до цього пристрою підключається один із вибраних Bluetooth-пристроїв, наприклад телефон або Bluetooth автомобіля. Нічого не відбувається, поки Android Auto уже підключено, і до першого розблокування пристрою. Без дозволу «Показувати поверх додатків» додаток показує сповіщення замість екрана.</string>
     <string name="auto_start_offer_title">Запускати автоматично?</string>
     <string name="auto_start_offer_message">Запускати застосунок автоматично з цим пристроєм, %1$s?</string>
@@ -357,7 +358,7 @@
     <string name="auto_start_offer_no">Ні</string>
     <string name="auto_start_offer_countdown">Ні через %1$d с</string>
     <string name="auto_start_wifi_label">Автозапуск за Wi-Fi</string>
-    <string name="auto_start_wifi_description">Автоматично відкривати Open Headunit під час підключення до певної мережі Wi-Fi (SSID).</string>
+    <string name="auto_start_wifi_description">Автоматично відкривати AutoLink під час підключення до певної мережі Wi-Fi (SSID).</string>
     <string name="auto_start_wifi_help">Відкриває додаток, коли цей пристрій підключається до мережі Wi-Fi, указаної в рядку нижче. Нічого не відбувається, поки Android Auto уже підключено. Починаючи з Android 8, фонові обмеження можуть зупинити функцію, тому вимкніть для додатка оптимізацію акумулятора.</string>
     <string name="auto_start_wifi_ssid_label">SSID Wi-Fi</string>
     <string name="auto_start_wifi_ssid_description">Запускати лише за підключення до мережі Wi-Fi з цим SSID.</string>
@@ -367,7 +368,7 @@
     <string name="wifi_ssid_not_set">Не задано</string>
 
     <string name="listen_for_usb_attach_label">Виявляти підключені телефони/адаптери AA</string>
-    <string name="listen_for_usb_attach_description">Android може запропонувати Open Headunit для підключеного телефона або адаптера Android Auto і запам\'ятати ваш вибір. Якщо вимкнено, Android не пропонує застосунок. Скористайтеся кнопкою USB і щоразу відповідайте в діалоговому вікні.</string>
+    <string name="listen_for_usb_attach_description">Android може запропонувати AutoLink для підключеного телефона або адаптера Android Auto і запам\'ятати ваш вибір. Якщо вимкнено, Android не пропонує застосунок. Скористайтеся кнопкою USB і щоразу відповідайте в діалоговому вікні.</string>
     <string name="listen_for_usb_attach_summary">Android може запропонувати цей застосунок, коли підключено телефон чи адаптер.</string>
     <string name="auto_request_usb_permission_label">Автоматично запитувати дозвіл USB</string>
     <string name="auto_request_usb_permission_summary">Автоматично запитує доступ до USB, якщо Android не відкриває цей застосунок під час підключення.</string>
@@ -380,12 +381,12 @@
     <string name="auto_start_usb_connect_summary">Запускає Android Auto, коли підключено виявлений телефон чи адаптер.</string>
     <string name="auto_start_usb_connect_needs_detect">Спершу ввімкніть \"%1$s\" у загальних налаштуваннях.</string>
     <string name="auto_start_usb_open_label">Відкривати застосунок при підключенні</string>
-    <string name="auto_start_usb_open_description">Відкриває Open Headunit, коли підключено телефон або адаптер. Також запускає застосунок після завантаження чи пробудження, щоб знайти підключений телефон, і далі стежить після виходу.</string>
+    <string name="auto_start_usb_open_description">Відкриває AutoLink, коли підключено телефон або адаптер. Також запускає застосунок після завантаження чи пробудження, щоб знайти підключений телефон, і далі стежить після виходу.</string>
     <string name="auto_start_usb_open_summary">Відкриває застосунок, коли підключено телефон чи адаптер.</string>
     <string name="auto_start_settings">Налаштування автозапуску</string>
     <string name="auto_start_settings_description">Налаштуйте, коли застосунок запускається автоматично.</string>
     <string name="auto_start_oem_warning">Для цього пристрою може знадобитися ввімкнути автозапуск і зняти для застосунку оптимізацію акумулятора або фонові обмеження.\n\nНа головних блоках із Quick Boot (швидке завантаження) автозапуск може не працювати. Знайдіть «DuraSpeed» у системних налаштуваннях і ввімкніть там цей застосунок. На деяких головних блоках DuraSpeed приховано, тож для його пошуку може знадобитися застосунок на кшталт «Hidden Settings». Якщо DuraSpeed немає, спробуйте вимкнути Quick Boot.</string>
-    <string name="car_launcher_autostart_info">Open Headunit налаштовано як лаунчер автомобіля. Він запускається автоматично під час завантаження системи.</string>
+    <string name="car_launcher_autostart_info">AutoLink налаштовано як лаунчер автомобіля. Він запускається автоматично під час завантаження системи.</string>
     <string name="auto_start_on_boot_label">Запуск під час завантаження</string>
     <string name="auto_start_on_boot_description">Автоматично відкривати застосунок під час запуску пристрою. Для Android 10+ потрібен дозвіл «Показувати поверх інших застосунків».</string>
     <string name="auto_start_on_boot_background_label">Чекати у фоні</string>
@@ -400,7 +401,7 @@
     <string name="bt_permission_denied_title">Потрібен дозвіл Bluetooth</string>
     <string name="bt_permission_denied_message">Щоб вибрати сполучені пристрої, потрібен дозвіл Bluetooth. Надайте його в налаштуваннях застосунку.</string>
     <string name="overlay_permission_title">Дозвіл на запуск у фоні</string>
-    <string name="overlay_permission_description">Щоб Open Headunit міг автоматично відкриватися після підключення Bluetooth, увімкніть дозвіл «Показувати поверх додатків» на наступному екрані.</string>
+    <string name="overlay_permission_description">Щоб AutoLink міг автоматично відкриватися після підключення Bluetooth, увімкніть дозвіл «Показувати поверх додатків» на наступному екрані.</string>
     <string name="open_settings">Налаштування</string>
     <string name="wireless_connection_settings">Бездротове підключення</string>
     <string name="right_hand_drive">Правостороннє керування</string>
@@ -502,10 +503,10 @@
     <!-- Info Settings -->
     <string name="category_info">Інформація</string>
     <string name="about">Про застосунок і підтримка</string>
-    <string name="about_description">Отримати більше інформації про Open Headunit.</string>
+    <string name="about_description">Отримати більше інформації про AutoLink.</string>
     <string name="version">Версія</string>
     <string name="check_for_updates">Перевірити оновлення</string>
-    <string name="check_for_updates_description">Перевірити наявність новішої версії Open Headunit.</string>
+    <string name="check_for_updates_description">Перевірити наявність новішої версії AutoLink.</string>
     <string name="checking_for_updates">Перевірка оновлень…</string>
     <string name="update_available_title">Доступне оновлення</string>
     <string name="update_available_playstore_message">Доступна новіша версія (%1$s). Перейдіть у Google Play Store, щоб оновити застосунок.</string>
@@ -516,7 +517,7 @@
     <string name="open_play_store">Відкрити Play Store</string>
     <string name="open_github_releases">Відкрити GitHub Releases</string>
     <string name="download_apk">Завантажити APK</string>
-    <string name="about_title">Про Open Headunit</string>
+    <string name="about_title">Про AutoLink</string>
     <string name="copyright">© 2025-%d André Rinas</string>
 
     <!-- Safety Disclaimer -->
@@ -527,7 +528,7 @@
         <b>1. Зосередьтеся на дорозі</b><br/>
         Користування цим застосунком за кермом може відволікати й бути небезпечним. Завжди ставте безпечне водіння на перше місце та дотримуйтеся всіх місцевих правил дорожнього руху. Користуйтеся застосунком, лише коли це безпечно.<br/><br/>
         <b>2. Обмеження відповідальності</b><br/>
-        Open Headunit надається «як є», без жодних гарантій. Розробники не несуть відповідальності за аварії, пошкодження вашого автомобіля чи пристрою або правові наслідки, що виникли внаслідок використання цього програмного забезпечення.<br/><br/>
+        AutoLink надається «як є», без жодних гарантій. Розробники не несуть відповідальності за аварії, пошкодження вашого автомобіля чи пристрою або правові наслідки, що виникли внаслідок використання цього програмного забезпечення.<br/><br/>
         <b>3. Відсутність зв’язку з Google</b><br/>
         Цей проєкт є незалежною ініціативою з відкритим кодом і не пов’язаний із компанією Google LLC або брендом Android Auto, не схвалений ними та не має до них жодного стосунку.
      ]]></string>
@@ -593,7 +594,7 @@
     <string name="usb_disconnect_toast">Android Auto відключено: збій USB-з’єднання з телефоном. Якщо це трапляється часто, спробуйте інший кабель, інший USB-порт або USB-концентратор.</string>
     <string name="reset_usb_option">Скинути USB-підключення</string>
     <string name="reset_usb_timeout">USB-пристрій не знайдено. Перевірте підключення.</string>
-    <string name="notification_service_running">Open Headunit запущено</string>
+    <string name="notification_service_running">AutoLink запущено</string>
     <string name="notification_projection_active">Трансляція Android Auto активна</string>
     <string name="shortcut_connect_title">Підключити</string>
     <string name="shortcut_connect_desc">Автопідключення до останнього телефона</string>
@@ -703,7 +704,7 @@
     <string name="show_performance_overlay_description">Показує FPS, завантаження процесора, температуру та вік кадру поверх проєкції.</string>
     <string name="show_performance_overlay_help">Показує невеликий блок з поточними показниками поверх зображення Android Auto, наприклад частоту кадрів, навантаження процесора й температуру. Використовуйте його, щоб з’ясувати, чому зображення гальмує. Показники вибирають у рядках нижче. Блок показується лише на цьому пристрої, не на телефоні.</string>
     <string name="overlay_permission_required">Для автозапуску потрібен дозвіл «Показувати поверх інших додатків»</string>
-    <string name="usb_access_needed">Open Headunit не має доступу до цього USB-пристрою. Натисніть USB, щоб дозволити. Якщо для нього відкривається інший застосунок, скиньте в налаштуваннях Android параметри USB за умовчанням для цього застосунку.</string>
+    <string name="usb_access_needed">AutoLink не має доступу до цього USB-пристрою. Натисніть USB, щоб дозволити. Якщо для нього відкривається інший застосунок, скиньте в налаштуваннях Android параметри USB за умовчанням для цього застосунку.</string>
     <string name="usb_permission_denied">Дозвіл USB відхилено. Щоб підключатися автоматично, дозвольте доступ до USB.</string>
     <string name="use_white_background">Використовувати білі шпалери головного екрана</string>
     <string name="reopen_on_reconnection_label">Відкривати при повторному підключенні</string>
@@ -930,7 +931,7 @@
     <string name="carplay_native_tunnel_checking">Перевірка тунелю VPN...</string>
     <string name="carplay_native_status">Підпис Apple</string>
     <string name="carplay_native_checking">Перевірка цього пристрою...</string>
-    <string name="carplay_ksw_chip_help">Лише для пристроїв KSW. Бездротовий CarPlay без імпортованого сертифіката. Після кожного перезапуску Open Headunit на кілька секунд отримує root через власний ADB пристрою, відкриває чип Apple і закриває порт ADB у мережі WiFi Direct.</string>
+    <string name="carplay_ksw_chip_help">Лише для пристроїв KSW. Бездротовий CarPlay без імпортованого сертифіката. Після кожного перезапуску AutoLink на кілька секунд отримує root через власний ADB пристрою, відкриває чип Apple і закриває порт ADB у мережі WiFi Direct.</string>
     <string name="carplay_native_signer_chip">Підпис: чип MFi</string>
     <string name="carplay_native_signer_file">Підпис: імпортований файл</string>
     <string name="carplay_native_signer_link">Підпис: LIVI Link</string>
@@ -944,6 +945,11 @@
     <string name="carplay_native_import_corrupt">Файл пошкоджено або обрізано</string>
     <string name="carplay_native_import_wrong_format">Потрібні файли із сертифікатом PKCS#7 і незашифрованим ключем PKCS#8 (P-256 або RSA) у форматі DER або PEM</string>
     <string name="carplay_native_import_no_picker">На цьому пристрої немає вибору файлів</string>
+    <string name="carplay_native_import_local_title">Виберіть сертифікат і ключ</string>
+    <string name="carplay_native_import_local_confirm">Імпортувати</string>
+    <string name="carplay_native_import_local_none_selected">Виберіть принаймні один файл</string>
+    <string name="carplay_native_import_other_picker">Інший файловий менеджер</string>
+    <string name="carplay_native_import_local_empty">Файли сертифіката або ключа (.pem, .crt, .cer, .key, .der, .p7b) не знайдено у Завантаженнях, Документах або папці застосунку.\n\nСкопіюйте файли сюди:\n%1$s\n\nі спробуйте ще раз.</string>
 
     <!-- Brightness, quick settings, key back, backup, wireless helper QR -->
     <string name="current_brightness_reading">Поточна яскравість: %d / 255</string>
@@ -963,7 +969,7 @@
     <string name="settings_backup_saved_to">Резервну копію налаштувань збережено у:\n%1$s</string>
     <string name="share_settings_backup">Поділитися резервною копією</string>
     <string name="import_settings">Імпортувати налаштування</string>
-    <string name="import_settings_description">Відновити налаштування з резервної копії Open Headunit.</string>
+    <string name="import_settings_description">Відновити налаштування з резервної копії AutoLink.</string>
     <string name="import_settings_app_folder">Імпортувати з папки резервних копій застосунку</string>
     <string name="import_settings_downloads">Імпортувати із Завантажень</string>
     <string name="import_settings_choose_file">Виберіть файл резервної копії</string>
@@ -971,8 +977,8 @@
     <string name="settings_imported">Налаштування імпортовано: %1$d застосовано, %2$d пропущено</string>
     <string name="settings_import_failed">Не вдалося імпортувати налаштування: %1$s</string>
     <string name="no_settings_backups_title">Резервні копії не знайдено</string>
-    <string name="no_settings_backups_message">У папці резервних копій застосунку не знайдено резервних копій Open Headunit. Спочатку експортуйте копію, потім імпортуйте її звідси.</string>
-    <string name="no_settings_backups_downloads_message">У Завантаженнях не знайдено резервних копій Open Headunit. Спочатку експортуйте копію в Завантаження, потім імпортуйте її звідси.</string>
+    <string name="no_settings_backups_message">У папці резервних копій застосунку не знайдено резервних копій AutoLink. Спочатку експортуйте копію, потім імпортуйте її звідси.</string>
+    <string name="no_settings_backups_downloads_message">У Завантаженнях не знайдено резервних копій AutoLink. Спочатку експортуйте копію в Завантаження, потім імпортуйте її звідси.</string>
     <string name="no_file_picker_title">Вибір файлів недоступний</string>
     <string name="no_file_picker_message">На цьому пристрої немає сумісного засобу вибору файлів. Натомість можна скористатися Завантаженнями або папкою резервних копій застосунку.</string>
     <string name="storage_permission_denied_backup">Дозвіл на доступ до сховища не надано. Не вдалося використати Завантаження.</string>
@@ -1079,7 +1085,7 @@
     <string name="settings_search_clear">Очистити пошук</string>
     <string name="settings_search_no_results">Немає налаштувань за запитом «%1$s».</string>
     <string name="connection_mode">Режим підключення</string>
-    <string name="connection_mode_help">Вибирає, як цей пристрій підключається до телефону: USB, Wi-Fi, автономний режим або будь-яке поєднання. Головний екран і налаштування показують лише варіанти для вибраних способів. Якщо Wi-Fi не вибрано, додаток не запускає бездротове підключення у фоні.</string>
+    <string name="connection_mode_help">Вибирає, як цей пристрій підключається до телефону: USB, Wi-Fi, автономний режим або будь-яке поєднання. Головний екран і налаштування показують лише варіанти для вибраних способів. Якщо Wi-Fi не вибрано, додаток не запускає бездротове підключення у фоні. Якщо USB не вибрано, додаток не підключає вставлений у порт телефон автоматично. Для бездротового адаптера в USB-порту потрібно вибрати USB.</string>
     <string name="connection_kind_usb_cable">USB-кабель (напряму)</string>
     <string name="connection_kind_usb_wireless_adapter">USB бездротовий адаптер</string>
     <string name="connection_kind_wifi">Wi-Fi</string>
@@ -1087,7 +1093,7 @@
     <string name="onb_next">Далі</string>
     <string name="onb_skip">Пропустити</string>
     <string name="onb_ready_finish">Готово</string>
-    <string name="onb_welcome_title">Ласкаво просимо до Open Headunit</string>
+    <string name="onb_welcome_title">Ласкаво просимо до AutoLink</string>
     <string name="onb_welcome_body">Це швидке налаштування перевірить ваш пристрій і підбере найкращі параметри відео, дисплея та темного режиму. Ви завжди можете змінити все пізніше в Налаштуваннях.</string>
     <string name="onb_safety_title">Безпека понад усе</string>
     <string name="onb_safety_accept">Я прочитав(-ла) та приймаю умови</string>
@@ -1239,7 +1245,7 @@
     <string name="support_rules_connection_title">Вкажіть спосіб підключення</string>
     <string name="support_rules_connection_desc">USB-кабель, бездротовий USB-адаптер, WiFi Direct, WiFi (headunit server) або Self Mode. Якщо підключення бездротове, вкажіть модель адаптера чи донгла.</string>
     <string name="support_rules_appversion_title">Вкажіть версію застосунку</string>
-    <string name="support_rules_appversion_desc">Версію Open Headunit, яку вказано на екрані «Про застосунок і підтримка».</string>
+    <string name="support_rules_appversion_desc">Версію AutoLink, яку вказано на екрані «Про застосунок і підтримка».</string>
     <string name="support_rules_logs_title">Додайте логи одразу після того, як сталася проблема</string>
     <string name="support_rules_logs_desc">Перейдіть до Налаштувань на вкладку Додатково, увімкніть Режим налагодження в розділі Налагодження, відтворіть проблему, а потім одразу натисніть «Експортувати журнал подій» — щоб лог охопив саме той момент, а не лише запуск. Прикріпіть цей файл до свого звернення.</string>
     <string name="support_rules_search_title">Без дублікатів</string>
@@ -1261,7 +1267,7 @@
     <string name="aa174_notice_button_confirm">Зрозуміло</string>
     <string name="aa174_notice_button_guide">Відкрити інструкцію</string>
 
-    <string name="onb_vehicle_help_sideload">Якщо вибрати справжню марку автомобіля, її логотип також з\'явиться на кнопці виходу в Android Auto. Але тоді Android Auto перестане показувати додатки, установлені не з Play Store. Якщо ви користуєтеся такими додатками, залиште «Google» або «Open Headunit».</string>
+    <string name="onb_vehicle_help_sideload">Якщо вибрати справжню марку автомобіля, її логотип також з\'явиться на кнопці виходу в Android Auto. Але тоді Android Auto перестане показувати додатки, установлені не з Play Store. Якщо ви користуєтеся такими додатками, залиште «Google» або «AutoLink».</string>
     <string-array name="vehicle_brands">
         <item>Google</item>
         <item>Android</item>
@@ -1316,8 +1322,8 @@
     <string name="playback_focus_mode_help">Автоматично: Призупиняє інший програвач на магнітолі (наприклад, радіо), поки звучить Android Auto. Якщо виявиться, що це зупиняє власне відтворення на телефоні, а так буває, коли магнітола є Bluetooth-динаміком телефону, режим припиняє це робити й запам’ятовує. Виберіть цей режим ще раз, щоб спробувати знову.\n\nЗавжди: Завжди призупиняє інший звук, поки відтворюється Android Auto. Якщо музика зупиняється за секунду-дві після ввімкнення Bluetooth, поверніться до режиму «Автоматично».\n\nНіколи: Ніколи не змінює системний аудіофокус. Інший звук на магнітолі може продовжувати звучати разом з Android Auto.</string>
     <string name="playback_focus_mode_static_hint">Якщо ввімкнено «Статичний аудіофокус», це діє з моменту підключення телефону й протягом усього сеансу, а не лише під час відтворення звуку.</string>
     <string name="boot_loop_paused_title">Бездротовий запуск призупинено</string>
-    <string name="boot_loop_paused_generic">Цей пристрій тричі поспіль перезавантажився невдовзі після того, як Open Headunit запустив бездротове підключення, тому цього разу його вимкнено. USB працює. Щоб увімкнути бездротове підключення знову, відкрийте додаток.</string>
-    <string name="boot_loop_paused_native_wifi_direct">Цей пристрій тричі поспіль перезавантажився невдовзі після того, як Open Headunit запустив бездротове підключення, тому цього разу його вимкнено. На деяких магнітолах чип Wi-Fi виводить із ладу всю систему, коли телефон приєднується до мережі WiFi Direct. Спробуйте перемкнути режим Android Auto на точку доступу магнітоли. USB працює.</string>
+    <string name="boot_loop_paused_generic">Цей пристрій тричі поспіль перезавантажився невдовзі після того, як AutoLink запустив бездротове підключення, тому цього разу його вимкнено. USB працює. Щоб увімкнути бездротове підключення знову, відкрийте додаток.</string>
+    <string name="boot_loop_paused_native_wifi_direct">Цей пристрій тричі поспіль перезавантажився невдовзі після того, як AutoLink запустив бездротове підключення, тому цього разу його вимкнено. На деяких магнітолах чип Wi-Fi виводить із ладу всю систему, коли телефон приєднується до мережі WiFi Direct. Спробуйте перемкнути режим Android Auto на точку доступу магнітоли. USB працює.</string>
     <string name="vehicle_make_hint">Якщо вказати справжню марку автомобіля, її логотип з\'явиться на кнопці виходу з Android Auto, але Android Auto перестане показувати додатки, установлені не з Google Play. Поверніть значення «Google», щоб ці додатки знову відображалися.</string>
     <string name="external_bt_nativeaa">Native Wireless не може працювати на цьому пристрої</string>
     <string name="external_bt_nativeaa_desc">Телефон сполучається з власним модулем Bluetooth цього пристрою (%1$s), а не з Bluetooth, який Android надає додаткам, тому початкове узгодження бездротового зв\'язку до нього не дійде.\n\nЦей додаток може звернутися до модуля лише через службу ZJ/ZLink, яку на цьому пристрої не запущено. Скористайтеся USB або режимом Wi-Fi.</string>
@@ -1586,15 +1592,15 @@
     <string name="external_power_screen_off_label">Також вимикати екран</string>
     <string name="external_power_screen_off_description">Затемнює екран, коли живлення відсутнє, після завершення сеансу або коли нічого не підключено, і вмикає його, коли живлення повертається.</string>
     <string name="external_power_screen_off_summary">Гасить екран, поки немає живлення.</string>
-    <string name="external_power_grant_label">Дозволити Open Headunit вимикати екран</string>
+    <string name="external_power_grant_label">Дозволити AutoLink вимикати екран</string>
     <string name="external_power_grant_allowed">Дозволено</string>
     <string name="external_power_grant_missing">Не дозволено</string>
     <string name="external_power_grant_uninstall_hint">Android блокує видалення, поки це дозволено. Вимкніть дозвіл тут, перш ніж видаляти додаток.</string>
-    <string name="external_power_grant_explanation">Open Headunit використовує це лише для вимкнення екрана. Він не може розблокувати пристрій чи щось зчитувати.</string>
+    <string name="external_power_grant_explanation">AutoLink використовує це лише для вимкнення екрана. Він не може розблокувати пристрій чи щось зчитувати.</string>
     <string name="external_power_grant_remove_message">Видалити дозвіл на вимкнення екрана?</string>
     <string name="external_power_grant_remove">Видалити</string>
     <string name="screen_off_admin_label">Вимкнути екран</string>
-    <string name="screen_off_admin_description">Дозволяє Open Headunit вимикати екран, коли зникає зовнішнє живлення.</string>
+    <string name="screen_off_admin_description">Дозволяє AutoLink вимикати екран, коли зникає зовнішнє живлення.</string>
     <string name="audio_stream_vendor_format">%1$s (%2$d)</string>
     <string name="debug_video_fault_injection">Імітація збоїв відео</string>
     <string name="debug_video_fault_injection_help">Лише для тестів. Навмисно псує вхідне відео, щоб перевірити, як додаток відновлюється. Кожен режим видаляє або приховує іншу частину кадру. Журнал записує кожен збій. Застосовується під час наступного підключення. Для звичайної роботи залиште «Off», бо зображення розсипається.</string>
@@ -1639,8 +1645,8 @@
     <string name="device_specific_pause_projection_reverse_tengshi_help">Android Auto залишається за зображенням камери, поки автомобіль їде заднім ходом, і повертається після цього. Для цього виправлення потрібна служба MainUI пристрою.</string>
     <string name="device_specific_pause_projection_reverse_help">Поки автомобіль їде заднім ходом, додаток звільняє відеофокус Android Auto, щоб показати камеру заднього виду. Коли задній хід закінчується, проєкція повертається. Додаток зчитує передачу з MCU пристрою, тому виправлення працює лише там, де додаток має доступ до MCU.</string>
     <string name="pref_enable_floating_button_title">Плаваюча кнопка запуску</string>
-    <string name="pref_enable_floating_button_summary">Показує кнопку для повернення до Open Headunit.</string>
-    <string name="pref_enable_floating_button_help">Відображає плаваючу кнопку поверх штатного лаунчера та інших програм для швидкого повернення до Open Headunit.</string>
+    <string name="pref_enable_floating_button_summary">Показує кнопку для повернення до AutoLink.</string>
+    <string name="pref_enable_floating_button_help">Відображає плаваючу кнопку поверх штатного лаунчера та інших програм для швидкого повернення до AutoLink.</string>
     <string name="pref_floating_button_connection_status_title">Індикатор стану підключення</string>
     <string name="pref_floating_button_connection_status_summary">Робить кнопку блідішою, поки підключено телефон.</string>
     <string name="pref_floating_button_connection_status_help" formatted="false">Коли телефон не підключено, використовує прозорість при відключенні, а коли підключено, плавно переходить до прозорості плаваючої кнопки. При 0% кнопка прихована й пропускає дотики.</string>
@@ -1673,12 +1679,12 @@
     <string name="oem_app_management">Керування конфліктами додатків OEM (ADB)</string>
     <string name="oem_app_management_help">Знаходить заводські додатки на цьому пристрої, які перехоплюють USB- або Bluetooth-підключення раніше за цей додаток. Кожен із них можна вимкнути й зупинити або пізніше відновити. Для цього потрібні root або ADB через мережу на порту 5555 цього пристрою. Один із параметрів вимикає ці додатки під час кожного запуску цього додатка.</string>
     <string name="oem_app_management_desc">Виявлення та вимкнення конфліктних додатків (Zlink, AutoKit тощо).</string>
-    <string name="oem_app_explanation">Фабричні додатки головного пристрою (наприклад, Zlink, AutoKit, SpeedPlay) часто перехоплюють підключення USB і Bluetooth, через що Open Headunit не може підключитися. Їх можна вимкнути через Root або Self-ADB (порт 5555).</string>
+    <string name="oem_app_explanation">Фабричні додатки головного пристрою (наприклад, Zlink, AutoKit, SpeedPlay) часто перехоплюють підключення USB і Bluetooth, через що AutoLink не може підключитися. Їх можна вимкнути через Root або Self-ADB (порт 5555).</string>
     <string name="oem_app_backend_root">Метод виконання: Доступний Root (su)</string>
     <string name="oem_app_backend_adb">Метод виконання: Self-ADB (127.0.0.1:5555) підключено</string>
     <string name="oem_app_backend_none">Метод виконання: немає. Увімкніть бездротове налагодження або виконайте команду «adb tcpip 5555»</string>
     <string name="oem_app_autokill_switch">Автоматично вимикати конфліктні додатки OEM під час запуску</string>
-    <string name="oem_app_autokill_switch_desc">Зупиняє відомі конфліктні додатки та фонові служби щоразу, коли запускається Open Headunit.</string>
+    <string name="oem_app_autokill_switch_desc">Зупиняє відомі конфліктні додатки та фонові служби щоразу, коли запускається AutoLink.</string>
     <string name="oem_app_autokill_enabled">Автоматичне вимкнення активне</string>
     <string name="oem_app_none_detected">Конфліктних додатків OEM не виявлено.</string>
     <string name="oem_app_btn_commands">Команди</string>
@@ -1757,7 +1763,7 @@
     <string name="native_aa_wake_remeasure_done">Пробудження Bluetooth буде виміряно знову під час наступного підключення.</string>
     <string name="pref_enable_car_launcher_title">Використовувати як лаунчер авто</string>
     <string name="pref_enable_car_launcher_summary">Відкриває застосунок кнопкою «Додому».</string>
-    <string name="pref_enable_car_launcher_help">Реєструє Open Headunit як додаток головного екрана, щоб він відкривався, коли натискають кнопку «Головна» на авто або магнітолі.</string>
+    <string name="pref_enable_car_launcher_help">Реєструє AutoLink як додаток головного екрана, щоб він відкривався, коли натискають кнопку «Головна» на авто або магнітолі.</string>
     <string name="pref_set_default_launcher_title">Типовий застосунок головного екрана</string>
     <string name="pref_set_default_launcher_help">Показує, чи цей додаток призначено типовим головним додатком (Home) цього пристрою. Торкніться, щоб попросити систему призначити його. Кнопка «Додому» відкриває цей додаток, лише поки він вибраний типовим.</string>
     <string name="pref_default_launcher_status_active">Активно (торкніться, щоб керувати)</string>
@@ -1846,9 +1852,9 @@
     <string name="home_shortcut_badge">Ярлик</string>
     <string name="app_drawer_tab_shortcuts">Ярлики</string>
     <string name="home_show_favorite_apps">Улюблені програми на головному екрані</string>
-    <string name="home_show_favorite_apps_description">Ваші улюблені програми під головною кнопкою, коли Open Headunit є вашим лаунчером</string>
+    <string name="home_show_favorite_apps_description">Ваші улюблені програми під головною кнопкою, коли AutoLink є вашим лаунчером</string>
     <string name="home_show_widgets">Віджети на головному екрані</string>
-    <string name="home_show_widgets_description">Ваші віджети, їхні сторінки та плитка «Додати віджет», коли Open Headunit є вашим лаунчером</string>
+    <string name="home_show_widgets_description">Ваші віджети, їхні сторінки та плитка «Додати віджет», коли AutoLink є вашим лаунчером</string>
     <string name="home_surface_opacity">Прозорість панелей</string>
     <string name="home_surface_opacity_description">Зменште значення, щоб фонове зображення проглядало крізь панелі й кнопки головного екрана.</string>
     <string name="home_show_clock">Дата і час на головному екрані</string>
@@ -1872,12 +1878,12 @@
     <string name="home_widget_fallback_title">Віджет</string>
     <!-- Onboarding wizard: car launcher step -->
     <string name="onb_launcher_title">Лаунчер авто</string>
-    <string name="onb_launcher_help">Open Headunit може бути головним екраном пристрою, тож він з\'являється при вмиканні та натисканні кнопки Home.</string>
+    <string name="onb_launcher_help">AutoLink може бути головним екраном пристрою, тож він з\'являється при вмиканні та натисканні кнопки Home.</string>
     <string name="onb_launcher_warning">На нинішньому головному екрані зазвичай розташовані клімат-контроль, радіо або камера заднього виду. Увімкніть це лише якщо їх можна відкрити інакше.</string>
     <string name="onb_launcher_default_home">Зробити головною програмою за замовчуванням</string>
-    <string name="onb_launcher_default_home_active">Open Headunit є головною програмою за замовчуванням</string>
-    <string name="onb_launcher_reopen_note">«Відкривати при повторному підключенні» не діє, поки Open Headunit є головною програмою: пристрій і так повертається до неї. Знову запрацює, якщо вимкнути лаунчер авто.</string>
-    <string name="onb_summary_launcher_home">Лаунчер: Open Headunit є головним екраном</string>
+    <string name="onb_launcher_default_home_active">AutoLink є головною програмою за замовчуванням</string>
+    <string name="onb_launcher_reopen_note">«Відкривати при повторному підключенні» не діє, поки AutoLink є головною програмою: пристрій і так повертається до неї. Знову запрацює, якщо вимкнути лаунчер авто.</string>
+    <string name="onb_summary_launcher_home">Лаунчер: AutoLink є головним екраном</string>
     <string name="onb_summary_launcher_registered">Лаунчер: зареєстровано як головний екран</string>
     <string name="dpi_pane_map_and_media">Карта й мультимедіа</string>
     <string name="dpi_pane_one_app">Один застосунок</string>
@@ -1912,11 +1918,11 @@
     <!-- Wi-Fi restart, Shizuku scan control and head unit Bluetooth -->
     <string name="hct_aa_wake_not_sent">Стан підключення змінився, тому повторне підключення телефона не почалося. Спробуйте ще раз, коли поточне підключення завершиться.</string>
     <string name="hct_aa_selection_pending">Попереднє підключення телефона ще обробляється. Цей вибір його не замінив.</string>
-    <string name="hct_aa_wake_unconfirmed">Головний пристрій не завершив підключення Android Auto. Виберіть телефон ще раз або підключіть його знову в налаштуваннях Bluetooth. Open Headunit досі очікує на Android Auto.</string>
+    <string name="hct_aa_wake_unconfirmed">Головний пристрій не завершив підключення Android Auto. Виберіть телефон ще раз або підключіть його знову в налаштуваннях Bluetooth. AutoLink досі очікує на Android Auto.</string>
     <string name="hct_aa_no_paired_phone">У списку Bluetooth головного пристрою немає збереженого телефона. З’єднайте телефон через додаток Bluetooth на головному пристрої, а потім виберіть його тут.</string>
     <string name="hct_aa_waiting_existing_bluetooth">Bluetooth уже підключено. Очікування, поки головний пристрій відкриє Android Auto. Наявне підключення не буде перезапущено.</string>
     <string name="hct_aa_bluetooth_busy">Bluetooth зайнятий. Android Auto не перезапускатиме активний виклик або підключення.</string>
-    <string name="hct_aa_handoff_unavailable">Головний пристрій не надав підключення Android Auto. Open Headunit зупинив цю спробу.</string>
+    <string name="hct_aa_handoff_unavailable">Головний пристрій не надав підключення Android Auto. AutoLink зупинив цю спробу.</string>
     <string name="bt_manufacturer_devices_title">Пристрої, з’єднані через головний пристрій</string>
     <string name="bt_manufacturer_devices_message">Головний пристрій зберіг ці пристрої у власному списку Bluetooth:\n\n%1$s\n\nAndroid не показує їх як з’єднані. Тут їх не можна вибрати для тригерів Bluetooth Android або для пробудження телефона. Цей збережений список не показує, чи підключені пристрої і чи доступне підключення Android Auto.</string>
     <string name="bt_manufacturer_devices_android_unavailable">Головний пристрій зберіг ці пристрої у власному списку Bluetooth:\n\n%1$s\n\nСписок Bluetooth Android зараз недоступний. Лише цей збережений список не можна використовувати для тригерів Bluetooth Android або пробудження телефона. Він не показує, чи підключені пристрої і чи доступне підключення Android Auto.</string>
@@ -1933,24 +1939,24 @@
     <string name="wifi_scan_enable">Пауза під час бездротових підключень</string>
     <string name="wifi_scan_off">Вимк.</string>
     <string name="wifi_scan_prepare">Налаштувати Shizuku</string>
-    <string name="wifi_scan_adb_wireless">Android 11 або новіший\n1. Відкрийте Shizuku і виконайте кроки зі з’єднання та запуску бездротового налагодження.\n2. Поверніться сюди й дозвольте Open Headunit.\n\nДля з’єднання може знадобитися підключення до Wi-Fi, тому завершіть налаштування до підключення Android Auto. Якщо бездротове налагодження недоступне, дотримуйтеся інструкції для комп’ютера й USB у Shizuku.</string>
-    <string name="wifi_scan_adb_usb">Android 8–10\n1. Дотримуйтеся інструкції із запуску з комп’ютера через USB у Shizuku.\n2. Поверніться сюди й дозвольте Open Headunit.\n\nНа підтримуваних пристроях FYT також можна скористатися кнопкою «Запустити Shizuku на цьому пристрої FYT» вище.</string>
+    <string name="wifi_scan_adb_wireless">Android 11 або новіший\n1. Відкрийте Shizuku і виконайте кроки зі з’єднання та запуску бездротового налагодження.\n2. Поверніться сюди й дозвольте AutoLink.\n\nДля з’єднання може знадобитися підключення до Wi-Fi, тому завершіть налаштування до підключення Android Auto. Якщо бездротове налагодження недоступне, дотримуйтеся інструкції для комп’ютера й USB у Shizuku.</string>
+    <string name="wifi_scan_adb_usb">Android 8–10\n1. Дотримуйтеся інструкції із запуску з комп’ютера через USB у Shizuku.\n2. Поверніться сюди й дозвольте AutoLink.\n\nНа підтримуваних пристроях FYT також можна скористатися кнопкою «Запустити Shizuku на цьому пристрої FYT» вище.</string>
     <string name="wifi_scan_developer_settings">Відкрити налаштування налагодження</string>
     <string name="wifi_scan_open_shizuku">Відкрити Shizuku</string>
     <string name="wifi_scan_fyt_start">Запустити Shizuku на цьому пристрої FYT</string>
-    <string name="wifi_scan_fyt_confirm">Запуск Shizuku на цьому пристрої FYT.\n\n• Бездротовий ADB залишається відкритим, доки ви не торкнетеся «Закрити бездротовий ADB».\n• Підтвердьте запит на дозвіл налагодження, якщо він з’явиться.\n• Тут закривається лише ADB, відкритий Open Headunit. Наявні налаштування ADB не змінюються. Використовуйте надійну мережу.\n\nПісля налаштування, якщо ця опція ввімкнена, а Shizuku зупинений, запуск виконується один раз за кожне підключення Native Wireless. Android може знову запитати дозвіл на налагодження.</string>
+    <string name="wifi_scan_fyt_confirm">Запуск Shizuku на цьому пристрої FYT.\n\n• Бездротовий ADB залишається відкритим, доки ви не торкнетеся «Закрити бездротовий ADB».\n• Підтвердьте запит на дозвіл налагодження, якщо він з’явиться.\n• Тут закривається лише ADB, відкритий AutoLink. Наявні налаштування ADB не змінюються. Використовуйте надійну мережу.\n\nПісля налаштування, якщо ця опція ввімкнена, а Shizuku зупинений, запуск виконується один раз за кожне підключення Native Wireless. Android може знову запитати дозвіл на налагодження.</string>
     <string name="wifi_scan_continue">Продовжити</string>
     <string name="wifi_scan_fyt_authorize">Запуск… Підтвердьте запит на дозвіл налагодження на цьому пристрої, якщо він з’явиться.</string>
     <string name="wifi_scan_wifi_settings">Відкрити налаштування Wi-Fi</string>
     <string name="wifi_scan_done">Готово</string>
     <string name="wifi_scan_install">Установити Shizuku</string>
-    <string name="wifi_scan_authorize">Дозволити Open Headunit</string>
+    <string name="wifi_scan_authorize">Дозволити AutoLink</string>
     <string name="wifi_scan_retry">Повторити</string>
     <string name="wifi_scan_fyt_finished">Shizuku запущено. Дозвольте доступ, щоб продовжити.</string>
     <string name="wifi_scan_fyt_failed">Не вдалося запустити Shizuku. Дотримуйтеся інструкції із запуску в Shizuku.</string>
     <string name="wifi_scan_fyt_recovery">Очищення ADB не завершено. Торкніться «Закрити бездротовий ADB», щоб повторити. Якщо не вийде, вимкніть налагодження в системних налаштуваннях або перезавантажте пристрій.</string>
     <string name="wifi_scan_fyt_restore">Закрити бездротовий ADB</string>
-    <string name="wifi_scan_fyt_restored">ADB, відкритий Open Headunit, більше не активний.</string>
+    <string name="wifi_scan_fyt_restored">ADB, відкритий AutoLink, більше не активний.</string>
     <string name="wifi_scan_restore_system">Відновити сканування Wi-Fi в Android</string>
     <string name="wifi_scan_help">Довідка з налаштування Shizuku</string>
     <string name="wifi_scan_recovery_notice">Відновіть налаштування Wi-Fi, змінене під час останнього підключення.</string>
@@ -1964,24 +1970,24 @@
     <string name="wifi_scan_summary_unsupported">Не підтримується в цій версії Android із цим способом підключення</string>
     <string name="wifi_scan_summary_wifi_off">Під час використання точки доступу звичайний Wi-Fi має бути вимкнений</string>
     <string name="wifi_scan_summary_start">Службу Shizuku не запущено</string>
-    <string name="wifi_scan_summary_permission">Дозвольте Open Headunit у Shizuku</string>
+    <string name="wifi_scan_summary_permission">Дозвольте AutoLink у Shizuku</string>
     <string name="wifi_scan_summary_update">Оновіть Shizuku, щоб використовувати цю опцію</string>
     <string name="wifi_scan_status_working">Оновлення…</string>
     <string name="wifi_scan_summary_install">Shizuku не установлено</string>
     <string name="wifi_scan_status_enabled">Увімкнено</string>
-    <string name="wifi_scan_permission_explanation">Дозвіл Shizuku дає змогу призупиняти пошук і повертати керування після використання. Він не пов’язаний з дозволами Android на геодані та пристрої поблизу.\n\nТоркніться «Дозволити Open Headunit» і підтвердьте в Shizuku.\nЯкщо запит не з’являється через попередню відмову, дозвольте доступ у додатку Shizuku.</string>
+    <string name="wifi_scan_permission_explanation">Дозвіл Shizuku дає змогу призупиняти пошук і повертати керування після використання. Він не пов’язаний з дозволами Android на геодані та пристрої поблизу.\n\nТоркніться «Дозволити AutoLink» і підтвердьте в Shizuku.\nЯкщо запит не з’являється через попередню відмову, дозвольте доступ у додатку Shizuku.</string>
     <string name="wifi_scan_step">%1$d. %2$s</string>
     <string name="wifi_scan_step_done">%1$d. %2$s · Готово</string>
     <string name="wifi_scan_step_install">Установити Shizuku</string>
     <string name="wifi_scan_step_start">Запустити службу Shizuku</string>
-    <string name="wifi_scan_step_allow">Дозволити Open Headunit у Shizuku</string>
+    <string name="wifi_scan_step_allow">Дозволити AutoLink у Shizuku</string>
     <string name="wifi_scan_detail_installed">Додаток Shizuku: установлено</string>
     <string name="wifi_scan_detail_not_installed">Додаток Shizuku: не установлено</string>
     <string name="wifi_scan_detail_running">Служба Shizuku: працює</string>
     <string name="wifi_scan_detail_stopped">Служба Shizuku: не працює</string>
-    <string name="wifi_scan_detail_permission_unknown">Доступ Open Headunit: перевірте після запуску Shizuku</string>
-    <string name="wifi_scan_detail_allowed">Доступ Open Headunit: дозволено</string>
-    <string name="wifi_scan_detail_not_allowed">Доступ Open Headunit: не дозволено</string>
+    <string name="wifi_scan_detail_permission_unknown">Доступ AutoLink: перевірте після запуску Shizuku</string>
+    <string name="wifi_scan_detail_allowed">Доступ AutoLink: дозволено</string>
+    <string name="wifi_scan_detail_not_allowed">Доступ AutoLink: не дозволено</string>
     <string name="wifi_scan_detail_debugging_on">Налагодження через USB: увімкнено</string>
     <string name="wifi_scan_detail_debugging_off">Налагодження через USB: вимкнено</string>
     <string name="wifi_scan_detail_fyt_available">Запуск FYT: доступний</string>
@@ -2000,15 +2006,15 @@
     <string name="wifi_scan_fyt_stage_wait">Очікування служби Shizuku</string>
     <string name="wifi_scan_fyt_stage_restore">Закриття ADB і відновлення його налаштувань</string>
     <string name="wifi_scan_fyt_close_help">Закриття бездротового ADB\n• Спочатку відновлюється пошук Wi-Fi. Якщо відновити не вдалося, ADB залишається відкритим для відновлення.\n• Може зупинити Shizuku або відключити налагодження через USB.\n• Вимикає автоматичний запуск FYT під час підключення. Щоб увімкнути його знову, торкніться кнопки запуску FYT.\n\nКнопка неактивна, якщо в додатка немає сеансу ADB для закриття.</string>
-    <string name="wifi_scan_fyt_adb_owned">Бездротовий ADB: керується Open Headunit · закрийте кнопкою нижче</string>
-    <string name="wifi_scan_fyt_adb_unowned">Бездротовий ADB: немає сеансу, яким керує Open Headunit</string>
+    <string name="wifi_scan_fyt_adb_owned">Бездротовий ADB: керується AutoLink · закрийте кнопкою нижче</string>
+    <string name="wifi_scan_fyt_adb_unowned">Бездротовий ADB: немає сеансу, яким керує AutoLink</string>
     <string name="wifi_scan_section_common">Загальне налаштування</string>
-    <string name="wifi_scan_common_help">1. Установіть Shizuku.\n2. Запустіть його службу способом для FYT або загальним способом нижче.\n3. Дозвольте Open Headunit на цьому екрані.</string>
+    <string name="wifi_scan_common_help">1. Установіть Shizuku.\n2. Запустіть його службу способом для FYT або загальним способом нижче.\n3. Дозвольте AutoLink на цьому екрані.</string>
     <string name="wifi_scan_section_fyt">На пристроях FYT</string>
     <string name="wifi_scan_fyt_help">Підтримувані пристрої FYT можуть запустити Shizuku просто звідси.\nНе закривайте бездротовий ADB, поки він потрібен, а потім закрийте його кнопкою нижче.</string>
     <string name="wifi_scan_section_other">На інших пристроях</string>
     <string name="wifi_scan_other_help">Якщо запуск FYT недоступний, запустіть Shizuku способом нижче.</string>
-    <string name="wifi_scan_fyt_restore_scans">Не вдалося відновити налаштування пошуку Wi-Fi, тому бездротовий ADB залишився відкритим. Не закривайте Shizuku, дозвольте Open Headunit і повторіть спробу. Також можна скористатися дією відновлення Wi-Fi вище.</string>
+    <string name="wifi_scan_fyt_restore_scans">Не вдалося відновити налаштування пошуку Wi-Fi, тому бездротовий ADB залишився відкритим. Не закривайте Shizuku, дозвольте AutoLink і повторіть спробу. Також можна скористатися дією відновлення Wi-Fi вище.</string>
     <string name="wifi_scan_legacy_limit">Оновлення на Android 8–10\n• Пауза запитується під час підключення, а потім кожні п’ять хвилин, поки воно активне.\n• Між запитами Android може вмикати пошук. Інтервал обмежує повторне очищення, але не може тримати всі сканування зупиненими.\n\nЯкщо ввімкнути пошук не вдається, не закривайте Shizuku і повторіть спробу. Перезавантаження скидає це тимчасове керування.</string>
 
     <!-- Bluetooth relay (ESP32) -->
@@ -2055,7 +2061,7 @@
     <string name="esp32_relay_phase_failed">Помилка: %1$s</string>
     <string name="usb_wireless_dongle_label">Бездротовий USB-адаптер</string>
     <string name="usb_wireless_dongle_summary">Показувати бездротовий текст замість кабелю на головному екрані для USB.</string>
-    <string name="usb_wireless_dongle_help">Увімкніть, якщо підключаєтеся через бездротовий USB-адаптер, як-от AAWireless або Carlinkit. Open Headunit не може відрізнити адаптер від кабелю, тому цей параметр змінює підписи на головному екрані з кабелю на бездротове з’єднання.</string>
+    <string name="usb_wireless_dongle_help">Увімкніть, якщо підключаєтеся через бездротовий USB-адаптер, як-от AAWireless або Carlinkit. AutoLink не може відрізнити адаптер від кабелю, тому цей параметр змінює підписи на головному екрані з кабелю на бездротове з’єднання.</string>
     <string name="home_subtitle_usb_dongle">Бездротово</string>
     <string name="home_action_connect_wireless_dongle">Підключити бездротово</string>
     <string name="home_wifi_not_connected">Wi-Fi не підключено</string>
@@ -2085,7 +2091,7 @@
     <string name="device_specific_lynk_co_wifi_help">Перевірено лише на Lynk &amp; Co 09.</string>
     <string name="device_specific_tengshi_sound">Виправити відсутність звуку Android Auto</string>
     <string name="device_specific_tengshi_sound_summary">Перемикає звук пристрою з радіо на Android Auto.</string>
-    <string name="device_specific_tengshi_sound_help">Увімкніть, якщо Android Auto під’єднується, але звуку немає, або якщо радіо продовжує грати. Під час кожного відкриття Android Auto застосунок Open Headunit перемикає звук пристрою на Android. Залиште вимкненим, якщо слухаєте через власний Bluetooth автомобіля.</string>
+    <string name="device_specific_tengshi_sound_help">Увімкніть, якщо Android Auto під’єднується, але звуку немає, або якщо радіо продовжує грати. Під час кожного відкриття Android Auto застосунок AutoLink перемикає звук пристрою на Android. Залиште вимкненим, якщо слухаєте через власний Bluetooth автомобіля.</string>
     <string name="carplay_native_wireless_listening">Бездротово: очікування</string>
     <string name="carplay_native_wireless_connected">Бездротово: підключено</string>
     <string name="carplay_native_wireless_bt_mac_hint">Бездротово: Android приховує Bluetooth MAC — вкажіть адресу Bluetooth у Налаштуваннях</string>
@@ -2110,4 +2116,7 @@
     <string name="home_action_connect_carplay_usb">Перевірити USB-підключення</string>
     <string name="carplay_connecting">Підключення до Apple CarPlay…</string>
     <string name="exit_dialog_title_carplay">Вийти з Apple CarPlay?</string>
+    <string name="carplay_keep_group_seconds_help">How long to keep the WiFi Direct network up after you press Stop in CarPlay, so tapping again reconnects faster. Android Auto always removes the network at once on Stop.</string>
+    <string name="carplay_fps_mode_help">Frame rate offered to CarPlay only (does not affect Android Auto). Automatic caps to 30 fps when the hardware decoder cannot sustain 60 fps. 60 fps is optional when supported and falls back to 30 fps on the next session if frames drop.</string>
+    <string name="carplay_touch_primary_input_help">Test setting (off by default). Reports touch as CarPlay\'s primary input while keeping the rotary knob declared, so CarPlay starts without an idle knob highlight.</string>
 </resources>

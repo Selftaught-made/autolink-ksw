@@ -23,4 +23,13 @@ object LastKnownLocationStorePolicy {
     ): Boolean =
         abs(latitude - storedLatitude) >= MIN_MOVE_DEGREES ||
             abs(longitude - storedLongitude) >= MIN_MOVE_DEGREES
+
+    /** CR7-11: always stores the first real fix even if it is close to the built-in default coordinates. */
+    fun shouldStore(
+        hasStoredLocation: Boolean,
+        storedLatitude: Double,
+        storedLongitude: Double,
+        latitude: Double,
+        longitude: Double
+    ): Boolean = !hasStoredLocation || shouldStore(storedLatitude, storedLongitude, latitude, longitude)
 }

@@ -25,7 +25,13 @@ class ZjModuleRouterTest {
         var gone = false
         var closed = false
         override fun read(timeoutMs: Int) = if (gone) null else incoming.poll() ?: ByteArray(0)
-        override fun write(bytes: ByteArray): Boolean { sent.append(String(bytes)); return true }
+        /** The phone that is on the module: like the real one, it is announced again after AT#IR. */
+        var present: String? = null
+        override fun write(bytes: ByteArray): Boolean {
+            sent.append(String(bytes))
+            if (String(bytes).contains("AT#IR")) present?.let(::say)
+            return true
+        }
         override fun close() { closed = true }
         fun say(text: String) { incoming.add(text.toByteArray()) }
     }
@@ -66,13 +72,15 @@ class ZjModuleRouterTest {
     private var aaLive = false
     private var cpLive = false
     private var iphonesTold = 0
-    private var whileClosing: () -> Unit = {}
+    /** What the router gave up, and whether a newer socket was open by then. */
+    private val retired = ArrayList<Pair<ZjSharedStream, Boolean>>()
     private var now = 100_000L
 
     private val routers = ArrayList<ZjModuleRouter>()
 
     private fun router(control: () -> ZjControlPort?, data: () -> ZjSharedStream?) = ZjModuleRouter(
-        control, data, { mayArm }, { wanted }, { aa += it }, { lease, address -> carPlay += lease to address }, { log += it }, { aaWanted }, { announced++ }, { aaLive }, { whileClosing() }, { cpLive }, { iphonesTold++ },
+        control, data, { mayArm }, { wanted }, { aa += it }, { lease, address -> carPlay += lease to address }, { log += it }, { aaWanted }, { announced++ }, { aaLive }, { cpLive }, { iphonesTold++ },
+        retire = { s, newer -> retired += s to newer; s.close() },
     ).also { routers += it }
 
     private val router = router(
@@ -230,10 +238,9 @@ class ZjModuleRouterTest {
         run(200)
         say("IS10${iphone}IE\r\n")
         say("DT\r\n")
-        assertTrue(sockets[0].closed)
+        assertEquals("the new one is open before the old one is given up", listOf(sockets[0].stream to true), retired)
+        assertEquals(2, sockets.size)
         run(1_000)
-        assertEquals(1, sockets.size)
-        run(1_500)
         assertEquals(2, sockets.size)
         assertEquals(commands + commands, controls[0].sent.toString())
     }
@@ -258,35 +265,33 @@ class ZjModuleRouterTest {
         mayArm = true
         aa[0].close()
         run(ZjModuleRouter.REARM_MS + 200)
-        assertTrue(sockets[0].closed)
-        assertEquals(2, sockets.size)
+        assertFalse(aa[0].active)
+        assertFalse(sockets[0].closed)
+        assertEquals(1, sockets.size)
     }
 
     @Test
     fun `the socket is never closed under a phone that still talks`() {
         val ends = listOf<() -> Unit>(
-            { say("DT\r\n") },
             { router.hold(now) },
             { carPlay.last().first.close(); run(100) },
         )
         for (end in ends) {
             run(ZjModuleRouter.REARM_MS + 200)
             val socket = sockets.last()
-            say("IS10${iphone}IE\r\n")
+            controls[0].present = "IS10${iphone}IE\r\n"
+            say(controls[0].present!!)
             socket.talk()
             run(100)
             end()
             assertFalse("the protocol ended at once", carPlay.last().first.active)
-            talk(socket, 8_000)
-            assertFalse(socket.closed)
-            assertSame("nobody else is served over it", socket, sockets.last())
-            run(ZjModuleRouter.SILENT_MS)
-            assertTrue(socket.closed)
-            say("DT\r\n")
+            talk(socket, 9_000)
+            run(60_000)
+            assertTrue("never without a newer one", retired.all { it.second })
+            assertFalse("some socket is open at every moment", sockets.last().closed)
             router.release(now)
         }
-        assertEquals(3, carPlay.size)
-        assertEquals(0, aa.size)
+        assertEquals("Android Auto never talks to it", 0, aa.size)
     }
 
     @Test
@@ -312,7 +317,7 @@ class ZjModuleRouterTest {
     }
 
     @Test
-    fun `Android Auto tries again over the channel that its phone keeps open, and only then is it closed`() {
+    fun `Android Auto tries again over the channel that its phone keeps open`() {
         stillTalking()
         talk(sockets[0], 4_000)
         assertEquals("most phones close it by themselves", 1, aa.size)
@@ -326,24 +331,20 @@ class ZjModuleRouterTest {
         aa[1].close()
         talk(sockets[0], 9_000)
         assertFalse(sockets[0].closed)
-        talk(sockets[0], 3_000)
-        assertTrue(sockets[0].closed)
-        run(ZjModuleRouter.REARM_MS)
-        assertEquals(2, sockets.size)
+        assertEquals(1, sockets.size)
     }
 
     @Test
     fun `an iPhone that still talks never gets that second try`() {
         run(200)
-        say("IS10${iphone}IE\r\n")
+        controls[0].present = "IS10${iphone}IE\r\n"
+        say(controls[0].present!!)
         sockets[0].talk()
         say("DT\r\n")
-        talk(sockets[0], 9_000)
-        assertEquals(0, aa.size)
-        assertFalse(sockets[0].closed)
-        talk(sockets[0], 2_000)
-        assertTrue(sockets[0].closed)
-        assertEquals(0, aa.size)
+        talk(sockets.last(), 9_000)
+        run(20_000)
+        assertEquals("still there, so it is announced on the new socket", 0, aa.size)
+        assertTrue(retired.all { it.second })
     }
 
     @Test
@@ -377,12 +378,9 @@ class ZjModuleRouterTest {
     fun `an iPhone that waits gets the socket from a phone that never stops talking`() {
         stillTalking()
         say("IS10${iphone}IE\r\n")
-        talk(sockets[0], 8_000)
-        assertFalse(sockets[0].closed)
-        talk(sockets[0], 4_000)
-        assertTrue(sockets[0].closed)
-        run(ZjModuleRouter.REARM_MS)
+        run(ZjModuleRouter.REARM_MS + 200)
         assertEquals(1, carPlay.size)
+        assertFalse(sockets[0].closed)
         assertEquals(1, aa.size)
     }
 
@@ -433,8 +431,7 @@ class ZjModuleRouterTest {
         run(100)
         say("DT\r\n")
         say("IS10${iphone}IE\r\n")
-        assertEquals(0, carPlay.size)
-        run(ZjModuleRouter.SILENT_MS + ZjModuleRouter.REARM_MS + 200)
+        run(200)
         assertEquals(1, carPlay.size)
         assertEquals(2, sockets.size)
         assertTrue(carPlay[0].first.active)
@@ -442,38 +439,33 @@ class ZjModuleRouterTest {
     }
 
     @Test
-    fun `closing the router waits for a phone that still talks, but not for ever`() {
+    fun `closing the router gives the socket up open, without waiting`() {
         run(200)
         say("IS00${android}IE\r\n")
         sockets[0].talk()
         run(100)
-        var waited = 0
-        whileClosing = {
-            assertTrue("the control line is free at once", controls[0].closed)
-            assertFalse(aa[0].active)
-            assertFalse(sockets[0].closed)
-            if (waited++ < 20) sockets[0].talk()
-        }
         router.close()
-        assertTrue(sockets[0].closed)
-        val silence = (ZjModuleRouter.SILENT_MS / ZjModuleRouter.READ_MS).toInt()
-        assertTrue("waited $waited", waited in 20 + silence..22 + silence)
+        assertTrue(controls[0].closed)
+        assertFalse(aa[0].active)
+        assertEquals("no newer one is open", listOf(sockets[0].stream to false), retired)
     }
 
     @Test
     fun `closing the router does not wait without a phone`() {
         run(200)
-        whileClosing = { throw AssertionError("waited") }
         router.close()
         assertTrue(sockets[0].closed)
     }
 
     @Test
     fun `an iPhone announced while the socket is closed gets CarPlay, never Android Auto`() {
+        dataAvailable = false
         mayArm = false
         run(500)
-        say("IS10${iphone}IE\r\n")
+        controls[0].present = "IS10${iphone}IE\r\n"
+        say(controls[0].present!!)
         assertEquals(0, sockets.size)
+        dataAvailable = true
         mayArm = true
         run(20_000)
         assertEquals(1, carPlay.size)
@@ -500,9 +492,10 @@ class ZjModuleRouterTest {
     fun `an iPhone whose CarPlay the user closed is left alone, and Android Auto does not talk to it`() {
         run(200)
         say("IS10${iphone}IE\r\n")
+        controls[0].present = "IS10${iphone}IE\r\n"
         router.hold(now)
         assertFalse(carPlay[0].first.active)
-        assertTrue(sockets[0].closed)
+        assertFalse(sockets[0].closed)
         run(60_000)
         say("IS10${iphone}IE\r\n")
         run(20_000)
@@ -569,7 +562,8 @@ class ZjModuleRouterTest {
     @Test
     fun `the user brings a closed iPhone back, also one that waits for its next turn`() {
         run(200)
-        say("IS10${iphone}IE\r\n")
+        controls[0].present = "IS10${iphone}IE\r\n"
+        say(controls[0].present!!)
         router.hold(now)
         run(20_000)
         router.release(now)
@@ -610,7 +604,7 @@ class ZjModuleRouterTest {
     }
 
     @Test
-    fun `nothing is opened during a live session`() {
+    fun `during a live session the socket is only held open`() {
         run(200)
         say("IS10${iphone}IE\r\n")
         mayArm = false
@@ -619,9 +613,15 @@ class ZjModuleRouterTest {
         carPlay[0].first.close()
         run(60_000)
         assertEquals(1, sockets.size)
-        mayArm = true
-        run(1_000)
-        assertEquals(2, sockets.size)
+        assertFalse(sockets[0].closed)
+        sockets[0].hangUp()
+        sockets[0].awaitEnd()
+        run(200)
+        assertEquals("the module closed it, so a new one is held open", 2, sockets.size)
+        run(60_000)
+        assertEquals("but nothing is said to the module", commands, controls[0].sent.toString())
+        assertEquals(1, carPlay.size)
+        assertEquals(0, aa.size)
     }
 
     @Test
@@ -771,7 +771,7 @@ class ZjModuleRouterTest {
         val s = ZjSharedStream(object : InputStream() { override fun read() = input.take() }, out) { input.add(-1); hungUp.countDown() }
         val c = Control()
         var opens = 0
-        val r = router({ c }, { if (opens++ == 0) s else null })
+        val r = router({ c }, { if (opens++ == 0) s else Socket().also { sockets += it }.stream })
         var sender: Thread? = null
         try {
             var t = now
@@ -788,7 +788,7 @@ class ZjModuleRouterTest {
             assertFalse("closing the socket ended the write", sender!!.isAlive)
             assertTrue(log.any { it.contains("did not end") })
             assertTrue(s.ended)
-            assertTrue("nothing was lent beside the stuck write", carPlay.isEmpty())
+            assertEquals("a new one was opened first", true, retired.single().second)
         } finally {
             r.close()
             input.add(-1)
@@ -863,9 +863,8 @@ class ZjModuleRouterTest {
         assertEquals(1, sockets.size)
         router.clearIphone()
         assertFalse(router.iphoneConnected)
-        // Socket can now rearm for Android Auto.
         run(ZjModuleRouter.REARM_MS + 200)
-        assertEquals(2, sockets.size)
+        assertEquals("the same socket goes on", 1, sockets.size)
         // If the stopped iPhone still comes back before AA goes live, heldAddress still keeps it out.
         say("IS10${iphone}IE\r\n")
         run(1_000)

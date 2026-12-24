@@ -63,6 +63,10 @@ class ExecutiveLauncherController internal constructor(
         fun disconnectAndroidAuto(operationId: Long, reason: DisconnectReason)
         fun disconnectCarPlay(operationId: Long, reason: DisconnectReason)
         fun cancelPendingBringUp(operationId: Long, protocol: ProjectionProtocol)
+        /** CR7-06: retires only the Bluetooth call token when entering silent wait, keeping listener/network up. */
+        fun retireAttemptCall(attemptId: Long, protocol: ProjectionProtocol, targetAddress: String?) {}
+        /** CR7-09: brings an already-live projection screen back to the front without dialing or restarting. */
+        fun raiseLiveProjection(protocol: ProjectionProtocol) {}
         fun releasePendingReservation(operationId: Long, transportToken: String, protocol: ProjectionProtocol)
         fun currentLiveProjection(): Pair<ProjectionProtocol, String?>? = null
         // N6 / N11: owner-scoped overloads with full backward compatibility for existing test fakes.
@@ -390,6 +394,17 @@ class ExecutiveLauncherController internal constructor(
         }
     }
 
+    internal val ignitionTracker: KswIgnitionTracker = KswIgnitionTracker(
+        context = context,
+        clockMs = clockMs,
+        bootCountProvider = bootCountProvider,
+    )
+    internal var onIgnitionOffNetworkTeardown: (() -> Unit)? = null
+    /** CR8-02: restores listening-only transport/network bring-up after ignition return across all 5 modes. */
+    internal var onIgnitionReturnListeners: (() -> Unit)? = null
+    /** CR8-04: protected by [coordinatorLock]; records an `offAtMs` superseded by a winning session commit. */
+    private var supersededHandledOffAtMs: Long = 0L
+
     fun onServiceReady() {
         val effects = synchronized(coordinatorLock) {
             bridgeReady = true
@@ -403,6 +418,91 @@ class ExecutiveLauncherController internal constructor(
             out
         }
         dispatchTransportEffects(effects)
+        if (isEnabled) {
+            ignitionTracker.reconcileOnStart { offAt -> handleIgnitionOffConfirmed(offAt) }
+        }
+    }
+
+    /** CR7-08 / CR8-03: separate receiver entry point for `com.wits.ksw.ACC_OFF` (no-op when driver tiles are off). */
+    fun onKswAccOff() {
+        if (!isEnabled) return
+        ignitionTracker.onAccOff { offAt -> handleIgnitionOffConfirmed(offAt) }
+    }
+
+    /** CR7-08 / CR8-02 / CR8-03: separate receiver entry point for `com.wits.ksw.ACC_ON` (no-op when driver tiles are off). */
+    fun onKswAccOn() {
+        if (!isEnabled) return
+        val res = ignitionTracker.onAccOn()
+        when (res.decision) {
+            KswIgnitionTracker.ReturnDecision.IGNORE -> Unit
+            KswIgnitionTracker.ReturnDecision.SHORT_STOP_RETURN -> {
+                var remembered = res.rememberedProfileId
+                if (res.needEndFor8sFirst) {
+                    remembered = handleIgnitionOffConfirmed(res.offAtMs)
+                }
+                runCatching { onIgnitionReturnListeners?.invoke() }
+                val effects = synchronized(coordinatorLock) {
+                    if (!isEnabled || retiringServiceBridges.isNotEmpty()) return
+                    runPolicyTransactionLocked(keepStateOnPersistError = true) {
+                        policy.onIgnitionShortStopReturn(remembered, clockMs(), currentCallActive())
+                    }
+                }
+                dispatchTransportEffects(effects)
+            }
+            KswIgnitionTracker.ReturnDecision.CAR_START -> {
+                if (res.needEndFor8sFirst) {
+                    handleIgnitionOffConfirmed(res.offAtMs)
+                }
+                runCatching { onIgnitionReturnListeners?.invoke() }
+                onVerifiedWakeOrBoot(isWakeEvent = true)
+            }
+        }
+    }
+
+    /**
+     * CR7-08 / CR8-02 / CR8-10: coordinates today's `SCREEN_ON > 60 s` wake rule with [ignitionTracker]
+     * so at most ONE car start runs per off period, deep-sleep unhandled >= 8 s off periods end old
+     * session & network FIRST, and listeners are restored after an ignition teardown.
+     */
+    fun onScreenOnAfterSleep(screenOffStartElapsedMs: Long, screenOffDurationMs: Long): Boolean {
+        if (!isEnabled) return false
+        val res = ignitionTracker.onScreenOnAfterSleep(screenOffStartElapsedMs, screenOffDurationMs)
+        if (res.needEndFor8sFirst) {
+            handleIgnitionOffConfirmed(res.offAtMs)
+        }
+        if (res.shouldStart) {
+            if (res.hadOffPeriod || res.needEndFor8sFirst) {
+                runCatching { onIgnitionReturnListeners?.invoke() }
+            }
+            onVerifiedWakeOrBoot(isWakeEvent = true)
+        }
+        return res.shouldStart
+    }
+
+    private fun handleIgnitionOffConfirmed(offAtMs: Long = 0L): String? {
+        if (!isEnabled) return null
+        var endedDriverId: String? = null
+        var aborted = false
+        val effects = synchronized(coordinatorLock) {
+            if (!isEnabled) {
+                aborted = true
+                return@synchronized emptyList()
+            }
+            if (offAtMs > 0L && supersededHandledOffAtMs == offAtMs) {
+                // CR8-04: a session commit won coordinatorLock against this stale 8 s callback.
+                aborted = true
+                return@synchronized emptyList()
+            }
+            val checkpoint = policy.captureCheckpoint()
+            val res = policy.onIgnitionOffConfirmed(clockMs())
+            endedDriverId = res.endedDriverProfileId
+            processLocalAndCollectTransportLocked(res.output, checkpoint, keepStateOnPersistError = true)
+        }
+        if (aborted) return null
+        ignitionTracker.recordShortStopTarget(endedDriverId)
+        dispatchTransportEffects(effects)
+        runCatching { onIgnitionOffNetworkTeardown?.invoke() }
+        return endedDriverId
     }
 
     fun onVerifiedWakeOrBoot(isWakeEvent: Boolean = false) {
@@ -424,6 +524,12 @@ class ExecutiveLauncherController internal constructor(
     }
 
     fun onUserTapProfile(profileId: String) {
+        val clearedHandledOff = if (isEnabled) ignitionTracker.clearHandledOffState() else false
+        if (clearedHandledOff) {
+            // CR9-02: outside coordinatorLock and tracker lock; restore listening-only bring-up
+            // once and end ignitionOffTeardownActive so a later ACC_ON will not run it again.
+            runCatching { onIgnitionReturnListeners?.invoke() }
+        }
         val effects = synchronized(coordinatorLock) {
             if (!isEnabled || retiringServiceBridges.isNotEmpty()) return
             runPolicyTransactionLocked { policy.onUserTapProfile(profileId, clockMs(), currentCallActive()) }
@@ -799,6 +905,11 @@ class ExecutiveLauncherController internal constructor(
                 )
                 val tok = out.snapshot.committedSession?.takeIf { it.reservationId == reservationId }?.sessionToken
                 if (tok != null) {
+                    // CR8-04: record lock-free superseding marker inside coordinatorLock; clear tracker OUTSIDE lock!
+                    val pendingOff = ignitionTracker.pendingHandledOffAtMs
+                    if (pendingOff > 0L) {
+                        supersededHandledOffAtMs = pendingOff
+                    }
                     cancelReservationWatchdogLocked()
                     cancelRecoveryTimerLocked()
                     stopBluetoothReadyPollLocked()
@@ -826,6 +937,14 @@ class ExecutiveLauncherController internal constructor(
                 }
             }
             if (retryNeeded) continue
+            if (token != null) {
+                val clearedHandledOff = if (isEnabled) ignitionTracker.clearHandledOffState() else false
+                if (clearedHandledOff) {
+                    // CR9-02: outside coordinatorLock and tracker lock; restore listening-only bring-up
+                    // once and end ignitionOffTeardownActive without disturbing the live session.
+                    runCatching { onIgnitionReturnListeners?.invoke() }
+                }
+            }
             dispatchTransportEffects(postEffects)
             return token
         }
@@ -882,6 +1001,9 @@ class ExecutiveLauncherController internal constructor(
         if (policy.currentReservation() != null) return@synchronized false
         val att = policy.currentAttempt()
         if (att != null) {
+            if (att.silentWait && att.silentWaitExpiresAtMs != null && clockMs() >= att.silentWaitExpiresAtMs) {
+                return@synchronized false
+            }
             if (att.protocol != protocol) return@synchronized false
             val target = store.load().profiles.firstOrNull { it.id == att.profileId } ?: return@synchronized false
             if (target.bluetoothAddress != null) {
@@ -938,6 +1060,8 @@ class ExecutiveLauncherController internal constructor(
         if (policy.currentReservation() != null) return@synchronized false
         val att = policy.currentAttempt()
         if (att != null) {
+            // CR7-06: no Android Auto guess (opaque null-MAC arrival) during silent wait, and check elapsed deadline.
+            if (att.silentWait) return@synchronized false
             if (att.protocol != ProjectionProtocol.ANDROID_AUTO) return@synchronized false
             return@synchronized store.load().profiles.any { it.id == att.profileId }
         }
@@ -1076,17 +1200,45 @@ class ExecutiveLauncherController internal constructor(
                 is ExecutiveLauncherPolicy.Effect.StartConnect -> {
                     if (!isEnabled) continue
                     cancelRecoveryTimerLocked()
-                    attemptCapDeadlineMs = if (isAutomaticTrigger(effect.attempt.trigger)) {
+                    val isAuto = isAutomaticTrigger(effect.attempt.trigger)
+                    attemptCapDeadlineMs = if (isAuto) {
                         effect.attempt.startedAtMs + AUTO_ATTEMPT_MAX_CAP_MS
                     } else {
                         0L
                     }
-                    armAttemptWatchdogLocked(effect.attempt.attemptId, effect.profile.driverName)
+                    val initialTimeout = attemptTimeoutMsLocked(effect.attempt)
+                    armAttemptWatchdogLocked(
+                        attemptId = effect.attempt.attemptId,
+                        driverName = effect.profile.driverName,
+                        timeoutMs = initialTimeout,
+                        preserveCap = isAuto,
+                    )
                     pendingTransport += effect
                 }
                 is ExecutiveLauncherPolicy.Effect.ScheduleRecovery -> {
                     if (!isEnabled) continue
                     armRecoveryTimerLocked(effect.generation, effect.delayMs)
+                }
+                is ExecutiveLauncherPolicy.Effect.RetireAttemptCall -> {
+                    val waitAtt = latestSnapshot.activeAttempt
+                    if (waitAtt != null && waitAtt.silentWait && waitAtt.silentWaitExpiresAtMs != null) {
+                        val remaining = (waitAtt.silentWaitExpiresAtMs - clockMs()).coerceAtLeast(0L)
+                        val claimOwner = if (waitAtt.protocol == ProjectionProtocol.CARPLAY) {
+                            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.Owner.CARPLAY
+                        } else {
+                            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.Owner.ANDROID_AUTO
+                        }
+                        com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.acquire(
+                            claimOwner,
+                            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.ClaimKind.WAITING,
+                            remaining,
+                        )
+                        armSilentWaitWatchdogLocked(waitAtt.attemptId, remaining)
+                    }
+                    pendingTransport += effect
+                }
+                is ExecutiveLauncherPolicy.Effect.RaiseLiveProjection -> {
+                    pendingTransport += effect
                 }
                 is ExecutiveLauncherPolicy.Effect.TearDownAttempt,
                 is ExecutiveLauncherPolicy.Effect.TearDownReservation,
@@ -1186,8 +1338,9 @@ class ExecutiveLauncherController internal constructor(
     }
 
     /**
-     * CR2-05: grants an automatic attempt its full [ATTEMPT_TIMEOUT_MS] connection window starting
-     * from when the dial actually went out, clamped to [AUTO_ATTEMPT_MAX_CAP_MS].
+     * CR2-05 / CR7-03: grants an automatic attempt its full window starting from when the dial actually
+     * went out (30 s for first driver in Preferred with fallback, 60 s for other automatic triggers),
+     * clamped to [AUTO_ATTEMPT_MAX_CAP_MS] (120 s).
      */
     internal fun onAutomaticAttemptDialSent(attemptId: Long) = synchronized(coordinatorLock) {
         if (!isEnabled) return@synchronized
@@ -1196,7 +1349,40 @@ class ExecutiveLauncherController internal constructor(
         val driverName = policy.currentConfig().profiles.firstOrNull { it.id == attempt.profileId }?.driverName ?: "device"
         val deadline = if (attemptCapDeadlineMs > 0L) attemptCapDeadlineMs else attempt.startedAtMs + AUTO_ATTEMPT_MAX_CAP_MS
         val remainingCap = (deadline - clockMs()).coerceAtLeast(0L)
-        armAttemptWatchdogLocked(attemptId, driverName, minOf(ATTEMPT_TIMEOUT_MS, remainingCap), preserveCap = true)
+        armAttemptWatchdogLocked(attemptId, driverName, minOf(attemptTimeoutMsLocked(attempt), remainingCap), preserveCap = true)
+    }
+
+    /** CR7-03: resolves per-trigger attempt limit (60 s manual/auto, 30 s preferred-with-fallback first driver, 30 s recovery clamped to 120 s episode cap). */
+    private fun attemptTimeoutMsLocked(attempt: ActiveAttempt): Long = when (attempt.trigger) {
+        AttemptTrigger.MANUAL -> MANUAL_ATTEMPT_TIMEOUT_MS
+        AttemptTrigger.SAME_PEER_RECOVERY -> {
+            val epStart = policy.recoveryEpisodeStartedAtMs
+            if (epStart > 0L) {
+                val remaining = (epStart + ExecutiveLauncherPolicy.RECOVERY_TOTAL_CAP_MS - clockMs()).coerceAtLeast(0L)
+                minOf(RECOVERY_ATTEMPT_TIMEOUT_MS, remaining)
+            } else {
+                RECOVERY_ATTEMPT_TIMEOUT_MS
+            }
+        }
+        AttemptTrigger.AUTO_PREFERRED ->
+            if (policy.currentConfig().mode == ConnectionMode.PREFERRED_WITH_FALLBACK) {
+                PREFERRED_FALLBACK_FIRST_TIMEOUT_MS
+            } else {
+                AUTO_ATTEMPT_TIMEOUT_MS
+            }
+        AttemptTrigger.AUTO_LAST,
+        AttemptTrigger.AUTO_FALLBACK,
+        AttemptTrigger.AUTO_FIRST_AVAILABLE -> AUTO_ATTEMPT_TIMEOUT_MS
+    }
+
+    /** CR7-02: forwards the Bluetooth dial result to policy so the tile and footer never go silent. */
+    internal fun onAttemptDialResult(
+        attemptId: Long,
+        result: com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack.CallAddressResult,
+    ) = synchronized(coordinatorLock) {
+        if (!isEnabled) return@synchronized
+        val out = policy.onAttemptDialResult(attemptId, result)
+        publishSnapshotLocked(out.snapshot)
     }
 
     private fun isAutomaticTrigger(trigger: AttemptTrigger): Boolean =
@@ -1210,6 +1396,12 @@ class ExecutiveLauncherController internal constructor(
             bridge
         }
         when (effect) {
+            is ExecutiveLauncherPolicy.Effect.RetireAttemptCall -> {
+                activeBridge?.retireAttemptCall(effect.attemptId, effect.protocol, effect.targetAddress)
+            }
+            is ExecutiveLauncherPolicy.Effect.RaiseLiveProjection -> {
+                activeBridge?.raiseLiveProjection(effect.protocol)
+            }
             is ExecutiveLauncherPolicy.Effect.TearDownAttempt -> {
                 if (!isRetiringOperation(effect.operationId)) return
                 if (activeBridge != null) {
@@ -1279,13 +1471,37 @@ class ExecutiveLauncherController internal constructor(
             val effects = synchronized(coordinatorLock) {
                 if (!isEnabled) return@Runnable
                 runPolicyTransactionLocked(keepStateOnPersistError = true) {
-                    policy.onAttemptFailed(attemptId, "Timed out waiting for $driverName", clockMs(), currentCallActive())
+                    policy.onAttemptFailed(
+                        attemptId = attemptId,
+                        reason = "Timed out waiting for $driverName",
+                        nowMs = clockMs(),
+                        activeCallOnUnit = currentCallActive(),
+                        isTimeout = true,
+                    )
                 }
             }
             dispatchTransportEffects(effects)
         }
         attemptWatchdog = runnable
         mainHandler.postDelayed(runnable, timeoutMs.coerceAtLeast(0L))
+    }
+
+    /** CR7-06: schedules expiry check for silent wait; elapsedRealtime is still re-checked on every event. */
+    private fun armSilentWaitWatchdogLocked(attemptId: Long, remainingMs: Long) {
+        cancelAttemptWatchdogLocked()
+        val runnable = Runnable {
+            val effects = synchronized(coordinatorLock) {
+                if (!isEnabled) return@Runnable
+                val cur = policy.currentAttempt()
+                if (cur == null || cur.attemptId != attemptId || !cur.silentWait) return@Runnable
+                runPolicyTransactionLocked(keepStateOnPersistError = true) {
+                    policy.expireSilentWaitIfDue(clockMs())
+                }
+            }
+            dispatchTransportEffects(effects)
+        }
+        attemptWatchdog = runnable
+        mainHandler.postDelayed(runnable, remainingMs.coerceAtLeast(0L))
     }
 
     private fun cancelAttemptWatchdogLocked() {
@@ -1443,7 +1659,16 @@ class ExecutiveLauncherController internal constructor(
 
     companion object {
         const val ATTEMPT_TIMEOUT_MS = 30_000L
-        const val AUTO_ATTEMPT_MAX_CAP_MS = 90_000L
+        /** CR7-03: manual tap attempt timeout (60 s). */
+        const val MANUAL_ATTEMPT_TIMEOUT_MS = 60_000L
+        /** CR7-03: automatic attempt timeout from dial (60 s; first driver in Preferred+fallback stays 30 s). */
+        const val AUTO_ATTEMPT_TIMEOUT_MS = 60_000L
+        /** CR7-03: overall automatic attempt cap including boot/quiet/link deferral (120 s). */
+        const val AUTO_ATTEMPT_MAX_CAP_MS = 120_000L
+        /** CR7-03: first driver in Preferred with fallback stays 30 s unchanged. */
+        const val PREFERRED_FALLBACK_FIRST_TIMEOUT_MS = 30_000L
+        /** CR7-03: per-try timeout for recovery after an unplanned drop (30 s, max 3 tries, 120 s total). */
+        const val RECOVERY_ATTEMPT_TIMEOUT_MS = 30_000L
         const val BLUETOOTH_READY_POLL_MS = 2_000L
         internal const val STABILITY_TIMER_MARGIN_MS = 250L
         internal const val PERSIST_EXIT_WAIT_MS = 2_000L

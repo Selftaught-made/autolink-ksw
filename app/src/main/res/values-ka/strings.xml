@@ -92,6 +92,7 @@
     <string name="night_overlay_speed_value">%1$d კმ/სთ</string>
     <string name="night_mode">მუქი რეჟიმი (Android Auto)</string>
     <string name="night_mode_carplay">მუქი რეჟიმი (CarPlay)</string>
+    <string name="night_mode_both">Dark Mode (Android Auto &amp; CarPlay)</string>
     <string name="night_mode_help">ირჩევს, როდის აჩვენებს Android Auto ბნელ იერს. აპი ტელეფონს ატყობინებს დღეა თუ ღამე, ტელეფონი კი თავის ეკრანებს ცვლის. „ავტო“ მზის ამოსვლა-ჩასვლას მისდევს. „ავტომობილის ფარების სიგნალი“ კითხულობს ILL+ სიგნალს იმ მოწყობილობებზე, რომლებიც მას გადასცემს. დანარჩენი რეჟიმები ისე მუშაობს, როგორც ზემოთ აპის პარამეტრში.</string>
     <string name="night_mode_threshold">მუქი რეჟიმის ზღვარი</string>
     <string name="enter_threshold_value">შეიყვანეთ ზღვრული მნიშვნელობა</string>
@@ -225,7 +226,7 @@
     <string name="aux_output_android_display">სხვა Android ეკრანი (HDMI, USB-C)</string>
     <string name="aux_output_network">ქსელური სტრიმი</string>
     <string name="aux_output_ms912x">USB HDMI ადაპტერი (MacroSilicon)</string>
-    <string name="aux_output_usb_display">Open Headunit-ის USB ეკრანი</string>
+    <string name="aux_output_usb_display">AutoLink-ის USB ეკრანი</string>
     <string name="aux_output_rtp_push">RTP-ის გაგზავნა მისამართზე</string>
     <string name="aux_rtp_destination">მიმღების მისამართი</string>
     <string name="aux_rtp_destination_unset">დაყენებული არ არის</string>
@@ -241,9 +242,9 @@
     <string name="aux_ms912x_format">ადაპტერის პიქსელის ფორმატი</string>
     <string name="aux_ms912x_format_yuv">YUV 4:2:2 (უფრო სწრაფი)</string>
     <string name="aux_ms912x_format_rgb">RGB (უფრო მკაფიო; არა 1920x1080-ზე)</string>
-    <string name="aux_ms912x_hint_attached">MacroSilicon ადაპტერი მიერთებულია. აირჩიეთ რეჟიმი, რომლითაც თქვენი ეკრანი მუშაობს, რადგან ადაპტერი გამოსახულებას არ ცვლის. როცა Android იკითხავს, დართეთ ნება Open Headunit-ს, გახსნას ის ნაგულისხმევად, რომ ნებართვა შენარჩუნდეს.</string>
+    <string name="aux_ms912x_hint_attached">MacroSilicon ადაპტერი მიერთებულია. აირჩიეთ რეჟიმი, რომლითაც თქვენი ეკრანი მუშაობს, რადგან ადაპტერი გამოსახულებას არ ცვლის. როცა Android იკითხავს, დართეთ ნება AutoLink-ს, გახსნას ის ნაგულისხმევად, რომ ნებართვა შენარჩუნდეს.</string>
     <string name="aux_ms912x_hint_missing">MacroSilicon ადაპტერი მიერთებული არ არის. მუშაობს MS9120, MS912x ან MS9132 ჩიპზე აგებულ USB-HDMI ადაპტერებთან (USB ID-ები 534d:6021, 534d:0821, 345f:9132) და საჭიროებს Android 5.0 ან უფრო ახალ ვერსიას.</string>
-    <string name="aux_usb_display_missing">Open Headunit-ის USB ეკრანი მიერთებული არ არის. ნებისმიერი მოწყობილობა, რომელიც პროტოკოლს მიჰყვება, გამოდგება. საცნობარო მოწყობილობაა Raspberry Pi Zero 2 W, რომელზეც tools/second-screen-ის მიმღები მუშაობს.</string>
+    <string name="aux_usb_display_missing">AutoLink-ის USB ეკრანი მიერთებული არ არის. ნებისმიერი მოწყობილობა, რომელიც პროტოკოლს მიჰყვება, გამოდგება. საცნობარო მოწყობილობაა Raspberry Pi Zero 2 W, რომელზეც tools/second-screen-ის მიმღები მუშაობს.</string>
     <string name="aux_usb_display_unread">USB ეკრანი მიერთებულია, მაგრამ ჯერ არ წაკითხულა. შეეხეთ ქვემოთ, რომ დაუშვათ წვდომა და წაიკითხოთ მისი ზომა.</string>
     <string name="aux_usb_display_ready">USB ეკრანი მზადაა: %1$dx%2$d, %3$d dpi. ეს ზომა შემდეგი დაკავშირებისას გამოცხადდება.</string>
     <string name="aux_usb_display_check">წვდომის დაშვება და USB ეკრანის წაკითხვა</string>
@@ -354,7 +355,7 @@
     <string name="usb_auto_connect_description">ცნობილ USB მოწყობილობასთან ავტომატური დაკავშირება აპის გახსნისას.</string>
     <string name="auto_start_bt_label">ავტო-გაშვება Bluetooth-ით</string>
     <string name="auto_start_overlay_missing_hint">„სხვა აპების ზემოდან გამოჩენის“ ნებართვა მინიჭებული არ არის, ამიტომ ავტომატური გაშვებისას ეკრანის გახსნის ნაცვლად შეტყობინება გამოჩნდება. შეეხეთ ნებართვის მისანიჭებლად.</string>
-    <string name="auto_start_bt_description">Open Headunit-ის ავტომატური გახსნა კონკრეტული Bluetooth მოწყობილობის დაკავშირებისას.</string>
+    <string name="auto_start_bt_description">AutoLink-ის ავტომატური გახსნა კონკრეტული Bluetooth მოწყობილობის დაკავშირებისას.</string>
     <string name="auto_start_bt_help">ხსნის აპს, როცა არჩეული Bluetooth მოწყობილობებიდან ერთ-ერთი, მაგალითად ტელეფონი ან ავტომობილის Bluetooth, ამ მოწყობილობას დაუკავშირდება. არაფერი ხდება, თუ Android Auto უკვე დაკავშირებულია ან მოწყობილობის პირველ განბლოკვამდე. „სხვა აპების ზემოდან გამოჩენის“ ნებართვის გარეშე აპი ეკრანის ნაცვლად შეტყობინებას აჩვენებს.</string>
     <string name="auto_start_offer_title">ავტომატურად გაეშვას?</string>
     <string name="auto_start_offer_message">გსურთ აპის ავტომატური გაშვება ამ მოწყობილობასთან (%1$s)?</string>
@@ -362,7 +363,7 @@
     <string name="auto_start_offer_no">არა</string>
     <string name="auto_start_offer_countdown">არა %1$d წმ-ში</string>
     <string name="listen_for_usb_attach_label">მიერთებული ტელეფონების/AA დონგლების აღმოჩენა</string>
-    <string name="listen_for_usb_attach_description">Android-ს შეუძლია შემოგთავაზოთ Open Headunit მიერთებული ტელეფონისთვის ან Android Auto დონგლისთვის და დაიმახსოვროს თქვენი არჩევანი. გამორთვისას Android ამას არ შემოგთავაზებს. გამოიყენეთ USB ღილაკი და ყოველ ჯერზე უპასუხეთ დიალოგს.</string>
+    <string name="listen_for_usb_attach_description">Android-ს შეუძლია შემოგთავაზოთ AutoLink მიერთებული ტელეფონისთვის ან Android Auto დონგლისთვის და დაიმახსოვროს თქვენი არჩევანი. გამორთვისას Android ამას არ შემოგთავაზებს. გამოიყენეთ USB ღილაკი და ყოველ ჯერზე უპასუხეთ დიალოგს.</string>
     <string name="listen_for_usb_attach_summary">Android-ს შეუძლია შემოგთავაზოთ ეს აპი ტელეფონის ან დონგლის მიერთებისას.</string>
     <string name="auto_request_usb_permission_label">USB ნებართვის ავტომატური მოთხოვნა</string>
     <string name="auto_request_usb_permission_summary">ავტომატურად მოითხოვს USB წვდომას, თუ Android შეერთებისას ამ აპს არ ხსნის.</string>
@@ -375,12 +376,12 @@
     <string name="auto_start_usb_connect_summary">უშვებს Android Auto-ს აღმოჩენილი ტელეფონის ან დონგლის მიერთებისას.</string>
     <string name="auto_start_usb_connect_needs_detect">ჯერ ჩართეთ \"%1$s\" ზოგად პარამეტრებში.</string>
     <string name="auto_start_usb_open_label">აპის გახსნა მიერთებისას</string>
-    <string name="auto_start_usb_open_description">ხსნის Open Headunit-ს, როცა ტელეფონი ან დონგლი მიერთდება. ასევე უშვებს აპს ჩატვირთვის ან გაღვიძების შემდეგ მიერთებული ტელეფონის საძიებლად და გამოსვლის შემდეგაც აკვირდება.</string>
+    <string name="auto_start_usb_open_description">ხსნის AutoLink-ს, როცა ტელეფონი ან დონგლი მიერთდება. ასევე უშვებს აპს ჩატვირთვის ან გაღვიძების შემდეგ მიერთებული ტელეფონის საძიებლად და გამოსვლის შემდეგაც აკვირდება.</string>
     <string name="auto_start_usb_open_summary">ხსნის აპს ტელეფონის ან დონგლის მიერთებისას.</string>
     <string name="auto_start_settings">ავტო-გაშვების პარამეტრები</string>
     <string name="auto_start_settings_description">აირჩიეთ, როდის გაიშვას აპი ავტომატურად.</string>
     <string name="auto_start_oem_warning">ამ მოწყობილობაზე შესაძლოა საჭირო გახდეს ავტომატური გაშვების ჩართვა და ამ აპისთვის ბატარეის ოპტიმიზაციის ან ფონური შეზღუდვების გამორთვა.\n\nსწრაფი ჩატვირთვის (Quick Boot) მქონე მაგნიტოლებზე ავტომატური გაშვება შეიძლება არ იმუშაოს. მოძებნეთ „DuraSpeed“ სისტემის პარამეტრებში და იქ ჩართეთ ეს აპი. ზოგ მაგნიტოლაზე DuraSpeed დამალულია და მის საპოვნელად შესაძლოა დაგჭირდეთ აპი „Hidden Settings“. თუ DuraSpeed არ გაქვთ, სცადეთ Quick Boot-ის გამორთვა.</string>
-    <string name="car_launcher_autostart_info">Open Headunit დაყენებულია თქვენი მანქანის ლანჩერად. ის სისტემის ჩატვირთვისას ავტომატურად იწყება.</string>
+    <string name="car_launcher_autostart_info">AutoLink დაყენებულია თქვენი მანქანის ლანჩერად. ის სისტემის ჩატვირთვისას ავტომატურად იწყება.</string>
     <string name="auto_start_on_boot_label">გაშვება ჩატვირთვისას</string>
     <string name="auto_start_on_boot_description">აპის ავტომატური გახსნა მოწყობილობის ჩართვისას. Android 10+ ვერსიაზე საჭიროა „სხვა აპების ზემოდან გამოჩენის“ ნებართვა.</string>
     <string name="auto_start_on_boot_background_label">ფონურ რეჟიმში ლოდინი</string>
@@ -393,7 +394,7 @@
     <string name="select_bt_device">აირჩიეთ Bluetooth მოწყობილობა</string>
     <string name="bt_device_not_set">არ არის მითითებული</string>
     <string name="auto_start_wifi_label">ავტო-გაშვება WiFi-ით</string>
-    <string name="auto_start_wifi_description">Open Headunit-ის ავტომატური გახსნა კონკრეტულ WiFi SSID-თან დაკავშირებისას.</string>
+    <string name="auto_start_wifi_description">AutoLink-ის ავტომატური გახსნა კონკრეტულ WiFi SSID-თან დაკავშირებისას.</string>
     <string name="auto_start_wifi_help">ხსნის აპს, როცა ეს მოწყობილობა ქვემოთ მოცემულ რიგში მითითებულ Wi-Fi ქსელს დაუკავშირდება. არაფერი ხდება, თუ Android Auto უკვე დაკავშირებულია. Android 8-დან ფონური შეზღუდვები ამას შეიძლება უშლიდეს ხელს, ამიტომ აპი ბატარეის ოპტიმიზაციიდან ამოიღეთ.</string>
     <string name="auto_start_wifi_ssid_label">WiFi SSID</string>
     <string name="auto_start_wifi_ssid_description">გაშვება მხოლოდ მაშინ, როცა ამ WiFi SSID-თან ხართ დაკავშირებული.</string>
@@ -404,7 +405,7 @@
     <string name="bt_permission_denied_title">საჭიროა Bluetooth ნებართვა</string>
     <string name="bt_permission_denied_message">დაწყვილებული მოწყობილობების ასარჩევად საჭიროა Bluetooth ნებართვა. მიანიჭეთ ის აპის პარამეტრებში.</string>
     <string name="overlay_permission_title">ფონური გაშვების ნებართვა</string>
-    <string name="overlay_permission_description">იმისათვის, რომ Open Headunit Bluetooth-ის დაკავშირებისას ავტომატურად გაიხსნას, შემდეგ ეკრანზე ჩართეთ ნებართვა „სხვა აპების ზემოდან გამოჩენა“.</string>
+    <string name="overlay_permission_description">იმისათვის, რომ AutoLink Bluetooth-ის დაკავშირებისას ავტომატურად გაიხსნას, შემდეგ ეკრანზე ჩართეთ ნებართვა „სხვა აპების ზემოდან გამოჩენა“.</string>
     <string name="open_settings">პარამეტრები</string>
     <string name="right_hand_drive">მარჯვენასაჭიანი მართვა</string>
     <string name="right_hand_drive_description">ინტერფეისის მორგება მარჯვენა საჭის მქონე ავტომობილებისთვის.</string>
@@ -526,10 +527,10 @@
 
     <string name="category_info">ინფორმაცია</string>
     <string name="about">ინფორმაცია და მხარდაჭერა</string>
-    <string name="about_description">მიიღეთ მეტი ინფორმაცია Open Headunit-ის შესახებ.</string>
+    <string name="about_description">მიიღეთ მეტი ინფორმაცია AutoLink-ის შესახებ.</string>
     <string name="version">ვერსია</string>
     <string name="check_for_updates">განახლებების შემოწმება</string>
-    <string name="check_for_updates_description">შემოწმება, ხელმისაწვდომია თუ არა Open Headunit-ის ახალი ვერსია.</string>
+    <string name="check_for_updates_description">შემოწმება, ხელმისაწვდომია თუ არა AutoLink-ის ახალი ვერსია.</string>
     <string name="checking_for_updates">მოწმდება განახლებები…</string>
     <string name="update_available_title">განახლება ხელმისაწვდომია</string>
     <string name="update_available_playstore_message">ხელმისაწვდომია უფრო ახალი ვერსია (%1$s). გთხოვთ, ეწვიოთ Google Play Store-ს აპლიკაციის განსაახლებლად.</string>
@@ -540,7 +541,7 @@
     <string name="open_play_store">Play Store-ის გახსნა</string>
     <string name="open_github_releases">GitHub Releases-ის გახსნა</string>
     <string name="download_apk">APK-ის ჩამოტვირთვა</string>
-    <string name="about_title">Open Headunit-ის შესახებ</string>
+    <string name="about_title">AutoLink-ის შესახებ</string>
     <string name="copyright">© 2025-%d André Rinas</string>
 
     <string name="disclaimer_title">უსაფრთხოება და პასუხისმგებლობა</string>
@@ -550,7 +551,7 @@
         <b>1. ყურადღება გზაზე</b><br/>
         მართვის დროს ამ პროგრამის გამოყენებამ შეიძლება გაგიფანტოთ ყურადღება და შექმნას საფრთხე. ყოველთვის მიანიჭეთ უპირატესობა უსაფრთხო მართვას და დაიცავით საგზაო მოძრაობის ყველა ადგილობრივი წესი. გამოიყენეთ ეს აპლიკაცია მხოლოდ მაშინ, როდესაც ეს უსაფრთხოა.<br/><br/>
         <b>2. პასუხისმგებლობის შეზღუდვა</b><br/>
-        Open Headunit მოწოდებულია "როგორც არის" (as is) ყოველგვარი გარანტიის გარეშე. დეველოპერები არ იღებენ პასუხისმგებლობას რაიმე სახის ავარიაზე, თქვენი ავტომობილის/მოწყობილობის დაზიანებაზე ან სამართლებრივ შედეგებზე, რომლებიც გამოწვეულია ამ პროგრამის გამოყენებით.<br/><br/>
+        AutoLink მოწოდებულია "როგორც არის" (as is) ყოველგვარი გარანტიის გარეშე. დეველოპერები არ იღებენ პასუხისმგებლობას რაიმე სახის ავარიაზე, თქვენი ავტომობილის/მოწყობილობის დაზიანებაზე ან სამართლებრივ შედეგებზე, რომლებიც გამოწვეულია ამ პროგრამის გამოყენებით.<br/><br/>
         <b>3. დამოუკიდებლობა</b><br/>
         ეს პროექტი არის დამოუკიდებელი ღია კოდის მქონე ინიციატივა და არ არის ასოცირებული, დამტკიცებული ან დაკავშირებული Google LLC-სთან ან Android Auto ბრენდთან.
     ]]></string>
@@ -603,7 +604,7 @@
     <string name="export_settings_app_folder">აპის სარეზერვო საქაღალდეში შენახვა</string>
     <string name="onb_restore_settings">პარამეტრების აღდგენა სარეზერვო ასლიდან</string>
     <string name="import_settings">პარამეტრების იმპორტი</string>
-    <string name="import_settings_description">პარამეტრების აღდგენა Open Headunit-ის სარეზერვო ასლიდან.</string>
+    <string name="import_settings_description">პარამეტრების აღდგენა AutoLink-ის სარეზერვო ასლიდან.</string>
     <string name="import_settings_choose_file">აირჩიეთ სარეზერვო ფაილი</string>
     <string name="import_settings_downloads">იმპორტი ჩამოტვირთვებიდან</string>
     <string name="import_settings_app_folder">იმპორტი აპის სარეზერვო საქაღალდიდან</string>
@@ -621,8 +622,8 @@
     <string name="no_file_picker_title">ფაილების მენეჯერი ვერ მოიძებნა</string>
     <string name="no_file_picker_message">ამ მოწყობილობას არ აქვს თავსებადი ფაილების მენეჯერი. ამის ნაცვლად შეგიძლიათ გამოიყენოთ ჩამოტვირთვები ან აპის სარეზერვო საქაღალდე.</string>
     <string name="no_settings_backups_title">სარეზერვო ასლები ვერ მოიძებნა</string>
-    <string name="no_settings_backups_message">აპის სარეზერვო საქაღალდეში Open Headunit-ის ასლები ვერ მოიძებნა. ჯერ გააკეთეთ ექსპორტი ამ საქაღალდეში, შემდეგ კი სცადეთ იმპორტი.</string>
-    <string name="no_settings_backups_downloads_message">ჩამოტვირთვებში Open Headunit-ის სარეზერვო ასლები ვერ მოიძებნა. ჯერ გააკეთეთ ექსპორტი ჩამოტვირთვებში, შემდეგ კი სცადეთ იმპორტი.</string>
+    <string name="no_settings_backups_message">აპის სარეზერვო საქაღალდეში AutoLink-ის ასლები ვერ მოიძებნა. ჯერ გააკეთეთ ექსპორტი ამ საქაღალდეში, შემდეგ კი სცადეთ იმპორტი.</string>
+    <string name="no_settings_backups_downloads_message">ჩამოტვირთვებში AutoLink-ის სარეზერვო ასლები ვერ მოიძებნა. ჯერ გააკეთეთ ექსპორტი ჩამოტვირთვებში, შემდეგ კი სცადეთ იმპორტი.</string>
     <string name="share_settings_backup">პარამეტრების სარეზერვო ასლის გაზიარება</string>
     <string name="logs_exported">ჟურნალი ექსპორტირებულია</string>
     <string name="log_saved_to">ჟურნალი შენახულია აქ:\n%s</string>
@@ -646,7 +647,7 @@
     <string name="usb_disconnect_toast">Android Auto გაითიშა. ტელეფონთან USB კავშირი ვერ შედგა. თუ ეს ხშირად ხდება, სცადეთ სხვა კაბელი, სხვა USB პორტი ან USB ჰაბი.</string>
     <string name="reset_usb_option">USB კავშირის გადატვირთვა</string>
     <string name="reset_usb_timeout">USB მოწყობილობა ვერ მოიძებნა. შეამოწმეთ კავშირი.</string>
-    <string name="notification_service_running">Open Headunit გაშვებულია</string>
+    <string name="notification_service_running">AutoLink გაშვებულია</string>
     <string name="notification_projection_active">Android Auto-ს პროეცირება აქტიურია</string>
     <string name="shortcut_connect_title">დაკავშირება</string>
     <string name="shortcut_connect_desc">ბოლო ტელეფონთან ავტომატური დაკავშირება</string>
@@ -737,7 +738,7 @@
     <string name="reopen_on_reconnection_description">\"გასვლა\" ღილაკზე დაჭერისას აპლიკაცია აგრძელებს მუშაობას ფონურ რეჟიმში და აკონტროლებს USB კავშირებს. მოწყობილობის ხელახალი შეერთებისას აპი ავტომატურად გაიხსნება.</string>
     <string name="reopen_on_reconnection_summary">„გასვლის“ შემდეგ კვლავ აკვირდება USB-ს და ხსნის აპს, როცა მოწყობილობა თავიდან დაუკავშირდება.</string>
     <string name="overlay_permission_required">ავტოგაშვებისთვის საჭიროა ნებართვა „სხვა აპების ზემოდან გამოჩენა“</string>
-    <string name="usb_access_needed">Open Headunit-ს ამ USB მოწყობილობაზე წვდომა არ აქვს. დასაშვებად დააჭირეთ USB-ს. თუ ამ მოწყობილობისთვის სხვა აპი იხსნება, Android-ის პარამეტრებში გაასუფთავეთ ამ აპის USB-ის ნაგულისხმევი პარამეტრი.</string>
+    <string name="usb_access_needed">AutoLink-ს ამ USB მოწყობილობაზე წვდომა არ აქვს. დასაშვებად დააჭირეთ USB-ს. თუ ამ მოწყობილობისთვის სხვა აპი იხსნება, Android-ის პარამეტრებში გაასუფთავეთ ამ აპის USB-ის ნაგულისხმევი პარამეტრი.</string>
     <string name="usb_permission_denied">USB ნებართვა უარყოფილია. ავტომატური დაკავშირებისთვის დაუშვით USB წვდომა.</string>
 
     <string name="kill_on_disconnect">აპის დახურვა კავშირის გაწყვეტისას</string>
@@ -929,7 +930,7 @@
     <string name="carplay_native_tunnel_checking">VPN გვირაბის შემოწმება...</string>
     <string name="carplay_native_status">Apple-ის ხელმომწერი</string>
     <string name="carplay_native_checking">ამ მოწყობილობის შემოწმება...</string>
-    <string name="carplay_ksw_chip_help">მხოლოდ KSW მოწყობილობებისთვის. უსადენო CarPlay იმპორტირებული იდენტობის გარეშე. ყოველი გადატვირთვის შემდეგ Open Headunit რამდენიმე წამით იღებს root უფლებას მოწყობილობის ADB-ით, ხსნის Apple-ის ჩიპს და კეტავს ADB პორტს WiFi Direct ქსელში.</string>
+    <string name="carplay_ksw_chip_help">მხოლოდ KSW მოწყობილობებისთვის. უსადენო CarPlay იმპორტირებული იდენტობის გარეშე. ყოველი გადატვირთვის შემდეგ AutoLink რამდენიმე წამით იღებს root უფლებას მოწყობილობის ADB-ით, ხსნის Apple-ის ჩიპს და კეტავს ADB პორტს WiFi Direct ქსელში.</string>
     <string name="carplay_native_signer_chip">ხელმომწერი: MFi ჩიპი</string>
     <string name="carplay_native_signer_file">ხელმომწერი: იმპორტირებული ფაილი</string>
     <string name="carplay_native_signer_link">ხელმომწერი: LIVI Link</string>
@@ -943,6 +944,11 @@
     <string name="carplay_native_import_corrupt">ფაილი დაზიანებულია ან შეწყვეტილია</string>
     <string name="carplay_native_import_wrong_format">ფაილებს სჭირდება PKCS#7 სერტიფიკატი და დაშიფვრის გარეშე PKCS#8 გასაღები (P-256 ან RSA) DER ან PEM ფორმატში</string>
     <string name="carplay_native_import_no_picker">ამ მოწყობილობას ფაილის ამომრჩევი არ აქვს</string>
+    <string name="carplay_native_import_local_title">აირჩიეთ სერტიფიკატი და გასაღები</string>
+    <string name="carplay_native_import_local_confirm">იმპორტი</string>
+    <string name="carplay_native_import_local_none_selected">აირჩიეთ მინიმუმ ერთი ფაილი</string>
+    <string name="carplay_native_import_other_picker">სხვა ფაილების აპი</string>
+    <string name="carplay_native_import_local_empty">სერტიფიკატის ან გასაღების ფაილები (.pem, .crt, .cer, .key, .der, .p7b) ვერ მოიძებნა Download, Documents ან აპის საქაღალდეში.\n\nდააკოპირეთ ფაილები აქ:\n%1$s\n\nდა სცადეთ ხელახლა.</string>
     <!-- Native USB Driver -->
     <string name="use_libusb">USB-ის ნატივი დრაივერის გამოყენება</string>
     <string name="use_libusb_description">libusb-ის გამოყენება კავშირისთვის. გამორთეთ Android-ის სტანდარტული USB API-ის გამოსაყენებლად.</string>
@@ -975,7 +981,7 @@
     <string name="settings_search_clear">ძებნის გასუფთავება</string>
     <string name="settings_search_no_results">„%1$s“-ს არცერთი პარამეტრი არ ემთხვევა.</string>
     <string name="connection_mode">კავშირის რეჟიმი</string>
-    <string name="connection_mode_help">ირჩევს, როგორ უკავშირდება ეს მოწყობილობა ტელეფონს: USB, Wi-Fi, ავტონომიური რეჟიმი ან მათი ნებისმიერი კომბინაცია. მთავარი ეკრანი და პარამეტრები მხოლოდ არჩეული გზების ვარიანტებს აჩვენებს. თუ Wi-Fi არჩეული არ არის, აპი ფონზე უსადენო კავშირს არ იწყებს.</string>
+    <string name="connection_mode_help">ირჩევს, როგორ უკავშირდება ეს მოწყობილობა ტელეფონს: USB, Wi-Fi, ავტონომიური რეჟიმი ან მათი ნებისმიერი კომბინაცია. მთავარი ეკრანი და პარამეტრები მხოლოდ არჩეული გზების ვარიანტებს აჩვენებს. თუ Wi-Fi არჩეული არ არის, აპი ფონზე უსადენო კავშირს არ იწყებს. თუ USB არჩეული არ არის, აპი ჩართულ ტელეფონს თავისით არ აკავშირებს. USB პორტზე მიერთებული უსადენო ადაპტერისთვის საჭიროა USB-ის არჩევა.</string>
     <string name="connection_kind_usb_cable">USB კაბელი (პირდაპირი)</string>
     <string name="connection_kind_usb_wireless_adapter">USB უსადენო ადაპტერი</string>
     <string name="connection_kind_wifi">WiFi</string>
@@ -983,7 +989,7 @@
     <string name="onb_next">შემდეგი</string>
     <string name="onb_skip">გამოტოვება</string>
     <string name="onb_ready_finish">დასრულება</string>
-    <string name="onb_welcome_title">კეთილი იყოს თქვენი მობრძანება Open Headunit-ში</string>
+    <string name="onb_welcome_title">კეთილი იყოს თქვენი მობრძანება AutoLink-ში</string>
     <string name="onb_welcome_body">ეს სწრაფი გამართვა ასკანირებს თქვენს მოწყობილობას და ირჩევს ვიდეოს, ეკრანისა და მუქი რეჟიმის საუკეთესო პარამეტრებს. ყველაფრის შეცვლა მოგვიანებით პარამეტრებში შეგიძლიათ.</string>
     <string name="onb_safety_title">უპირველესად უსაფრთხოება</string>
     <string name="onb_safety_accept">წავიკითხე და ვეთანხმები პირობებს</string>
@@ -1106,7 +1112,7 @@
     <string name="support_rules_connection_title">მიუთითეთ, როგორ უკავშირდებით</string>
     <string name="support_rules_connection_desc">USB კაბელი, USB უსადენო ადაპტერი, WiFi Direct, WiFi (headunit server) ან Self Mode. თუ კავშირი უსადენოა, დაამატეთ ადაპტერის ან დონგლის მოდელი.</string>
     <string name="support_rules_appversion_title">მიუთითეთ აპის ვერსია</string>
-    <string name="support_rules_appversion_desc">Open Headunit-ის ვერსია, რომელიც ნაჩვენებია შესახებ ეკრანზე.</string>
+    <string name="support_rules_appversion_desc">AutoLink-ის ვერსია, რომელიც ნაჩვენებია შესახებ ეკრანზე.</string>
     <string name="support_rules_logs_title">მიამაგრეთ ლოგი — პრობლემის შემდეგ დაუყოვნებლივ</string>
     <string name="support_rules_logs_desc">გახსენით პარამეტრები, გადადით დამატებითი ჩანართზე, ჩართეთ გამართვის რეჟიმი გამართვა განყოფილებაში, გაიმეორეთ პრობლემა, შემდეგ დაუყოვნებლივ შეეხეთ ლოგების ექსპორტი, რათა ლოგი მოიცავდეს შეცდომის მომენტს და არა მხოლოდ გაშვებას. მიამაგრეთ ეს ფაილი საკითხს.</string>
     <string name="support_rules_search_title">დუბლიკატები არ გახსნათ</string>
@@ -1153,7 +1159,7 @@
     <string name="perm_write_settings_help">აპს საშუალებას აძლევს, უსადენო კავშირებისთვის ქსელის წერტილი ავტომატურად ჩართოს.</string>
     <string name="perm_storage_title">მეხსიერება</string>
     <string name="perm_storage_help">საჭიროა პარამეტრების სარეზერვო ასლისა და აღდგენისთვის, ასევე ჩატვირთვის საკუთარი სურათის ასარჩევად.</string>
-    <string name="onb_vehicle_help_sideload">მანქანის რეალური მარკის არჩევისას Android Auto-ს გასვლის ღილაკზე ამ მარკის ლოგოც გამოჩნდება, მაგრამ Android Auto Play Store-ის გარეთ დაყენებულ აპებს აღარ ჩამოთვლის. თუ ასეთ აპებს იყენებთ, დატოვეთ „Google“ ან „Open Headunit“.</string>
+    <string name="onb_vehicle_help_sideload">მანქანის რეალური მარკის არჩევისას Android Auto-ს გასვლის ღილაკზე ამ მარკის ლოგოც გამოჩნდება, მაგრამ Android Auto Play Store-ის გარეთ დაყენებულ აპებს აღარ ჩამოთვლის. თუ ასეთ აპებს იყენებთ, დატოვეთ „Google“ ან „AutoLink“.</string>
     <string-array name="vehicle_brands">
         <item>Google</item>
         <item>Android</item>
@@ -1210,8 +1216,8 @@
     <string name="github_issues_url">https://github.com/andreknieriem/open-headunit/issues</string>
     <string name="support_rules_english_title">All posts in English</string>
     <string name="boot_loop_paused_title">უსადენო გაშვება შეჩერებულია</string>
-    <string name="boot_loop_paused_generic">Open Headunit-მა უსადენო რეჟიმი რომ გაუშვა, ამ მოწყობილობამ მალევე სამჯერ ზედიზედ გადაიტვირთა, ამიტომ უსადენო რეჟიმი ამჯერად გამორთული დარჩა. USB კვლავ მუშაობს. ხელახლა ჩასართავად გახსენით აპი.</string>
-    <string name="boot_loop_paused_native_wifi_direct">Open Headunit-მა უსადენო რეჟიმი რომ გაუშვა, ამ მოწყობილობამ მალევე სამჯერ ზედიზედ გადაიტვირთა, ამიტომ უსადენო რეჟიმი ამჯერად გამორთული დარჩა. ზოგ მაგნიტოლაზე Wi-Fi ჩიპი მთელ სისტემას აჩერებს, როცა ტელეფონი Wi-Fi Direct ქსელს უერთდება. სცადეთ Android Auto-ს რეჟიმის გადართვა მაგნიტოლას ჰოტსპოტზე. USB კვლავ მუშაობს.</string>
+    <string name="boot_loop_paused_generic">AutoLink-მა უსადენო რეჟიმი რომ გაუშვა, ამ მოწყობილობამ მალევე სამჯერ ზედიზედ გადაიტვირთა, ამიტომ უსადენო რეჟიმი ამჯერად გამორთული დარჩა. USB კვლავ მუშაობს. ხელახლა ჩასართავად გახსენით აპი.</string>
+    <string name="boot_loop_paused_native_wifi_direct">AutoLink-მა უსადენო რეჟიმი რომ გაუშვა, ამ მოწყობილობამ მალევე სამჯერ ზედიზედ გადაიტვირთა, ამიტომ უსადენო რეჟიმი ამჯერად გამორთული დარჩა. ზოგ მაგნიტოლაზე Wi-Fi ჩიპი მთელ სისტემას აჩერებს, როცა ტელეფონი Wi-Fi Direct ქსელს უერთდება. სცადეთ Android Auto-ს რეჟიმის გადართვა მაგნიტოლას ჰოტსპოტზე. USB კვლავ მუშაობს.</string>
     <string name="vehicle_make_hint">თუ მიუთითებთ ნამდვილ საავტომობილო ბრენდს, Android Auto-ს გასვლის ღილაკზე ამ ბრენდის ლოგო გამოჩნდება, მაგრამ Android Auto Play Store-ს გარეთ დაყენებულ აპებს აღარ ჩამოთვლის. ამ აპების დასაბრუნებლად ისევ „Google“ მიუთითეთ.</string>
     <string name="external_bt_nativeaa">Native Wireless ამ მაგნიტოლაზე ვერ იმუშავებს</string>
     <string name="external_bt_nativeaa_desc">თქვენი ტელეფონი ამ მოწყობილობის საკუთარ Bluetooth მოდულთან (%1$s) წყვილდება და არა იმ Bluetooth-თან, რომელსაც Android აპებს აძლევს, ამიტომ უსადენო ხელის ჩამორთმევა მას ვერ მიაღწევდა.\n\nეს აპი მოდულს მხოლოდ ZJ/ZLink სერვისით წვდება, რომელიც ამ მოწყობილობაზე არ მუშაობს. გამოიყენეთ USB ან რომელიმე WiFi რეჟიმი.</string>
@@ -1538,15 +1544,15 @@
     <string name="external_power_screen_off_label">ეკრანის გამორთვაც</string>
     <string name="external_power_screen_off_description">კვების არარსებობისას, სესიის დასრულების შემდეგ ან როცა არაფერია დაკავშირებული, ეკრანს ბნელს ხდის და კვების დაბრუნებისას ისევ ანათებს.</string>
     <string name="external_power_screen_off_summary">აქრობს ეკრანს, სანამ კვება არ არის.</string>
-    <string name="external_power_grant_label">Open Headunit-ისთვის ეკრანის გამორთვის დაშვება</string>
+    <string name="external_power_grant_label">AutoLink-ისთვის ეკრანის გამორთვის დაშვება</string>
     <string name="external_power_grant_allowed">დაშვებულია</string>
     <string name="external_power_grant_missing">დაშვებული არ არის</string>
     <string name="external_power_grant_uninstall_hint">სანამ ეს დაშვებულია, Android არ გაძლევთ აპის წაშლის საშუალებას. აპის წაშლამდე მოხსენით ნებართვა აქ.</string>
-    <string name="external_power_grant_explanation">Open Headunit ამას მხოლოდ ეკრანის გამოსართავად იყენებს. ის ვერ ხსნის მოწყობილობის დაბლოკვას და ვერაფერს კითხულობს.</string>
+    <string name="external_power_grant_explanation">AutoLink ამას მხოლოდ ეკრანის გამოსართავად იყენებს. ის ვერ ხსნის მოწყობილობის დაბლოკვას და ვერაფერს კითხულობს.</string>
     <string name="external_power_grant_remove_message">მოვხსნათ ეკრანის გამორთვის ნებართვა?</string>
     <string name="external_power_grant_remove">მოხსნა</string>
     <string name="screen_off_admin_label">ეკრანის გამორთვა</string>
-    <string name="screen_off_admin_description">აძლევს Open Headunit-ს ეკრანის გამორთვის საშუალებას გარე კვების დაკარგვისას.</string>
+    <string name="screen_off_admin_description">აძლევს AutoLink-ს ეკრანის გამორთვის საშუალებას გარე კვების დაკარგვისას.</string>
     <string name="audio_stream_vendor_format">%1$s (%2$d)</string>
     <string name="debug_video_fault_injection">ვიდეო შეცდომების სიმულაცია</string>
     <string name="debug_video_fault_injection_help">მხოლოდ ტესტირებისთვის. განზრახ აზიანებს შემომავალ ვიდეოს, რათა შემოწმდეს, როგორ აღდგება აპი. თითოეული რეჟიმი კადრის განსხვავებულ ნაწილს აშორებს ან მალავს. ჟურნალი ყოველ შეცდომას ჩაიწერს. მოქმედებს შემდეგი კავშირისას. ჩვეულებრივი გამოყენებისთვის დატოვეთ Off, რადგან გამოსახულება იშლება.</string>
@@ -1591,8 +1597,8 @@
     <string name="device_specific_pause_projection_reverse_tengshi_help">სანამ ავტომობილი უკანა სვლაზეა, Android Auto უკანა კამერის უკან რჩება და შემდეგ ბრუნდება. ამ გასწორებას მოწყობილობის MainUI სერვისი სჭირდება.</string>
     <string name="device_specific_pause_projection_reverse_help">სანამ ავტომობილი უკანა სვლაზეა, აპი უშვებს Android Auto-ს ვიდეოფოკუსს, რათა უკანა კამერამ გამოჩენა შეძლოს. უკანა სვლის დასრულებისას პროექცია ბრუნდება. აპი სვლას მოწყობილობის MCU-დან კითხულობს, ამიტომ გამოსწორება მხოლოდ იქ მუშაობს, სადაც აპს MCU-სთან წვდომა აქვს.</string>
     <string name="pref_enable_floating_button_title">მცურავი ღილაკი</string>
-    <string name="pref_enable_floating_button_summary">აჩვენებს ღილაკს Open Headunit-ზე დასაბრუნებლად.</string>
-    <string name="pref_enable_floating_button_help">აჩვენებს მცურავ ღილაკს სისტემურ ლაუნჩერსა და აპებზე Open Headunit-ში სწრაფად დასაბრუნებლად.</string>
+    <string name="pref_enable_floating_button_summary">აჩვენებს ღილაკს AutoLink-ზე დასაბრუნებლად.</string>
+    <string name="pref_enable_floating_button_help">აჩვენებს მცურავ ღილაკს სისტემურ ლაუნჩერსა და აპებზე AutoLink-ში სწრაფად დასაბრუნებლად.</string>
     <string name="pref_floating_button_connection_status_title">კავშირის სტატუსის ინდიკატორი</string>
     <string name="pref_floating_button_connection_status_summary">ამცირებს ღილაკის გამოკვეთილობას, სანამ ტელეფონი დაკავშირებულია.</string>
     <string name="pref_floating_button_connection_status_help" formatted="false">ტელეფონის არარსებობისას იყენებს გათიშულის გამჭვირვალობას, ხოლო ტელეფონის დაკავშირებისას ქრება მცურავი ღილაკის გამჭვირვალობამდე. 0%-ზე ღილაკი დამალულია და შეხებებს გაატარებს.</string>
@@ -1625,12 +1631,12 @@
     <string name="oem_app_management">OEM აპების კონფლიქტების მართვა (ADB)</string>
     <string name="oem_app_management_help">პოულობს ამ მოწყობილობაზე ქარხნულ აპებს, რომლებიც USB ან Bluetooth კავშირებს ამ აპზე ადრე იღებენ. თითოეული შეგიძლიათ გამორთოთ და გააჩეროთ ან მოგვიანებით აღადგინოთ. საჭიროა root ან ADB ქსელით ამ მოწყობილობის 5555 პორტზე. ერთი ვარიანტი ამ აპებს გამორთავს ამ აპის ყოველი გაშვებისას.</string>
     <string name="oem_app_management_desc">კონფლიქტური აპების გამოვლენა და გათიშვა (Zlink, AutoKit და ა.შ.).</string>
-    <string name="oem_app_explanation">ქარხნული ავტომაგნიტოლის თანმხლები აპები (მაგ. Zlink, AutoKit, SpeedPlay) ხშირად იკავებენ USB და Bluetooth კავშირებს და Open Headunit-ს დაკავშირების საშუალებას არ აძლევს. შეგიძლიათ გათიშოთ ისინი Root-ით ან Self-ADB-ით (პორტი 5555).</string>
+    <string name="oem_app_explanation">ქარხნული ავტომაგნიტოლის თანმხლები აპები (მაგ. Zlink, AutoKit, SpeedPlay) ხშირად იკავებენ USB და Bluetooth კავშირებს და AutoLink-ს დაკავშირების საშუალებას არ აძლევს. შეგიძლიათ გათიშოთ ისინი Root-ით ან Self-ADB-ით (პორტი 5555).</string>
     <string name="oem_app_backend_root">შესრულების მეთოდი: Root (su) ხელმისაწვდომია</string>
     <string name="oem_app_backend_adb">შესრულების მეთოდი: Self-ADB (127.0.0.1:5555) დაკავშირებულია</string>
     <string name="oem_app_backend_none">შესრულების მეთოდი: არცერთი. ჩართეთ Wireless Debugging ან გაუშვით „adb tcpip 5555“</string>
     <string name="oem_app_autokill_switch">კონფლიქტური OEM აპების ავტო-გათიშვა გაშვებისას</string>
-    <string name="oem_app_autokill_switch_desc">აჩუმებს ცნობილ კონფლიქტურ აპებსა და პროცესებს Open Headunit-ის გაშვებისას.</string>
+    <string name="oem_app_autokill_switch_desc">აჩუმებს ცნობილ კონფლიქტურ აპებსა და პროცესებს AutoLink-ის გაშვებისას.</string>
     <string name="oem_app_autokill_enabled">ავტო-გათიშვა აქტიურია</string>
     <string name="oem_app_none_detected">კონფლიქტური OEM აპლიკაციები არ მოიძებნა.</string>
     <string name="oem_app_btn_commands">ბრძანებები</string>
@@ -1709,7 +1715,7 @@
     <string name="native_aa_wake_remeasure_done">Bluetooth გაღვიძება ხელახლა გაიზომება შემდეგ დაკავშირებაზე.</string>
     <string name="pref_enable_car_launcher_title">მანქანის გამშვებად გამოყენება</string>
     <string name="pref_enable_car_launcher_summary">ხსნის აპს მთავარი ეკრანის ღილაკით.</string>
-    <string name="pref_enable_car_launcher_help">Open Headunit-ს მთავარი ეკრანის აპად არეგისტრირებს, რათა მანქანის ან მაგნიტოლის Home ღილაკზე დაჭერისას გაიხსნას.</string>
+    <string name="pref_enable_car_launcher_help">AutoLink-ს მთავარი ეკრანის აპად არეგისტრირებს, რათა მანქანის ან მაგნიტოლის Home ღილაკზე დაჭერისას გაიხსნას.</string>
     <string name="pref_set_default_launcher_title">ნაგულისხმევი მთავარი აპი</string>
     <string name="pref_set_default_launcher_help">აჩვენებს, არის თუ არა ეს აპი ამ მოწყობილობის ნაგულისხმევი მთავარი აპი. შეეხეთ, რომ სისტემას სთხოვოთ მისი ნაგულისხმევად გახდომა. მთავარი ეკრანის ღილაკი ამ აპს მხოლოდ მაშინ ხსნის, სანამ ის ნაგულისხმევია.</string>
     <string name="pref_default_launcher_status_active">აქტიური (შეეხეთ მართვისთვის)</string>
@@ -1798,9 +1804,9 @@
     <string name="home_shortcut_badge">მალსახმობი</string>
     <string name="app_drawer_tab_shortcuts">მალსახმობები</string>
     <string name="home_show_favorite_apps">რჩეული აპები მთავარ ეკრანზე</string>
-    <string name="home_show_favorite_apps_description">შენი რჩეული აპები მთავარი ღილაკის ქვემოთ, როცა Open Headunit შენი ლაუნჩერია</string>
+    <string name="home_show_favorite_apps_description">შენი რჩეული აპები მთავარი ღილაკის ქვემოთ, როცა AutoLink შენი ლაუნჩერია</string>
     <string name="home_show_widgets">ვიჯეტები მთავარ ეკრანზე</string>
-    <string name="home_show_widgets_description">შენი ვიჯეტები, მათი გვერდები და „ვიჯეტის დამატება“ ფილა, როცა Open Headunit შენი ლაუნჩერია</string>
+    <string name="home_show_widgets_description">შენი ვიჯეტები, მათი გვერდები და „ვიჯეტის დამატება“ ფილა, როცა AutoLink შენი ლაუნჩერია</string>
     <string name="home_surface_opacity">პანელების გამჭვირვალობა</string>
     <string name="home_surface_opacity_description">შეამცირე, რომ შენი ფონის სურათი მთავარი ეკრანის პანელებსა და ღილაკებში გამოჩნდეს.</string>
     <string name="home_show_clock">თარიღი და დრო მთავარ ეკრანზე</string>
@@ -1824,12 +1830,12 @@
     <string name="home_widget_fallback_title">ვიჯეტი</string>
     <!-- Onboarding wizard: car launcher step -->
     <string name="onb_launcher_title">მანქანის გამშვები</string>
-    <string name="onb_launcher_help">Open Headunit შეიძლება იყოს მოწყობილობის მთავარი ეკრანი, ამიტომ ის გამოჩნდება ჩართვისას და Home ღილაკზე დაჭერისას.</string>
+    <string name="onb_launcher_help">AutoLink შეიძლება იყოს მოწყობილობის მთავარი ეკრანი, ამიტომ ის გამოჩნდება ჩართვისას და Home ღილაკზე დაჭერისას.</string>
     <string name="onb_launcher_warning">დღევანდელი მთავარი ეკრანი ჩვეულებრივ არის ადგილი, სადაც კლიმატის მართვა, რადიო ან უკანა კამერაა. ჩართეთ მხოლოდ მაშინ, თუ მათი გახსნა სხვანაირადაც შესაძლებელია.</string>
     <string name="onb_launcher_default_home">ნაგულისხმევ მთავარ აპად დაყენება</string>
-    <string name="onb_launcher_default_home_active">Open Headunit ნაგულისხმევი მთავარი აპია</string>
-    <string name="onb_launcher_reopen_note">სანამ Open Headunit მთავარი აპია, „ხელახალი კავშირისას გახსნა“ არ მოქმედებს, რადგან მოწყობილობა ისედაც მასზე ბრუნდება. მანქანის გამშვების გამორთვის შემდეგ ისევ იმუშავებს.</string>
-    <string name="onb_summary_launcher_home">გამშვები: Open Headunit მთავარი აპია</string>
+    <string name="onb_launcher_default_home_active">AutoLink ნაგულისხმევი მთავარი აპია</string>
+    <string name="onb_launcher_reopen_note">სანამ AutoLink მთავარი აპია, „ხელახალი კავშირისას გახსნა“ არ მოქმედებს, რადგან მოწყობილობა ისედაც მასზე ბრუნდება. მანქანის გამშვების გამორთვის შემდეგ ისევ იმუშავებს.</string>
+    <string name="onb_summary_launcher_home">გამშვები: AutoLink მთავარი აპია</string>
     <string name="onb_summary_launcher_registered">გამშვები: რეგისტრირებულია მთავარ აპად</string>
     <string name="dpi_pane_map_and_media">რუკა და მედია</string>
     <string name="dpi_pane_one_app">ერთი აპი</string>
@@ -1869,20 +1875,20 @@
     <string name="bt_manufacturer_devices_title">მაგნიტოლის მეშვეობით დაწყვილებული მოწყობილობები</string>
     <string name="connection_issue_banner_wifi_direct_stuck">ამ მაგნიტოლაზე Wi-Fi Direct გაიჭედა და მხოლოდ Wi-Fi-ის გადატვირთვა ათავისუფლებს. შეეხეთ Wi-Fi-ის გადასატვირთად.</string>
     <string name="hct_aa_bluetooth_busy">Bluetooth დაკავებულია. Android Auto არ გადატვირთავს მიმდინარე ზარს ან კავშირს.</string>
-    <string name="hct_aa_handoff_unavailable">მაგნიტოლამ Android Auto-ს კავშირი არ უზრუნველყო. Open Headunit-მა ეს მცდელობა შეწყვიტა.</string>
+    <string name="hct_aa_handoff_unavailable">მაგნიტოლამ Android Auto-ს კავშირი არ უზრუნველყო. AutoLink-მა ეს მცდელობა შეწყვიტა.</string>
     <string name="hct_aa_no_paired_phone">მაგნიტოლის Bluetooth სიაში შენახული ტელეფონი ვერ მოიძებნა. დააწყვილეთ ტელეფონი მაგნიტოლის Bluetooth აპით და აირჩიეთ აქ.</string>
     <string name="hct_aa_selection_pending">ტელეფონის წინა კავშირი ჯერ მუშავდება. ამ არჩევანმა ის არ ჩაანაცვლა.</string>
     <string name="hct_aa_waiting_existing_bluetooth">Bluetooth უკვე დაკავშირებულია. ველოდებით, სანამ მაგნიტოლა Android Auto-ს გახსნის; არსებული კავშირი არ გადაიტვირთება.</string>
-    <string name="hct_aa_wake_unconfirmed">მაგნიტოლამ Android Auto-ს კავშირი ბოლომდე ვერ დაამყარა. ხელახლა სცადეთ ტელეფონის ხელახლა არჩევით, ან თავიდან დააკავშირეთ ტელეფონის Bluetooth პარამეტრებიდან. Open Headunit კვლავ Android Auto-ს ელოდება.</string>
+    <string name="hct_aa_wake_unconfirmed">მაგნიტოლამ Android Auto-ს კავშირი ბოლომდე ვერ დაამყარა. ხელახლა სცადეთ ტელეფონის ხელახლა არჩევით, ან თავიდან დააკავშირეთ ტელეფონის Bluetooth პარამეტრებიდან. AutoLink კვლავ Android Auto-ს ელოდება.</string>
     <string name="wifi_restart_failed">Wi-Fi-ის გადატვირთვა ვერ მოხერხდა. გამორთეთ და ისევ ჩართეთ აქ.</string>
     <string name="wifi_restart_running">Wi-Fi გადაიტვირთება…</string>
     <string name="hct_aa_wake_not_sent">კავშირის მდგომარეობა შეიცვალა, ამიტომ ტელეფონის ხელახალი დაკავშირება არ დაწყებულა. სცადეთ ხელახლა, როცა მიმდინარე კავშირის პროცესი დასრულდება.</string>
-    <string name="wifi_scan_adb_usb">Android 8–10\n1. მიჰყევით Shizuku-ში კომპიუტერიდან/USB-ით გაშვების ინსტრუქციას.\n2. დაბრუნდით აქ და ჩართეთ Open Headunit-ის უფლება.\n\nმხარდაჭერილ FYT მოწყობილობებს ზემოთ მოცემული ღილაკიც შეუძლიათ გამოიყენონ: Shizuku-ს გაშვება ამ FYT მოწყობილობაზე.</string>
-    <string name="wifi_scan_adb_wireless">Android 11 ან უფრო ახალი\n1. გახსენით Shizuku და მიჰყევით უკაბელო გამართვის დაწყვილებისა და გაშვების ნაბიჯებს.\n2. დაბრუნდით აქ და ჩართეთ Open Headunit-ის უფლება.\n\nდაწყვილებას Wi-Fi კავშირი შეიძლება დასჭირდეს; დაასრულეთ დაყენება Android Auto-ს დაკავშირებამდე. თუ უკაბელო გამართვა მიუწვდომელია, მიჰყევით Shizuku-ს კომპიუტერის/USB-ის ინსტრუქციას.</string>
-    <string name="wifi_scan_authorize">Open Headunit-ის დაშვება</string>
-    <string name="wifi_scan_common_help">1. დააინსტალირეთ Shizuku.\n2. გაუშვით მისი სერვისი ქვემოთ მოცემული FYT-ის ან ზოგადი მეთოდით.\n3. ამ ეკრანზე დაუშვით Open Headunit.</string>
+    <string name="wifi_scan_adb_usb">Android 8–10\n1. მიჰყევით Shizuku-ში კომპიუტერიდან/USB-ით გაშვების ინსტრუქციას.\n2. დაბრუნდით აქ და ჩართეთ AutoLink-ის უფლება.\n\nმხარდაჭერილ FYT მოწყობილობებს ზემოთ მოცემული ღილაკიც შეუძლიათ გამოიყენონ: Shizuku-ს გაშვება ამ FYT მოწყობილობაზე.</string>
+    <string name="wifi_scan_adb_wireless">Android 11 ან უფრო ახალი\n1. გახსენით Shizuku და მიჰყევით უკაბელო გამართვის დაწყვილებისა და გაშვების ნაბიჯებს.\n2. დაბრუნდით აქ და ჩართეთ AutoLink-ის უფლება.\n\nდაწყვილებას Wi-Fi კავშირი შეიძლება დასჭირდეს; დაასრულეთ დაყენება Android Auto-ს დაკავშირებამდე. თუ უკაბელო გამართვა მიუწვდომელია, მიჰყევით Shizuku-ს კომპიუტერის/USB-ის ინსტრუქციას.</string>
+    <string name="wifi_scan_authorize">AutoLink-ის დაშვება</string>
+    <string name="wifi_scan_common_help">1. დააინსტალირეთ Shizuku.\n2. გაუშვით მისი სერვისი ქვემოთ მოცემული FYT-ის ან ზოგადი მეთოდით.\n3. ამ ეკრანზე დაუშვით AutoLink.</string>
     <string name="wifi_scan_continue">გაგრძელება</string>
-    <string name="wifi_scan_detail_allowed">Open Headunit-ის წვდომა: დაშვებულია</string>
+    <string name="wifi_scan_detail_allowed">AutoLink-ის წვდომა: დაშვებულია</string>
     <string name="wifi_scan_detail_debugging_off">USB გამართვა: გამორთულია</string>
     <string name="wifi_scan_detail_debugging_on">USB გამართვა: ჩართულია</string>
     <string name="wifi_scan_detail_fyt_available">FYT გაშვება: ხელმისაწვდომია</string>
@@ -1892,20 +1898,20 @@
     <string name="wifi_scan_detail_fyt_running">FYT გაშვება: საჭირო არ არის, Shizuku უკვე მუშაობს</string>
     <string name="wifi_scan_detail_fyt_unavailable">FYT გაშვება: მიუწვდომელია ამ მოწყობილობაზე ან Android-ის ამ ვერსიაზე</string>
     <string name="wifi_scan_detail_installed">Shizuku აპი: დაინსტალირებულია</string>
-    <string name="wifi_scan_detail_not_allowed">Open Headunit-ის წვდომა: დაშვებული არ არის</string>
+    <string name="wifi_scan_detail_not_allowed">AutoLink-ის წვდომა: დაშვებული არ არის</string>
     <string name="wifi_scan_detail_not_installed">Shizuku აპი: დაინსტალირებული არ არის</string>
-    <string name="wifi_scan_detail_permission_unknown">Open Headunit-ის წვდომა: შეამოწმეთ Shizuku-ს გაშვების შემდეგ</string>
+    <string name="wifi_scan_detail_permission_unknown">AutoLink-ის წვდომა: შეამოწმეთ Shizuku-ს გაშვების შემდეგ</string>
     <string name="wifi_scan_detail_running">Shizuku სერვისი: მუშაობს</string>
     <string name="wifi_scan_detail_stopped">Shizuku სერვისი: არ მუშაობს</string>
     <string name="wifi_scan_developer_settings">გამართვის პარამეტრების გახსნა</string>
     <string name="wifi_scan_done">მზადაა</string>
     <string name="wifi_scan_enable">პაუზა უკაბელო კავშირისას</string>
     <string name="wifi_scan_explanation">აჩერებს Wi-Fi-ის ავტომატურ ძიებას Native უკაბელო კავშირისას. კავშირის დასრულებისას კონტროლს უშვებს.\n\nსაჭიროა Shizuku. პარამეტრის ცვლილებები დაუყოვნებლივ ძალაში შედის.</string>
-    <string name="wifi_scan_fyt_adb_owned">უკაბელო ADB: მართავს Open Headunit · დახურეთ ქვემოთ მოცემული ღილაკით</string>
-    <string name="wifi_scan_fyt_adb_unowned">უკაბელო ADB: Open Headunit-ის მართული სესია არ არის</string>
+    <string name="wifi_scan_fyt_adb_owned">უკაბელო ADB: მართავს AutoLink · დახურეთ ქვემოთ მოცემული ღილაკით</string>
+    <string name="wifi_scan_fyt_adb_unowned">უკაბელო ADB: AutoLink-ის მართული სესია არ არის</string>
     <string name="wifi_scan_fyt_authorize">გაშვება… თუ ამ მოწყობილობაზე გამართვის ავტორიზაციის მოთხოვნა გამოჩნდება, დაეთანხმეთ.</string>
     <string name="wifi_scan_fyt_close_help">უკაბელო ADB-ის დახურვა\n• ჯერ Wi-Fi-ის ძიებას აღადგენს. თუ აღდგენა ვერ მოხერხდა, ADB აღსადგენად ღია რჩება.\n• შეიძლება Shizuku-ს გააჩეროს ან USB გამართვა გათიშოს.\n• კავშირისას FYT-ის ავტომატურ გაშვებას გამორთავს. ხელახლა ჩასართავად გამოიყენეთ FYT-ის გაშვების ღილაკი.\n\nღილაკი გათიშულია, თუ აპს დასახურავი ADB სესია არ აქვს.</string>
-    <string name="wifi_scan_fyt_confirm">გაუშვით Shizuku ამ FYT მოწყობილობაზე.\n\n• ხსნის უკაბელო ADB-ს, სანამ არ შეეხებით ღილაკს „უკაბელო ADB-ის დახურვა“.\n• თუ გამართვის ავტორიზაციის მოთხოვნა გამოჩნდება, დაეთანხმეთ.\n• აქ იხურება მხოლოდ ის ADB, რომელიც Open Headunit-მა გახსნა. არსებული ADB პარამეტრები უცვლელი რჩება. გამოიყენეთ სანდო ქსელი.\n\nდაყენების შემდეგ, თუ ეს პარამეტრი ჩართულია და Shizuku გაჩერებულია, გაშვება თითო Native უკაბელო კავშირზე ერთხელ სცადება. Android-მა გამართვის ავტორიზაცია შეიძლება ხელახლა მოითხოვოს.</string>
+    <string name="wifi_scan_fyt_confirm">გაუშვით Shizuku ამ FYT მოწყობილობაზე.\n\n• ხსნის უკაბელო ADB-ს, სანამ არ შეეხებით ღილაკს „უკაბელო ADB-ის დახურვა“.\n• თუ გამართვის ავტორიზაციის მოთხოვნა გამოჩნდება, დაეთანხმეთ.\n• აქ იხურება მხოლოდ ის ADB, რომელიც AutoLink-მა გახსნა. არსებული ADB პარამეტრები უცვლელი რჩება. გამოიყენეთ სანდო ქსელი.\n\nდაყენების შემდეგ, თუ ეს პარამეტრი ჩართულია და Shizuku გაჩერებულია, გაშვება თითო Native უკაბელო კავშირზე ერთხელ სცადება. Android-მა გამართვის ავტორიზაცია შეიძლება ხელახლა მოითხოვოს.</string>
     <string name="wifi_scan_fyt_failed">Shizuku-ს გაშვება ვერ მოხერხდა. გამოიყენეთ Shizuku-ს გაშვების ინსტრუქცია.</string>
     <string name="wifi_scan_fyt_failed_at">Shizuku-ს დაყენება ვერ მოხერხდა ეტაპზე: %1$s</string>
     <string name="wifi_scan_fyt_finished">Shizuku გაეშვა. გასაგრძელებლად დაუშვით წვდომა.</string>
@@ -1913,8 +1919,8 @@
     <string name="wifi_scan_fyt_manual_setup">დროებითი ADB-ის ან Shizuku-ს გაშვება ამ პროგრამულ უზრუნველყოფაზე ვერ დასრულდა. ჩართეთ USB გამართვა დეველოპერის პარამეტრებში და სცადეთ ხელახლა. თუ გამართვის ავტორიზაციის მოთხოვნა გამოჩნდება, დაეთანხმეთ. თუ მაინც არ გამოდის, გამოიყენეთ Shizuku აპის გაშვების ინსტრუქცია.</string>
     <string name="wifi_scan_fyt_recovery">ADB-ის გასუფთავება არ დასრულებულა. ხელახლა საცდელად შეეხეთ „უკაბელო ADB-ის დახურვა“. თუ არ გამოვიდა, გამორთეთ გამართვა სისტემის პარამეტრებში ან გადატვირთეთ მოწყობილობა.</string>
     <string name="wifi_scan_fyt_restore">უკაბელო ADB-ის დახურვა</string>
-    <string name="wifi_scan_fyt_restore_scans">Wi-Fi-ის ძიების პარამეტრების აღდგენა ვერ მოხერხდა, ამიტომ უკაბელო ADB ღია დარჩა. Shizuku გაშვებული დატოვეთ, დაუშვით Open Headunit და სცადეთ ხელახლა. ასევე შეგიძლიათ ზემოთ მოცემული Wi-Fi-ის აღდგენის მოქმედება გამოიყენოთ.</string>
-    <string name="wifi_scan_fyt_restored">Open Headunit-ის მიერ გახსნილი ADB აღარ არის აქტიური.</string>
+    <string name="wifi_scan_fyt_restore_scans">Wi-Fi-ის ძიების პარამეტრების აღდგენა ვერ მოხერხდა, ამიტომ უკაბელო ADB ღია დარჩა. Shizuku გაშვებული დატოვეთ, დაუშვით AutoLink და სცადეთ ხელახლა. ასევე შეგიძლიათ ზემოთ მოცემული Wi-Fi-ის აღდგენის მოქმედება გამოიყენოთ.</string>
+    <string name="wifi_scan_fyt_restored">AutoLink-ის მიერ გახსნილი ADB აღარ არის აქტიური.</string>
     <string name="wifi_scan_fyt_stage_connect">ADB-ის კავშირი და გამართვის დადასტურება</string>
     <string name="wifi_scan_fyt_stage_open">უკაბელო ADB იხსნება</string>
     <string name="wifi_scan_fyt_stage_prepare">გაშვების წინაპირობები მოწმდება</string>
@@ -1930,12 +1936,12 @@
     <string name="wifi_scan_off">გამორთულია</string>
     <string name="wifi_scan_open_shizuku">Shizuku-ს გახსნა</string>
     <string name="wifi_scan_other_help">თუ FYT-ის გაშვება მიუწვდომელია, Shizuku-ს გასაშვებად გამოიყენეთ ქვემოთ მოცემული მეთოდი.</string>
-    <string name="wifi_scan_permission_explanation">Shizuku-ში დადასტურება საშუალებას იძლევა ძიება შეჩერდეს და გამოყენების შემდეგ გათავისუფლდეს. ეს Android-ის მდებარეობისა და ახლომდებარე მოწყობილობების ნებართვებისგან განცალკევებულია.\n\nშეეხეთ „Open Headunit-ის დაშვება“ და დაადასტურეთ Shizuku-ში.\nთუ ადრინდელი უარის გამო მოთხოვნა არ ჩნდება, წვდომა Shizuku აპში დაუშვით.</string>
+    <string name="wifi_scan_permission_explanation">Shizuku-ში დადასტურება საშუალებას იძლევა ძიება შეჩერდეს და გამოყენების შემდეგ გათავისუფლდეს. ეს Android-ის მდებარეობისა და ახლომდებარე მოწყობილობების ნებართვებისგან განცალკევებულია.\n\nშეეხეთ „AutoLink-ის დაშვება“ და დაადასტურეთ Shizuku-ში.\nთუ ადრინდელი უარის გამო მოთხოვნა არ ჩნდება, წვდომა Shizuku აპში დაუშვით.</string>
     <string name="wifi_scan_step">%1$d. %2$s</string>
     <string name="wifi_scan_step_done">%1$d. %2$s · მზადაა</string>
     <string name="wifi_scan_step_install">Shizuku-ს დაყენება</string>
     <string name="wifi_scan_step_start">Shizuku სერვისის გაშვება</string>
-    <string name="wifi_scan_step_allow">Open Headunit-ის დაშვება Shizuku-ში</string>
+    <string name="wifi_scan_step_allow">AutoLink-ის დაშვება Shizuku-ში</string>
     <string name="wifi_scan_prepare">Shizuku-ს მომზადება</string>
     <string name="wifi_scan_recovery_notice">აღადგინეთ Wi-Fi-ის პარამეტრი, რომელიც ბოლო კავშირისთვის შეიცვალა.</string>
     <string name="wifi_scan_restore_short">აღდგენა</string>
@@ -1952,7 +1958,7 @@
     <string name="wifi_scan_summary_failed">Wi-Fi სკანირების პარამეტრის შეცვლა ვერ მოხერხდა</string>
     <string name="wifi_scan_summary_install">Shizuku დაინსტალირებული არ არის</string>
     <string name="wifi_scan_summary_native">საჭიროა Native კავშირის რეჟიმი</string>
-    <string name="wifi_scan_summary_permission">დაუშვით Open Headunit Shizuku-ში</string>
+    <string name="wifi_scan_summary_permission">დაუშვით AutoLink Shizuku-ში</string>
     <string name="wifi_scan_summary_recovery">Wi-Fi-ის წინა პარამეტრი უნდა აღდგეს</string>
     <string name="wifi_scan_summary_start">Shizuku სერვისი არ მუშაობს</string>
     <string name="wifi_scan_summary_unsupported">არ არის მხარდაჭერილი Android-ის ამ ვერსიაზე კავშირის ამ მეთოდით</string>
@@ -2005,7 +2011,7 @@
     <string name="esp32_relay_phase_failed">ვერ მოხერხდა: %1$s</string>
     <string name="usb_wireless_dongle_label">უსადენო USB დონგლი</string>
     <string name="usb_wireless_dongle_summary">USB კავშირისთვის მთავარ ეკრანზე კაბელის ნაცვლად უსადენო ტექსტის ჩვენება.</string>
-    <string name="usb_wireless_dongle_help">ჩართეთ, თუ უკავშირდებით უსადენო USB ადაპტერით (მაგ. AAWireless ან Carlinkit). Open Headunit ვერ ასხვავებს დონგლს კაბელისგან, ამიტომ ეს პარამეტრი მთავარ ეკრანზე წარწერებს კაბელიდან უსადენოზე ცვლის.</string>
+    <string name="usb_wireless_dongle_help">ჩართეთ, თუ უკავშირდებით უსადენო USB ადაპტერით (მაგ. AAWireless ან Carlinkit). AutoLink ვერ ასხვავებს დონგლს კაბელისგან, ამიტომ ეს პარამეტრი მთავარ ეკრანზე წარწერებს კაბელიდან უსადენოზე ცვლის.</string>
     <string name="home_subtitle_usb_dongle">უსადენოდ</string>
     <string name="home_action_connect_wireless_dongle">უსადენოდ დაკავშირება</string>
     <string name="home_wifi_not_connected">WiFi გათიშულია</string>
@@ -2035,7 +2041,7 @@
     <string name="device_specific_lynk_co_wifi_help">შემოწმებულია მხოლოდ Lynk &amp; Co 09-ზე.</string>
     <string name="device_specific_tengshi_sound">Android Auto-ს ხმის არარსებობის გასწორება</string>
     <string name="device_specific_tengshi_sound_summary">მაგნიტოლის ხმას რადიოდან Android Auto-ზე გადართავს.</string>
-    <string name="device_specific_tengshi_sound_help">ჩართეთ, თუ Android Auto უკავშირდება, მაგრამ ხმა არ ისმის, ან თუ რადიო კვლავ უკრავს. Android Auto-ს ყოველ გახსნაზე Open Headunit მაგნიტოლის ხმას Android-ზე გადართავს. დატოვეთ გამორთული, თუ მანქანის საკუთარი Bluetooth-ით უსმენთ.</string>
+    <string name="device_specific_tengshi_sound_help">ჩართეთ, თუ Android Auto უკავშირდება, მაგრამ ხმა არ ისმის, ან თუ რადიო კვლავ უკრავს. Android Auto-ს ყოველ გახსნაზე AutoLink მაგნიტოლის ხმას Android-ზე გადართავს. დატოვეთ გამორთული, თუ მანქანის საკუთარი Bluetooth-ით უსმენთ.</string>
     <string name="carplay_native_wireless_listening">უსადენო: მოლოდინში</string>
     <string name="carplay_native_wireless_connected">უსადენო: დაკავშირებულია</string>
     <string name="carplay_native_wireless_bt_mac_hint">უსადენო: Android მალავს Bluetooth MAC-ს — მიუთითეთ Bluetooth მისამართი პარამეტრებში</string>
@@ -2060,4 +2066,7 @@
     <string name="home_action_connect_carplay_usb">USB კავშირის შემოწმება</string>
     <string name="carplay_connecting">Apple CarPlay-თან დაკავშირება…</string>
     <string name="exit_dialog_title_carplay">გამოვიდეთ Apple CarPlay-დან?</string>
+    <string name="carplay_keep_group_seconds_help">How long to keep the WiFi Direct network up after you press Stop in CarPlay, so tapping again reconnects faster. Android Auto always removes the network at once on Stop.</string>
+    <string name="carplay_fps_mode_help">Frame rate offered to CarPlay only (does not affect Android Auto). Automatic caps to 30 fps when the hardware decoder cannot sustain 60 fps. 60 fps is optional when supported and falls back to 30 fps on the next session if frames drop.</string>
+    <string name="carplay_touch_primary_input_help">Test setting (off by default). Reports touch as CarPlay\'s primary input while keeping the rotary knob declared, so CarPlay starts without an idle knob highlight.</string>
 </resources>

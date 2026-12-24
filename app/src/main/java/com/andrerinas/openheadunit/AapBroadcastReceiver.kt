@@ -52,11 +52,13 @@ class AapBroadcastReceiver : BroadcastReceiver() {
             }
 
             if (location.latitude != 0.0 && location.longitude != 0.0) {
-                // Only after a real move: each write rewrites the whole preferences file, and a
-                // fix arrives every second. See LastKnownLocationStorePolicy.
+                // Only after a real move once a fix is stored: each write rewrites the whole
+                // preferences file, and a fix arrives every second. Always store the first real fix
+                // even if it is close to the built-in default coordinates (CR7-11).
+                val hasStored = component.settings.hasStoredLastKnownLocation
                 val stored = component.settings.lastKnownLocation
                 if (LastKnownLocationStorePolicy.shouldStore(
-                        stored.latitude, stored.longitude, location.latitude, location.longitude)) {
+                        hasStored, stored.latitude, stored.longitude, location.latitude, location.longitude)) {
                     component.settings.lastKnownLocation = location
                 }
             }

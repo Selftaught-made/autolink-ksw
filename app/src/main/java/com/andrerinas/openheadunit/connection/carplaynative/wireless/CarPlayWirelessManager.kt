@@ -31,6 +31,7 @@ import com.andrerinas.openheadunit.connection.carplaynative.iap2.Iap2Messages
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.CallMicrophone
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCarPlay
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule
+import com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.Opus
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.StartSessionRepeat
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.StoppedIphone
@@ -78,23 +79,37 @@ class CarPlayWirelessManager(
     private val androidAutoHostsGroup: () -> Boolean = { false },
     /** The network interfaces the iPhone may be offered; replaced only by tests, which have no Wi-Fi of their own. */
     private val networkInterfaces: () -> List<NetworkInterface>? = { NetworkInterface.getNetworkInterfaces()?.toList() },
+    /** CR7-11: live night mode callback evaluated on each GET /info so connect value matches live value. */
+    private val currentNightMode: (() -> Boolean)? = null,
 ) : Closeable {
 
     /** The link the user chose, read at each [start]. */
     class LinkConfig(val link: CarPlayWirelessLink, val ssid: String, val password: String)
 
-    /** Effective `/info` capability identity captured when AirPlayServer starts. */
+    /** Effective `/info` capability identity captured when AirPlayServer starts (CR7-11: nightMode excluded; CR7-14: CarPlay fpsMode + dropped-frame fallback). */
     internal data class EffectiveOfferConfig(
         val disableAudioOutput: Boolean,
         val fps: Int,
         val rightHandDrive: Boolean,
-        val nightMode: Boolean,
         val overrideDpi: Int,
         val showOemIcon: Boolean,
+        val fpsMode: com.andrerinas.openheadunit.utils.Settings.CarPlayFpsMode = com.andrerinas.openheadunit.utils.Settings.CarPlayFpsMode.AUTO,
+        val droppedFramesFallback: Boolean = false,
+        val primaryInputTouch: Boolean = false,
     )
 
     @Volatile private var activeOfferConfig: EffectiveOfferConfig? = null
     @Volatile private var restartListenerAfterSessionEnd: Boolean = false
+    /** CR7-14: latched after dropped frames in a >30 fps session so the NEXT session negotiates 30 fps. */
+    @Volatile internal var fallbackTo30NextSession: Boolean = false
+        private set
+    @Volatile private var activeNegotiatedFps: Int = 30
+    @Volatile private var sessionStartDroppedFrames: Long = 0L
+
+    /** Clears the dropped-frame 30 fps fallback latch when the user changes CarPlay's FPS setting. */
+    fun clearDroppedFramesFpsFallback() {
+        fallbackTo30NextSession = false
+    }
     /** Authorized next generation produced by [retireIdleForOfferRefresh]; cleared on admit, Stop, or shutDown. */
     @Volatile private var pendingRefreshGen: Int? = null
     /**
@@ -116,9 +131,11 @@ class CarPlayWirelessManager(
             disableAudioOutput = o.disableAudioOutput,
             fps = o.fps,
             rightHandDrive = o.rightHandDrive,
-            nightMode = o.nightMode,
             overrideDpi = o.overrideDpi,
             showOemIcon = o.showOemIcon,
+            fpsMode = o.fpsMode,
+            droppedFramesFallback = fallbackTo30NextSession,
+            primaryInputTouch = o.primaryInputTouch,
         )
     }
 
@@ -242,7 +259,7 @@ class CarPlayWirelessManager(
     private val storage = AirPlayStorage(
         File(CarPlayIdentityFile.privateDir(appContext), "carplay/airplay"),
     )
-    private val product = CarPlayNativeProduct("Open Headunit", "OpenHeadunit1,1", "Open Headunit", BuildConfig.VERSION_NAME, "1.0")
+    private val product = CarPlayNativeProduct("AutoLink", "OpenHeadunit1,1", "AutoLink", BuildConfig.VERSION_NAME, "1.0")
     private val base64: (String) -> ByteArray = { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }
 
     private val running = AtomicBoolean(false)
@@ -633,44 +650,57 @@ class CarPlayWirelessManager(
                 disableAudioOutput = currentOptions.disableAudioOutput,
                 fps = currentOptions.fps,
                 rightHandDrive = currentOptions.rightHandDrive,
-                nightMode = currentOptions.nightMode,
                 overrideDpi = currentOptions.overrideDpi,
                 showOemIcon = currentOptions.showOemIcon,
+                fpsMode = currentOptions.fpsMode,
+                droppedFramesFallback = fallbackTo30NextSession,
+                primaryInputTouch = currentOptions.primaryInputTouch,
             )
             val (openW, openH) = com.andrerinas.openheadunit.connection.carplaybox.CarPlayBoxMessages.openSize(width, height)
             val reqFps = currentOptions.fps.coerceIn(
                 com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeOptions.MIN_FPS,
                 com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeOptions.MAX_FPS,
             )
+            val mime = com.andrerinas.openheadunit.decoder.video.VideoDecoder.CodecType.H264.mimeType
             val capReq = runCatching {
-                com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport
-                    .query(com.andrerinas.openheadunit.decoder.video.VideoDecoder.CodecType.H264.mimeType, openW, openH, reqFps)
+                com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport.query(mime, openW, openH, reqFps)
             }.getOrNull()
             val sustainsReq = capReq?.sustains
+            val rateSupported = capReq?.rateSupported
             val cap30 = if (sustainsReq == false && reqFps > com.andrerinas.openheadunit.connection.carplaynative.CarPlayFpsPolicy.CAP_FPS) {
                 runCatching {
-                    com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport
-                        .query(
-                            com.andrerinas.openheadunit.decoder.video.VideoDecoder.CodecType.H264.mimeType,
-                            openW,
-                            openH,
-                            com.andrerinas.openheadunit.connection.carplaynative.CarPlayFpsPolicy.CAP_FPS,
-                        )
+                    com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport.query(
+                        mime,
+                        openW,
+                        openH,
+                        com.andrerinas.openheadunit.connection.carplaynative.CarPlayFpsPolicy.CAP_FPS,
+                    )
                 }.getOrNull()
             } else null
             val sustains30 = cap30?.sustains
-            val fpsDecision = com.andrerinas.openheadunit.connection.carplaynative.CarPlayFpsPolicy
-                .decide(reqFps, sustainsRequestedFps = sustainsReq, sustainsCapFps = sustains30)
+            val fpsDecision = com.andrerinas.openheadunit.connection.carplaynative.CarPlayFpsPolicy.decideForMode(
+                mode = currentOptions.fpsMode,
+                requestedFps = reqFps,
+                sustainsRequestedFps = sustainsReq,
+                sustainsCapFps = sustains30,
+                rateSupported = rateSupported,
+                droppedFramesFallback = fallbackTo30NextSession,
+            )
             val airPlayInfo = CarPlayNativeInfo.config(
                 product, macText, width, height, densityDpi(), currentOptions, wireless = true,
                 offerOpus = offerOpus, offerEld = offerEld, eldOutput = eldOutput, overKswModule = overModule,
                 sustainsRequestedFps = sustainsReq, sustains30Fps = sustains30,
+                rateSupported = rateSupported, droppedFramesFallback = fallbackTo30NextSession,
             )
             val negotiatedFps = airPlayInfo.main.fps?.toInt() ?: reqFps
+            activeNegotiatedFps = negotiatedFps
+            val perfPoints = com.andrerinas.openheadunit.connection.carplaynative.CarPlayFpsPolicy
+                .formatPerformancePoints(capReq?.codecName, mime)
             AppLog.i(
-                "CarPlayWireless: /info offer ${openW}x${openH}@${negotiatedFps}fps (requested=$reqFps, " +
-                    "reason=${fpsDecision.reason}, codec=${capReq?.codecName ?: "unknown"}, " +
-                    "sustainsReq=$sustainsReq, sustains30=$sustains30, disableAudio=${offerIdentity.disableAudioOutput})"
+                "CarPlayWireless: /info offer ${openW}x${openH}@${negotiatedFps}fps (mode=${currentOptions.fpsMode}, " +
+                    "requested=$reqFps, reason=${fpsDecision.reason}, codec=${capReq?.codecName ?: "unknown"}, " +
+                    "rateSupported=$rateSupported, sustainsReq=$sustainsReq, sustains30=$sustains30, " +
+                    "perfPoints=[$perfPoints], fallback30=$fallbackTo30NextSession, disableAudio=${offerIdentity.disableAudioOutput})"
             )
             if (fpsDecision.reason == com.andrerinas.openheadunit.connection.carplaynative.CarPlayFpsPolicy.Reason.CAPPED_BEST_EFFORT_UNPROVEN_30) {
                 AppLog.w(
@@ -699,6 +729,7 @@ class CarPlayWirelessManager(
                 acceptsPeer = { peer -> !peer.isLoopbackAddress },
                 microphone = CallMicrophone(appContext),
                 supportsPcm = { pcmSupported },
+                currentNightMode = currentNightMode,
                 tunnelIdentity = if (overModule && hasRealBtMac) {
                     wirelessIdentity(product, identity.pairingId, btMacBytes, true, emptySet(), true)
                 } else null,
@@ -796,6 +827,11 @@ class CarPlayWirelessManager(
     fun sendHidReport(uid: Long, report: ByteArray): Boolean =
         server?.sendHidReport(uid, report) == true
 
+    /** CR7-11: forwards a live night-mode change to the active AirPlayServer connection without rebuilding it. */
+    fun setNightMode(nightMode: Boolean) {
+        server?.setNightMode(nightMode)
+    }
+
     /**
      * N5: explicit Executive mode gate! When `false` (default OFF), ALL Executive-specific rekey/admission
      * restrictions are bypassed so legacy wireless CarPlay behavior is 100% preserved.
@@ -818,6 +854,10 @@ class CarPlayWirelessManager(
     /** Called with the exact terminated sessionKeyTag + reason when a CarPlay session ends (N5/N6/N7). */
     @Volatile
     var onSessionEndedKey: ((sessionKeyTag: String, reason: String) -> Unit)? = null
+
+    /** CR7-10: reports real CarPlay bring-up step labels ("Joining Wi-Fi", "Starting CarPlay") to Executive UI. */
+    @Volatile
+    var onAttemptStage: ((String) -> Unit)? = null
 
     @Volatile
     var onSessionStreamingKey: ((String) -> Unit)? = null
@@ -842,14 +882,25 @@ class CarPlayWirelessManager(
     val currentStartGeneration: Int get() = generation.get()
 
     /** Ends the logical authenticated session, including a same-controller control connection rekey. */
-    fun stopSessionIfKey(expectedKeyTag: String?, reason: String): Boolean {
+    fun stopSessionIfKey(
+        expectedKeyTag: String?,
+        reason: String,
+        keepGroupForUserStop: Boolean = false,
+    ): Boolean {
         if (expectedKeyTag == null) return false
-        return endSession(reason, expectedKeyTag = expectedKeyTag) { true }
+        return endSession(reason, expectedKeyTag = expectedKeyTag, keepGroupForUserStop = keepGroupForUserStop) { true }
     }
 
     /** Retires an owned pending listener start (and any automatic refresh descendant), never a newer independent start. */
-    fun stopExecutiveStart(expectedStart: Int): Boolean =
-        stopAll(keepModule = true, onlyIf = expectedStart, followRefreshLineage = true)
+    fun stopExecutiveStart(
+        expectedStart: Int,
+        keepGroupForUserStop: Boolean = false,
+    ): Boolean = stopAll(
+        keepModule = true,
+        onlyIf = expectedStart,
+        followRefreshLineage = true,
+        keepGroupForUserStop = keepGroupForUserStop,
+    )
 
     /**
      * Exact-generation internal startup failure cleanup used by [start], [startAdmittedForRefresh], and [startListening].
@@ -892,6 +943,7 @@ class CarPlayWirelessManager(
     private fun endSession(
         reason: String,
         expectedKeyTag: String? = null,
+        keepGroupForUserStop: Boolean = false,
         which: (SessionKey) -> Boolean,
     ): Boolean {
         val isExternalUserExit = reason == CarPlayNativeManager.USER_EXIT
@@ -912,6 +964,15 @@ class CarPlayWirelessManager(
             },
             matchesLive = expectedKeyTag?.let { tag -> { live: Live -> live.sessionKeyTag == tag } },
             afterTeardownLocked = {
+                if (activeNegotiatedFps > com.andrerinas.openheadunit.connection.carplaynative.CarPlayFpsPolicy.CAP_FPS &&
+                    runCatching { video.droppedFrames() }.getOrDefault(0L) > sessionStartDroppedFrames
+                ) {
+                    if (!fallbackTo30NextSession) {
+                        fallbackTo30NextSession = true
+                        restartListenerAfterSessionEnd = true
+                        AppLog.w("CarPlayWireless: dropped frames observed at ${activeNegotiatedFps}fps; falling back to 30fps on next session")
+                    }
+                }
                 if (!isExternalUserExit && !isInternalExecutiveStop && restartListenerAfterSessionEnd) {
                     restartListenerAfterSessionEnd = false
                     shouldRefreshAfterEnd = true
@@ -926,6 +987,14 @@ class CarPlayWirelessManager(
             endedTag = live.sessionKeyTag
             endedStart = of.start
             if (isExternalUserExit || isInternalExecutiveStop) live.module?.hold()
+            cancelJoinLimitTimer()
+            if (!isExternalUserExit && !isInternalExecutiveStop && running.get() && !shutDown) {
+                com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.acquire(
+                    com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.Owner.CARPLAY,
+                    com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.ClaimKind.WAITING,
+                    com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.DEFAULT_WAITING_MS,
+                )
+            }
             AppLog.i("CarPlayWireless: session ended ($reason)")
             runCatching { live.server?.disconnect(of.connection, reason) }
             live.module?.forgetPhone()
@@ -940,7 +1009,13 @@ class CarPlayWirelessManager(
         // A stale scoped stop must not hold the module, close a newer start or signal its terminal.
         if (isExternalUserExit || isInternalExecutiveStop) {
             if (ended) {
-                stopAll(keepModule = true, onlyIf = endedStart, byUser = isExternalUserExit, followRefreshLineage = true)
+                stopAll(
+                    keepModule = true,
+                    onlyIf = endedStart,
+                    byUser = isExternalUserExit,
+                    keepGroupForUserStop = isExternalUserExit || keepGroupForUserStop,
+                    followRefreshLineage = true,
+                )
             } else if (expectedKeyTag == null && isExternalUserExit) {
                 // Preserve explicit legacy user Stop during an uncommitted bring-up; hold module only if retirement succeeds.
                 runCatching { onBeforeUserExit?.invoke(null) }
@@ -948,6 +1023,7 @@ class CarPlayWirelessManager(
                     keepModule = true,
                     onlyIf = startAtRequest,
                     byUser = true,
+                    keepGroupForUserStop = true,
                     followRefreshLineage = true,
                     holdModule = true,
                 )
@@ -985,6 +1061,12 @@ class CarPlayWirelessManager(
         if (!stopAll(keepModule = false, asyncOnMain = true, onRetired = onRetired)) onRetired()
     }
 
+    /** Stops CarPlay for ignition off / feature off / hard override, bypassing keep timers (CR7-05/CR7-08). */
+    internal fun stopAllWithOverride(
+        override: com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.RemovalOverride,
+        keepModule: Boolean = true,
+    ): Boolean = stopAll(keepModule = keepModule, byUser = false, override = override)
+
     fun stopAll() {
         stopAll(keepModule = false)
     }
@@ -999,9 +1081,12 @@ class CarPlayWirelessManager(
         keepModule: Boolean,
         onlyIf: Int? = null,
         byUser: Boolean = false,
+        keepGroupForUserStop: Boolean = byUser,
         asyncOnMain: Boolean = false,
         followRefreshLineage: Boolean = false,
         holdModule: Boolean = false,
+        override: com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.RemovalOverride =
+            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.RemovalOverride.NONE,
         onRetired: () -> Unit = {},
     ): Boolean {
         var module: KswModule? = null
@@ -1027,7 +1112,15 @@ class CarPlayWirelessManager(
                 kswModule = null
             }
             // Only asks the framework; the answers come later and change nothing of a newer start.
-            stopLocalHotspot()
+            cancelJoinLimitTimer()
+            stopLocalHotspot(
+                byUserStop = keepGroupForUserStop,
+                override = if (shutDown) {
+                    com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.RemovalOverride.SHUTDOWN
+                } else {
+                    override
+                },
+            )
             releaseWifiLock(clearRefs = shutDown)
             releaseMulticastLock()
             groupKick.kick()
@@ -1187,6 +1280,7 @@ class CarPlayWirelessManager(
             clock = clock,
             repeat = if (kswModule != null) StartSessionRepeat() else null,
             sourceVersion = sourceVersion,
+            onWifiDetailsSent = { onWifiDetailsSentForJoin(startedAt) },
         )
         // Not for a start that a stop overtook: its listener is gone, and a runner would have nobody to stop it. Started
         // in the same step, so a stop either finds it running or it never starts.
@@ -1238,8 +1332,15 @@ class CarPlayWirelessManager(
                         null
                     } else {
                         isLive = true
+                        sessionStartDroppedFrames = runCatching { video.droppedFrames() }.getOrDefault(0L)
                         currentLiveSnapshot = Triple(sessionKeyTag, airPlayPeerMac, controllerId)
+                        cancelJoinLimitTimer()
+                        com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.acquire(
+                            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.Owner.CARPLAY,
+                            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.ClaimKind.LIVE,
+                        )
                         acquireWifiLock()
+                        onAttemptStage?.invoke("Starting CarPlay")
                         phaseFlow.value = Phase.AirPlay
                         Live(server, kswModule, parts.runner, sessionKeyTag, connection, controllerId, peer, airPlayPeerMac)
                     }
@@ -1250,6 +1351,8 @@ class CarPlayWirelessManager(
                 if (target != null && (aaSessionLive() || isDeferred())) parts.stopRunnerIf(started, target)
             },
             end = { reason, which -> endSession(reason, which = which) },
+            pendingOpened = { conn -> onAirPlayPendingOpened(started, conn) },
+            pendingEnded = { conn -> onAirPlayPendingEnded(started, conn) },
             raise = { onRaiseScreen() },
             size = { w, h -> videoSizeFlow.value = w to h },
             streaming = {
@@ -1322,6 +1425,15 @@ class CarPlayWirelessManager(
     /** For the start [started], which its caller looked at before: answers after a stop of that start change nothing. */
     private fun startLocalHotspotIfSupported(started: Int, create: Boolean = true) {
         val mgr = appContext.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager ?: return
+        // CR7-05 / CR8-06: only hold CARPLAY STARTING claim when actually creating/adopting a group
+        // (never when create=false is merely peeking for Android Auto's group!).
+        if (create) {
+            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.acquire(
+                com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.Owner.CARPLAY,
+                com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.ClaimKind.STARTING,
+                com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.DEFAULT_STARTING_MS,
+            )
+        }
         // The channel is taken in one step with the look at the start: a stopped start neither makes nor reuses one.
         val ch = owner.locked {
             if (!owner.isCurrent(started)) return@locked null
@@ -1357,17 +1469,50 @@ class CarPlayWirelessManager(
                 signalDone()
             }
         }
+        val sharedIdentity = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                com.andrerinas.openheadunit.connection.wifi.direct.WifiDirectManager.chooseSharedGroupIdentity(appContext)
+            }.getOrNull()
+        } else null
+        val sharedBand = if (sharedIdentity != null) {
+            runCatching {
+                com.andrerinas.openheadunit.connection.wifi.direct.WifiDirectManager.resolveSharedGroupBand(appContext)
+            }.getOrNull()
+        } else null
+
         try {
             // Check if a P2P group already exists, otherwise create a fresh Group Owner AP.
             mgr.requestGroupInfo(ch) { existing ->
                 if (!current()) {
                     signalDone()
                 } else if (keep(existing, "reused")) {
+                    // CR7-04: if the existing group matches our shared name & passphrase, take over duty to remove it;
+                    // a foreign group is left untouched (createdGroup stays false).
+                    val matchesOurs = sharedIdentity != null && existing != null &&
+                        com.andrerinas.openheadunit.connection.wifi.direct.P2pIdentityRotationPolicy.readsExistingGroup(
+                            sdkInt = Build.VERSION.SDK_INT,
+                            isGroupOwner = existing.isGroupOwner,
+                            liveName = existing.networkName,
+                            requestedName = sharedIdentity.networkName,
+                            livePassphrase = existing.passphrase,
+                            requestedPassphrase = sharedIdentity.passphrase,
+                        )
+                    if (matchesOurs) {
+                        owner.locked { if (current()) createdGroup = true }
+                    }
                     signalDone()
                 } else {
-                    // Decided and asked for in one step under the start lock: two lookers never both create, and a stop
-                    // is either before (nothing is asked) or after (it sees the request pending and its channel waits).
-                    val listener = object : WifiP2pManager.ActionListener {
+                    // CR7-04: 3-step create ladder on API 29+:
+                    //   step 0: named + Android Auto's band/frequency
+                    //   step 1: named without band/frequency
+                    //   step 2: plain mgr.createGroup(ch, listener)
+                    fun requestCreateStep(step: Int) {
+                        val effectiveStep = when {
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || sharedIdentity == null -> 2
+                            step == 0 && (sharedBand == null || sharedBand.skipBandedRequest) -> 1
+                            else -> step
+                        }
+                        val listener = object : WifiP2pManager.ActionListener {
                             override fun onSuccess() {
                                 // The group is this start's only in one step with the look at it; else the late answer
                                 // decides, and asks for its removal before this answer lets the channel close.
@@ -1400,20 +1545,61 @@ class CarPlayWirelessManager(
                             override fun onFailure(reason: Int) {
                                 channels.answered(ch)
                                 if (!current()) return signalDone()
+                                if (effectiveStep < 2) {
+                                    val desc = if (effectiveStep == 0) "named+band" else "named no-band"
+                                    AppLog.w("CarPlayWireless: Wi-Fi Direct createGroup ($desc) failed (reason=$reason); trying next fallback")
+                                    requestCreateStep(effectiveStep + 1)
+                                    return
+                                }
                                 AppLog.w("CarPlayWireless: Wi-Fi Direct createGroup failed (reason=$reason); checking existing group")
                                 readGroup()
                             }
                         }
-                    val asked = owner.locked {
-                        if (!create || !current() || channels.pending(ch) || !channels.asked(ch)) false
-                        else try { mgr.createGroup(ch, listener); true } catch (e: Exception) {
-                            // Not asked after all: the count goes back, so the channel is not kept for an answer that never comes.
-                            channels.answered(ch)
-                            AppLog.w("CarPlayWireless: Wi-Fi Direct createGroup could not be asked (${e.javaClass.simpleName})")
-                            false
+                        var thrownInNamedStep = false
+                        val asked = owner.locked {
+                            if (!create || !current() || channels.pending(ch) || !channels.asked(ch)) false
+                            else try {
+                                if (effectiveStep < 2 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sharedIdentity != null) {
+                                    val builder = android.net.wifi.p2p.WifiP2pConfig.Builder()
+                                        .setNetworkName(sharedIdentity.networkName)
+                                        .setPassphrase(sharedIdentity.passphrase)
+                                    if (sharedIdentity.persistent) builder.enablePersistentMode(true)
+                                    if (effectiveStep == 0 && sharedBand != null) {
+                                        if (sharedBand.requestedFrequencyMhz > 0) {
+                                            builder.setGroupOperatingFrequency(sharedBand.requestedFrequencyMhz)
+                                        } else {
+                                            builder.setGroupOperatingBand(
+                                                if (sharedBand.band == com.andrerinas.openheadunit.connection.wifi.direct.NativeGroupBandPolicy.Band.GHZ_2_4) {
+                                                    android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_2GHZ
+                                                } else {
+                                                    android.net.wifi.p2p.WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+                                                }
+                                            )
+                                        }
+                                    }
+                                    val cfg = builder.build()
+                                    val modeDesc = if (effectiveStep == 0) "named+band" else "named no-band"
+                                    AppLog.i("CarPlayWireless: requesting Wi-Fi Direct group '${sharedIdentity.networkName}' ($modeDesc)")
+                                    mgr.createGroup(ch, cfg, listener)
+                                } else {
+                                    mgr.createGroup(ch, listener)
+                                }
+                                true
+                            } catch (e: Exception) {
+                                // Not asked after all: the count goes back, so the channel is not kept for an answer that never comes.
+                                channels.answered(ch)
+                                AppLog.w("CarPlayWireless: Wi-Fi Direct createGroup could not be asked (${e.javaClass.simpleName})")
+                                if (effectiveStep < 2) thrownInNamedStep = true
+                                false
+                            }
+                        }
+                        if (thrownInNamedStep && current()) {
+                            requestCreateStep(effectiveStep + 1)
+                        } else if (!asked) {
+                            signalDone()
                         }
                     }
-                    if (!asked) signalDone()
+                    requestCreateStep(0)
                 }
             }
             val deadlineNs = System.nanoTime() + 5_000_000_000L
@@ -1433,34 +1619,310 @@ class CarPlayWirelessManager(
         }
     }
 
-    private fun stopLocalHotspot() {
-        val mgr = p2pManager
-        val ch = p2pChannel
-        p2pManager = null
-        p2pChannel = null
-        // Decided and asked for in one step with Android Auto's claim of the group (see [P2pGroupClaims]).
-        com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.locked {
-            val remove = mgr != null && ch != null && createdGroup &&
-                // Android Auto may have taken this group over since; then it is Android Auto's to remove.
-                (shutDown || !androidAutoHostsGroup())
-            createdGroup = false
-            if (remove && channels.asked(ch!!)) {
-                runCatching {
-                    mgr!!.removeGroup(ch, object : WifiP2pManager.ActionListener {
-                        override fun onSuccess() = channels.answered(ch)
-                        override fun onFailure(reason: Int) {
-                            AppLog.w("CarPlayWireless: Wi-Fi Direct group not removed (reason=$reason)")
-                            channels.answered(ch)
-                        }
-                    })
-                }.onFailure { channels.answered(ch) }
+    internal fun cancelJoinLimitTimer() {
+        synchronized(joinLimitLock) {
+            joinPendingConnection = null
+            joinLimitCancel?.invoke()
+            joinLimitCancel = null
+        }
+    }
+
+    /** F3: unverified AirPlay connection opened for [startedAt]; remember `(start, connection)` as joined and cancel timer. */
+    internal fun onAirPlayPendingOpened(startedAt: Int, connection: Int) {
+        synchronized(joinLimitLock) {
+            if (isLive || !running.get() || shutDown || !owner.isCurrent(startedAt)) return
+            joinPendingConnection = startedAt to connection
+            joinLimitCancel?.invoke()
+            joinLimitCancel = null
+        }
+    }
+
+    /** F3: still-pending AirPlay connection ended before pair-verify; clear joined and arm fresh 15 s once if rebuild unused. */
+    internal fun onAirPlayPendingEnded(startedAt: Int, connection: Int) {
+        synchronized(joinLimitLock) {
+            if (joinPendingConnection != (startedAt to connection)) return
+            joinPendingConnection = null
+            if (isLive || !running.get() || shutDown || !owner.isCurrent(startedAt)) return
+            if (joinRebuildUsedForGen == startedAt) return
+            armJoinLimitTimerLocked(startedAt)
+        }
+    }
+
+    private fun armJoinLimitTimerLocked(startedAt: Int) {
+        if (joinLimitCancel != null) return
+        val onTimeout: () -> Unit = {
+            synchronized(joinLimitLock) { joinLimitCancel = null }
+            handleJoinTimeout(startedAt)
+        }
+        val custom = joinTimerSchedulerForTest
+        joinLimitCancel = if (custom != null) {
+            custom(JOIN_LIMIT_MS, onTimeout)
+        } else {
+            val h = android.os.Handler(Looper.getMainLooper())
+            val r = Runnable { onTimeout() }
+            h.postDelayed(r, JOIN_LIMIT_MS)
+            ({ h.removeCallbacks(r) })
+        }
+    }
+
+    /** CR7-05 / O2 / CR8-09b / F3: arm a 15 s join timer when Wi-Fi details are sent; no-op while an iPhone connection is already joined. */
+    internal fun onWifiDetailsSentForJoin(startedAt: Int) {
+        synchronized(joinLimitLock) {
+            if (isLive || !running.get() || shutDown || !owner.isCurrent(startedAt)) return
+            if (joinPendingConnection?.first == startedAt) return
+            onAttemptStage?.invoke("Joining Wi-Fi")
+            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.acquire(
+                com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.Owner.CARPLAY,
+                com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.ClaimKind.WAITING,
+                JOIN_LIMIT_MS + 5_000L,
+            )
+            armJoinLimitTimerLocked(startedAt)
+        }
+    }
+
+    private fun handleJoinTimeout(startedAt: Int) {
+        if (isLive || !running.get() || shutDown || !owner.isCurrent(startedAt)) return
+        val alreadyRebuilt = synchronized(joinLimitLock) {
+            if (joinPendingConnection?.first == startedAt) return
+            if (joinRebuildUsedForGen == startedAt) true
+            else {
+                if (aaSessionLive() ||
+                    com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.hasActiveClaim(
+                        com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.Owner.ANDROID_AUTO
+                    )
+                ) {
+                    AppLog.i("CarPlayWireless: 15s join limit elapsed, but Android Auto is joining/live — skipping group rebuild")
+                    return
+                }
+                joinRebuildUsedForGen = startedAt
+                false
             }
         }
-        // Closed once its requests are answered, a creation still under way included, and after a bound in any case.
-        ch?.let(channels::retire)
-        hotspotSsid = null
-        hotspotPassphrase = null
-        hotspotInterface = null
+        if (alreadyRebuilt) return
+        AppLog.w("CarPlayWireless: iPhone did not join Wi-Fi within ${JOIN_LIMIT_MS}ms; rebuilding P2P group once")
+        onJoinTimeoutRebuildForTest?.let {
+            it.invoke()
+            return
+        }
+        Thread({
+            val joinedAtStart = synchronized(joinLimitLock) { joinPendingConnection?.first == startedAt }
+            if (joinedAtStart || isLive || !running.get() || shutDown || !owner.isCurrent(startedAt)) return@Thread
+            // CR8-09c / F3: check joined right before removing the group, and await the removal result before recreating.
+            val removedLatch = java.util.concurrent.CountDownLatch(1)
+            var skippedBecauseJoined = false
+            owner.locked {
+                val joinedNow = synchronized(joinLimitLock) { joinPendingConnection?.first == startedAt }
+                if (joinedNow || isLive) {
+                    skippedBecauseJoined = true
+                    removedLatch.countDown()
+                } else if (owner.isCurrent(startedAt)) {
+                    // Keep CARPLAY STARTING claim held across the rebuild so AA cannot race in between teardown and recreate.
+                    P2pGroupClaims.acquire(
+                        P2pGroupClaims.Owner.CARPLAY,
+                        P2pGroupClaims.ClaimKind.STARTING,
+                        P2pGroupClaims.DEFAULT_STARTING_MS,
+                    )
+                    stopLocalHotspot(byUserStop = false, releaseClaim = false, onRemovalDone = { removedLatch.countDown() })
+                } else {
+                    removedLatch.countDown()
+                }
+            }
+            if (skippedBecauseJoined) return@Thread
+            runCatching { removedLatch.await(2_000L, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            // The old group was asked to go: a new one must come, also when a connection was seen meanwhile.
+            if (!isLive && running.get() && !shutDown && owner.isCurrent(startedAt)) {
+                startLocalHotspotIfSupported(startedAt, create = true)
+                val refreshed = resolveWifiNetwork()
+                if (refreshed != null) {
+                    (parts.runner as? WirelessIap2Runner)?.updateWifiAndResend(refreshed)
+                }
+            }
+        }, "carplay-join-rebuild").apply { isDaemon = true; start() }
+    }
+
+    private val joinLimitLock = Any()
+    private var joinLimitCancel: (() -> Unit)? = null
+    private var joinPendingConnection: Pair<Int, Int>? = null
+    private var joinRebuildUsedForGen: Int = -1
+    internal var joinTimerSchedulerForTest: ((delayMs: Long, action: () -> Unit) -> () -> Unit)? = null
+    internal var onJoinTimeoutRebuildForTest: (() -> Unit)? = null
+
+    private fun stopLocalHotspot(
+        byUserStop: Boolean = false,
+        override: P2pGroupClaims.RemovalOverride = P2pGroupClaims.RemovalOverride.NONE,
+        releaseClaim: Boolean = true,
+        onRemovalDone: (() -> Unit)? = null,
+    ) {
+        val mgr = p2pManager
+        val ch = p2pChannel
+        val effectiveOverride = when {
+            override != P2pGroupClaims.RemovalOverride.NONE -> override
+            shutDown -> P2pGroupClaims.RemovalOverride.SHUTDOWN
+            else -> P2pGroupClaims.RemovalOverride.NONE
+        }
+        val keepSeconds = if (byUserStop && effectiveOverride == P2pGroupClaims.RemovalOverride.NONE) {
+            runCatching { com.andrerinas.openheadunit.App.provide(appContext).settings.carPlayKeepGroupSeconds }.getOrDefault(60)
+        } else 0
+
+        fun executeRemoval(
+            targetMgr: WifiP2pManager,
+            targetCh: WifiP2pManager.Channel,
+            done: (() -> Unit)? = null,
+        ) {
+            if (channels.asked(targetCh)) {
+                runCatching {
+                    targetMgr.removeGroup(targetCh, object : WifiP2pManager.ActionListener {
+                        override fun onSuccess() {
+                            channels.answered(targetCh)
+                            done?.invoke()
+                        }
+                        override fun onFailure(reason: Int) {
+                            AppLog.w("CarPlayWireless: Wi-Fi Direct group not removed (reason=$reason)")
+                            channels.answered(targetCh)
+                            done?.invoke()
+                        }
+                    })
+                }.onFailure {
+                    channels.answered(targetCh)
+                    done?.invoke()
+                }
+            } else {
+                done?.invoke()
+            }
+            channels.retire(targetCh)
+        }
+
+        // CR7-05 / O1: after a CarPlay Stop with keepSeconds > 0, keep the group, createdGroup, and channel alive
+        // until the keep window expires (non-extending on a second Stop) or another start reuses it.
+        if (keepSeconds > 0 && mgr != null && ch != null && createdGroup) {
+            if (P2pGroupClaims.activeClaimKind(P2pGroupClaims.Owner.CARPLAY) == P2pGroupClaims.ClaimKind.KEEP) {
+                // Already in keep time on this group: never extend deadline and never discard our own channel.
+                onRemovalDone?.invoke()
+                return
+            }
+            P2pGroupClaims.acquire(
+                P2pGroupClaims.Owner.CARPLAY,
+                P2pGroupClaims.ClaimKind.KEEP,
+                keepSeconds * 1_000L,
+            )
+            AppLog.i("CarPlayWireless: keeping Wi-Fi Direct group up for ${keepSeconds}s after Stop")
+            P2pGroupClaims.recordOwedRemoval(
+                requester = P2pGroupClaims.Owner.CARPLAY,
+                action = {
+                    owner.locked {
+                        if (p2pChannel === ch && createdGroup) {
+                            p2pManager = null
+                            p2pChannel = null
+                            createdGroup = false
+                            hotspotSsid = null
+                            hotspotPassphrase = null
+                            hotspotInterface = null
+                            // CR8-07: when keep ends, do NOT remove a group that Android Auto hosts or waits on;
+                            // hand removal duty cleanly to Android Auto.
+                            if (androidAutoHostsGroup()) {
+                                AppLog.i("CarPlayWireless: keep ended while Android Auto hosts/waits on group; handing removal duty to Android Auto")
+                                channels.retire(ch)
+                            } else {
+                                executeRemoval(mgr, ch)
+                            }
+                        }
+                    }
+                },
+                onDiscarded = {
+                    owner.locked {
+                        if (p2pChannel === ch) {
+                            p2pManager = null
+                            p2pChannel = null
+                            createdGroup = false
+                            hotspotSsid = null
+                            hotspotPassphrase = null
+                            hotspotInterface = null
+                            channels.retire(ch)
+                        }
+                    }
+                },
+            )
+            onRemovalDone?.invoke()
+            return
+        }
+
+        // Decided and asked for in one step with Android Auto's claim of the group (see [P2pGroupClaims]).
+        var deferred = false
+        var asyncRemovalStarted = false
+        P2pGroupClaims.locked {
+            if (mgr != null && ch != null && createdGroup) {
+                val hardOverride = effectiveOverride == P2pGroupClaims.RemovalOverride.IGNITION_OFF ||
+                    effectiveOverride == P2pGroupClaims.RemovalOverride.SHUTDOWN ||
+                    effectiveOverride == P2pGroupClaims.RemovalOverride.FEATURE_OFF
+                val aaHasClaim = P2pGroupClaims.hasActiveClaim(P2pGroupClaims.Owner.ANDROID_AUTO)
+                if (!hardOverride && androidAutoHostsGroup() && !aaHasClaim) {
+                    // Legacy AA handoff (no P2pGroupClaims claim registered): AA owns removal of this group.
+                    p2pManager = null
+                    p2pChannel = null
+                    createdGroup = false
+                    channels.retire(ch)
+                } else {
+                    val decision = P2pGroupClaims.requestRemoval(
+                        requester = P2pGroupClaims.Owner.CARPLAY,
+                        override = effectiveOverride,
+                        deferredRemoval = {
+                            owner.locked {
+                                if (p2pChannel === ch && createdGroup) {
+                                    p2pManager = null
+                                    p2pChannel = null
+                                    createdGroup = false
+                                    hotspotSsid = null
+                                    hotspotPassphrase = null
+                                    hotspotInterface = null
+                                    if (androidAutoHostsGroup()) {
+                                        channels.retire(ch)
+                                    } else {
+                                        executeRemoval(mgr, ch)
+                                    }
+                                }
+                            }
+                        },
+                        onDeferredDiscarded = {
+                            owner.locked {
+                                if (p2pChannel === ch) {
+                                    p2pManager = null
+                                    p2pChannel = null
+                                    createdGroup = false
+                                    channels.retire(ch)
+                                }
+                            }
+                        },
+                    )
+                    if (decision == P2pGroupClaims.RemovalDecision.ALLOWED) {
+                        p2pManager = null
+                        p2pChannel = null
+                        createdGroup = false
+                        asyncRemovalStarted = true
+                        executeRemoval(mgr, ch, done = onRemovalDone)
+                    } else {
+                        // CR7-05 rule 2: keep createdGroup and channel until the owed removal runs!
+                        deferred = true
+                        AppLog.i("CarPlayWireless: Wi-Fi Direct group removal deferred — Android Auto holds a claim")
+                    }
+                }
+            } else {
+                p2pManager = null
+                p2pChannel = null
+                createdGroup = false
+                ch?.let(channels::retire)
+            }
+        }
+        if (!asyncRemovalStarted) {
+            onRemovalDone?.invoke()
+        }
+        if (!deferred) {
+            hotspotSsid = null
+            hotspotPassphrase = null
+            hotspotInterface = null
+        }
+        if (releaseClaim) {
+            P2pGroupClaims.release(P2pGroupClaims.Owner.CARPLAY)
+        }
     }
 
     /**
@@ -1469,22 +1931,33 @@ class CarPlayWirelessManager(
      */
     private fun lateCreate(mgr: WifiP2pManager, ch: WifiP2pManager.Channel, made: Boolean) {
         if (!made) return
-        // Decided and asked for in one step under the start lock: no start can take the group over between the two. The
-        // framework runs its requests in order, so a newer start's creation comes after this removal.
         owner.locked {
-            com.andrerinas.openheadunit.connection.wifi.P2pGroupClaims.locked {
-            val newer = running.get() && !shutDown
-            if (newer) createdGroup = true
-            if (newer || (!shutDown && androidAutoHostsGroup())) return@locked
-            AppLog.i("CarPlayWireless: a Wi-Fi Direct group came up after CarPlay was stopped; removing it")
-            // On a channel that was closed already nothing can be asked; the next start's stop removes the group then.
-            if (!channels.asked(ch)) return@locked
-            runCatching {
-                mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() = channels.answered(ch)
-                    override fun onFailure(reason: Int) = channels.answered(ch)
-                })
-            }.onFailure { channels.answered(ch) }
+            P2pGroupClaims.locked {
+                val newer = running.get() && !shutDown
+                if (newer) createdGroup = true
+                if (newer || (!shutDown && androidAutoHostsGroup() && !P2pGroupClaims.hasActiveClaim(P2pGroupClaims.Owner.ANDROID_AUTO))) return@locked
+                val override = if (shutDown) P2pGroupClaims.RemovalOverride.SHUTDOWN else P2pGroupClaims.RemovalOverride.NONE
+                val doRemove = {
+                    if (channels.asked(ch)) {
+                        runCatching {
+                            mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                                override fun onSuccess() = channels.answered(ch)
+                                override fun onFailure(reason: Int) = channels.answered(ch)
+                            })
+                        }.onFailure { channels.answered(ch) }
+                    }
+                }
+                if (P2pGroupClaims.requestRemoval(
+                        requester = P2pGroupClaims.Owner.CARPLAY,
+                        override = override,
+                        deferredRemoval = doRemove,
+                    ) == P2pGroupClaims.RemovalDecision.ALLOWED
+                ) {
+                    AppLog.i("CarPlayWireless: a Wi-Fi Direct group came up after CarPlay was stopped; removing it")
+                    doRemove()
+                } else {
+                    AppLog.i("CarPlayWireless: late Wi-Fi Direct group removal deferred — Android Auto holds a claim")
+                }
             }
         }
     }
@@ -1844,10 +2317,11 @@ class CarPlayWirelessManager(
         private val deviceIdMac: String,
         private val publicKeyHex: String,
         private val airPlayPort: Int,
-        private val wifi: WifiNetworkInfo,
+        @Volatile private var wifi: WifiNetworkInfo,
         private val clock: () -> Long,
         private val repeat: StartSessionRepeat?,
         private val sourceVersion: String = CarPlayNativeInfo.WIRELESS_SOURCE_VERSION,
+        private val onWifiDetailsSent: (() -> Unit)? = null,
     ) : StartParts.Runner {
         val running: Boolean get() = thread?.isAlive == true
         private val link = Iap2Link()
@@ -1858,6 +2332,14 @@ class CarPlayWirelessManager(
         private var retriedIdentify = false
         private var wifiInfoSent = 0
         private var startSent = false
+
+        @Volatile private var pendingResendWifi: WifiNetworkInfo? = null
+
+        /** CR7-05 / O2: delivers fresh Wi-Fi credentials after a 15 s join-limit group rebuild. */
+        fun updateWifiAndResend(newWifi: WifiNetworkInfo) {
+            wifi = newWifi
+            pendingResendWifi = newWifi
+        }
 
         override fun start() {
             thread = Thread({ run() }, "carplay-bt-iap2-ctrl").apply { isDaemon = true; start() }
@@ -1885,6 +2367,11 @@ class CarPlayWirelessManager(
                     }
                     link.advanceTime(now)
                     drain()
+                    pendingResendWifi?.let {
+                        pendingResendWifi = null
+                        sendWifiInformation()
+                        sendStartWirelessSession(force = true, again = true)
+                    }
                     if (repeat?.due(now, connected = isLive || aaSessionLive()) == true) sendStartWirelessSession(force = true, again = true)
                     flush()
                 }
@@ -1984,6 +2471,7 @@ class CarPlayWirelessManager(
         private fun sendWifiInformation() {
             AppLog.i("CarPlayWireless: sending WiFiInformation (ssid='${wifi.ssid}', ch=${wifi.channel})")
             sendFrame(Iap2Messages.wifiInformation(wifi.ssid, wifi.passphrase, wifi.channel))
+            onWifiDetailsSent?.invoke()
         }
 
         private var lastStartSentMs = 0L
@@ -2006,6 +2494,7 @@ class CarPlayWirelessManager(
             )
             AppLog.i("CarPlayWireless: sending wireless StartSession (${wifi.addresses.joinToString(",")}:$airPlayPort, ssid='${wifi.ssid}')")
             sendFrame(msg.frame())
+            onWifiDetailsSent?.invoke()
         }
 
         private fun sendFrame(frame: Iap2Frame) {
@@ -2105,6 +2594,9 @@ class CarPlayWirelessManager(
 
         /** How long an iPhone may take from its Bluetooth connection to CarPlay before the WiFi button acts again. */
         private const val IPHONE_START_MS = 40_000L
+
+        /** CR7-05 / O2: join limit from when Wi-Fi details are sent to the iPhone before at most one rebuild. */
+        internal const val JOIN_LIMIT_MS = 15_000L
 
         /** With [groupOnly] the iPhone is told only about this unit's own group, and only once its password is known. */
         fun mayOffer(groupOnly: Boolean, onGroup: Boolean, passphrase: String?): Boolean =

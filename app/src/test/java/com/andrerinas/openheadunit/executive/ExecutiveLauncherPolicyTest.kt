@@ -193,8 +193,8 @@ class ExecutiveLauncherPolicyTest {
         var res = policy.tryReserveAdmission("aa:1", ProjectionProtocol.ANDROID_AUTO, driverA.bluetoothAddress, nowMs = 1_000L).reservation!!
         var tok = policy.commitReservation(res.reservationId, driverA.bluetoothAddress, nowMs = 1_100L).snapshot.committedSession!!.sessionToken
 
-        // 3 rapid transient losses (< 60 s stability) -> spaced ScheduleRecovery (2 s, 8 s, 15 s).
-        val expectedDelays = listOf(2_000L, 8_000L, 15_000L)
+        // 3 rapid transient losses (< 60 s stability) -> spaced ScheduleRecovery (0 s, 8 s, 15 s; CR7-07).
+        val expectedDelays = listOf(0L, 8_000L, 15_000L)
         var now = 10_000L
         expectedDelays.forEachIndexed { idx, expectedDelay ->
             val drop = policy.onSessionEnded(tok, DisconnectReason.TRANSIENT_TRANSPORT_LOSS, nowMs = now)

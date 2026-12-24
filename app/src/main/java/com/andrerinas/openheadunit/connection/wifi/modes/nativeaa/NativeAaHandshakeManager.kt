@@ -123,6 +123,23 @@ class NativeAaHandshakeManager(
             executiveAdmissionGate: ((remoteMac: String?) -> Boolean)?,
         ): Boolean = executiveAdmissionGate?.invoke(moduleAndroidMac?.takeIf { it.isNotBlank() }) != false
 
+        /**
+         * Pure AutoLink admission check for ZBT carriers that stay open across sessions (UP-06):
+         * enforces Stop hold, ignition off, service stop, active CarPlay/other session exclusion,
+         * and Executive driver-tile admission rules (Manual mode, profile requirement, active driver).
+         */
+        internal fun shouldServeZbtHandshake(
+            peerMac: String?,
+            userExitedAa: Boolean,
+            ignitionOff: Boolean,
+            serviceStopping: Boolean,
+            otherSessionLive: Boolean,
+            executiveAdmissionGate: ((remoteMac: String?) -> Boolean)?,
+        ): Boolean {
+            if (userExitedAa || ignitionOff || serviceStopping || otherSessionLive) return false
+            return executiveAdmissionGate?.invoke(peerMac?.takeIf { it.isNotBlank() }) != false
+        }
+
         /** Opaque ZJ admission check distinguishing shared-control-line vs direct ZJ socket routes (R3-01). */
         internal fun shouldServeZjHandshake(
             moduleAndroidMac: String?,
@@ -3860,12 +3877,12 @@ class NativeAaHandshakeManager(
                 ConnectionStageTracker.report(ConnectionStage.PHONE_ANSWERED)
                 handleHandshake(link)
             },
-            isRunning = { isRunning },
-            isFinishedForSession = { aaListenersClosedForSession },
+            isRunning = { isRunning && isCarrierServiceAlive() },
             isSessionConnected = { commManager.isConnected },
             isSettling = { isHandoffSettling() },
             isHandshakeInFlight = { isHandshakeInFlight() },
             mayServeHandshake = { NativeHandoffPolicy.shouldServeHandshake(consecutiveHandshakeFailures) },
+            mayServePeer = { peerMac -> mayServeZbtPeer(peerMac) },
             onPhoneEvidence = { resetHandshakeBackoff() },
             // The module names its own address, and on these units nothing else could: the
             // adapter is masked and the vendor property is not always there. Without it no
@@ -3894,6 +3911,17 @@ class NativeAaHandshakeManager(
             }
         }
     }
+
+    private fun isCarrierServiceAlive(): Boolean = !context.isStopping
+
+    private fun mayServeZbtPeer(peerMac: String?): Boolean = shouldServeZbtHandshake(
+        peerMac = peerMac,
+        userExitedAa = context.userExitedAA,
+        ignitionOff = context.isIgnitionOffTeardownActive(),
+        serviceStopping = context.isStopping,
+        otherSessionLive = context.isCarPlaySessionLive(),
+        executiveAdmissionGate = executiveAdmissionGate,
+    )
     @SuppressLint("NewApi") // The route is gated by HctServiceObserver.available (API 21+).
     private fun startOverHctModule() {
         notStartedReason = null

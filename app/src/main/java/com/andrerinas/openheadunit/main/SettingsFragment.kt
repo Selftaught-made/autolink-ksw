@@ -155,7 +155,7 @@ class SettingsFragment : Fragment() {
         "autoOptimize", "projectionPlatform", "connectionMode", "appLanguage", "listenForUsbDevices", "autoRequestUsbPermission", "usbWirelessDongle",
         // Apple CarPlay
         "carPlayBoxEnabled", "carPlayKswChip", "carPlayNativeEnabled", "carPlayNativeStatus", "carPlayIdentityImport", "carPlayBluetoothAddress",
-        "carPlayWirelessLink", "carPlayNetworkSsid", "carPlayNetworkPassword",
+        "carPlayWirelessLink", "carPlayKeepGroupSeconds", "carPlayFpsMode", "carPlayTouchPrimaryInput", "carPlayNetworkSsid", "carPlayNetworkPassword",
         // Wireless (shown in Basic only when WiFi is among the selected connection modes).
         // The hotspot entries come along with the transport choice: they only render once Hotspot
         // is picked, and on a device that will not let an app read its hotspot configuration the
@@ -254,6 +254,9 @@ class SettingsFragment : Fragment() {
     private var pendingCarPlayBoxEnabled by pending::carPlayBoxEnabled
     private var pendingCarPlayNativeEnabled by pending::carPlayNativeEnabled
     private var pendingCarPlayWirelessLink by pending::carPlayWirelessLink
+    private var pendingCarPlayKeepGroupSeconds by pending::carPlayKeepGroupSeconds
+    private var pendingCarPlayFpsMode by pending::carPlayFpsMode
+    private var pendingCarPlayTouchPrimaryInput by pending::carPlayTouchPrimaryInput
     private var pendingCarPlayNetworkSsid by pending::carPlayNetworkSsid
     private var pendingCarPlayNetworkPassword by pending::carPlayNetworkPassword
 
@@ -410,6 +413,20 @@ class SettingsFragment : Fragment() {
 
     private val identityImportLauncher = registerForActivityResult(OpenAnyFiles()) { uris ->
         if (uris.isNotEmpty()) importCarPlayIdentity(uris)
+    }
+
+    private val identityGetContentLauncher = registerForActivityResult(OpenAnyFiles(forceGetContent = true)) { uris ->
+        if (uris.isNotEmpty()) importCarPlayIdentity(uris)
+    }
+
+    private val identityStoragePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!isAdded) return@registerForActivityResult
+        com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalPickerDialog
+            .handleStoragePermissionResult(requireContext(), granted) {
+                openLocalCarPlayIdentityPicker()
+            }
     }
 
     private var mfiVerdict: MfiChipLocationPolicy.Verdict? = null
@@ -1301,6 +1318,59 @@ class SettingsFragment : Fragment() {
                 pendingCarPlayWirelessLink = CarPlayWirelessLink.byIdOrDefault(index)
                 checkChanges()
                 updateSettingsList()
+            }
+        ))
+        if (pendingCarPlayWirelessLink != CarPlayWirelessLink.NAMED_NETWORK) {
+            val keepValues = listOf(0, 60, 300)
+            val currentKeep = pendingCarPlayKeepGroupSeconds ?: 60
+            items.add(SettingItem.SegmentedButtonSettingEntry(
+                stableId = "carPlayKeepGroupSeconds",
+                nameResId = R.string.carplay_keep_group_seconds,
+                helpResId = R.string.carplay_keep_group_seconds_help,
+                options = listOf(
+                    getString(R.string.carplay_keep_group_0s),
+                    getString(R.string.carplay_keep_group_60s),
+                    getString(R.string.carplay_keep_group_300s),
+                ),
+                selectedIndex = keepValues.indexOf(currentKeep).takeIf { it >= 0 } ?: 1,
+                onOptionSelected = { index ->
+                    pendingCarPlayKeepGroupSeconds = keepValues.getOrElse(index) { 60 }
+                    checkChanges()
+                    updateSettingsList()
+                }
+            ))
+        }
+        val cpFpsModes = listOf(
+            Settings.CarPlayFpsMode.AUTO,
+            Settings.CarPlayFpsMode.FPS_30,
+            Settings.CarPlayFpsMode.FPS_60,
+        )
+        val currentCpFpsMode = pendingCarPlayFpsMode ?: Settings.CarPlayFpsMode.AUTO
+        items.add(SettingItem.SegmentedButtonSettingEntry(
+            stableId = "carPlayFpsMode",
+            nameResId = R.string.carplay_fps_mode,
+            helpResId = R.string.carplay_fps_mode_help,
+            options = listOf(
+                getString(R.string.carplay_fps_auto),
+                getString(R.string.carplay_fps_30),
+                getString(R.string.carplay_fps_60),
+            ),
+            selectedIndex = cpFpsModes.indexOf(currentCpFpsMode).takeIf { it >= 0 } ?: 0,
+            onOptionSelected = { index ->
+                pendingCarPlayFpsMode = cpFpsModes.getOrElse(index) { Settings.CarPlayFpsMode.AUTO }
+                checkChanges()
+                updateSettingsList()
+            }
+        ))
+        items.add(SettingItem.ToggleSettingEntry(
+            stableId = "carPlayTouchPrimaryInput",
+            nameResId = R.string.carplay_touch_primary_input,
+            descriptionResId = R.string.carplay_touch_primary_input_description,
+            helpResId = R.string.carplay_touch_primary_input_help,
+            isChecked = pendingCarPlayTouchPrimaryInput == true,
+            onCheckedChanged = { checked ->
+                pendingCarPlayTouchPrimaryInput = checked
+                checkChanges()
             }
         ))
         if (pendingCarPlayWirelessLink == CarPlayWirelessLink.NAMED_NETWORK) {
@@ -4197,11 +4267,46 @@ class SettingsFragment : Fragment() {
     }
 
     private fun launchCarPlayIdentityPicker() {
-        try {
-            identityImportLauncher.launch("*/*")
-        } catch (e: ActivityNotFoundException) {
-            ToastUtils.showToast(requireContext(), getString(R.string.carplay_native_import_no_picker), Toast.LENGTH_LONG, force = true)
+        val ctx = requireContext()
+        val strategy = com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.chooseStrategy(
+            Build.VERSION.SDK_INT,
+            com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.canResolveOpenDocument(ctx),
+        )
+        if (strategy == com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalFiles.PickerStrategy.OPEN_DOCUMENT) {
+            try {
+                identityImportLauncher.launch("*/*")
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Fall through to the built-in local folder picker.
+            }
         }
+        launchCarPlayIdentityLocalFallback()
+    }
+
+    private fun launchCarPlayIdentityLocalFallback() {
+        val ctx = requireContext()
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.S_V2 &&
+            ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            identityStoragePermissionLauncher.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        } else {
+            openLocalCarPlayIdentityPicker()
+        }
+    }
+
+    private fun openLocalCarPlayIdentityPicker() {
+        if (!isAdded) return
+        com.andrerinas.openheadunit.connection.carplaynative.CarPlayIdentityLocalPickerDialog.show(
+            context = requireContext(),
+            onFilesSelected = { uris -> importCarPlayIdentity(uris) },
+            onTryGetContent = {
+                try {
+                    identityGetContentLauncher.launch("*/*")
+                } catch (_: ActivityNotFoundException) {
+                    ToastUtils.showToast(requireContext(), getString(R.string.carplay_native_import_no_picker), Toast.LENGTH_LONG, force = true)
+                }
+            },
+        )
     }
 
     private fun importCarPlayIdentity(uris: List<Uri>) {
@@ -4209,7 +4314,9 @@ class SettingsFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             // The file content is never logged, only the verdict.
             val result = withContext(Dispatchers.IO) {
-                val files = uris.map { uri -> appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+                val files = uris.map { uri ->
+                    runCatching { appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                }
                 if (files.any { it == null || it.size > 64 * 1024 }) CarPlayIdentityImport.Result.WrongFormat
                 else CarPlayIdentityImport.parseFiles(files.filterNotNull(), androidBase64).also {
                     if (it is CarPlayIdentityImport.Result.Ok) CarPlayIdentityFile.save(appContext, it)
@@ -6157,9 +6264,15 @@ class SettingsFragment : Fragment() {
 }
 
 /** One picker for every API level: `OpenDocument` needs API 19 and `minSdk` is 16. It returns one or more files. */
-internal class OpenAnyFiles : androidx.activity.result.contract.ActivityResultContract<String, List<Uri>>() {
+internal class OpenAnyFiles(
+    private val forceGetContent: Boolean = false,
+) : androidx.activity.result.contract.ActivityResultContract<String, List<Uri>>() {
     override fun createIntent(context: Context, input: String): Intent {
-        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_GET_CONTENT
+        val action = if (!forceGetContent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+            Intent.ACTION_OPEN_DOCUMENT
+        } else {
+            Intent.ACTION_GET_CONTENT
+        }
         return Intent(action).addCategory(Intent.CATEGORY_OPENABLE).setType(input).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }

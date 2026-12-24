@@ -1153,7 +1153,13 @@ class MainActivity : BaseActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+        if (com.andrerinas.openheadunit.connection.carplaynative.CarPlayTilesChoicePolicy.isHomeKey(intent)) {
+            // CR7-09: if AutoLink is the launcher and CarPlay was in front, mark tiles chosen BEFORE noteOpenedByUser.
+            if (Settings(this).executiveLauncherEnabled &&
+                com.andrerinas.openheadunit.connection.carplaynative.CarPlayNativeActivity.isInFrontForHomeKey
+            ) {
+                AapService.instance?.markCarPlayTilesChosen()
+            }
             // Like any launcher, Home leaves whatever inner screen was open (USB list, network
             // list, app drawer) for the home itself. The home then shows its first page.
             returnToHomeRoot()
@@ -1164,9 +1170,13 @@ class MainActivity : BaseActivity() {
         noteOpenedByUser(intent)
     }
 
-    /** Only a tap on the app's icon brings this intent; the app's own starts name the activity alone. */
+    /** Only a tap on the app's icon (or bare start when driver tiles are on) brings this intent; never HOME or CLEAR_TOP. */
     private fun noteOpenedByUser(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+        val isIcon = com.andrerinas.openheadunit.connection.carplaynative.CarPlayTilesChoicePolicy.isIconTap(intent)
+        val isBareExec = Settings(this).executiveLauncherEnabled &&
+            com.andrerinas.openheadunit.connection.carplaynative.CarPlayTilesChoicePolicy.isBareStart(intent)
+        if (isIcon || isBareExec) {
+            AapService.instance?.clearCarPlayTilesChosen()
             // The service may not be there yet: then it takes this tap when it is.
             AapService.instance?.onOpenedByUser()
                 ?: com.andrerinas.openheadunit.connection.carplaynative.ksw.OpenedByUser.note(SystemClock.elapsedRealtime())
@@ -1425,6 +1435,23 @@ class MainActivity : BaseActivity() {
             AapProjectionActivity.coveredByOtherApp = false
             AppLog.i("MainActivity: Active session detected, bringing projection to front")
             bringProjectionToFront()
+        }
+
+        // CR7-09: only with driver tiles on, raise live wireless CarPlay on resume unless user chose tiles
+        // or the setup wizard is pending; raiseCarPlayNative() itself checks settings & reverse camera holds.
+        val execEnabled = Settings(this).executiveLauncherEnabled
+        val wizardOpen = Settings(this).onboardingVersion < OnboardingActivity.CURRENT_ONBOARDING_VERSION &&
+            !OnboardingActivity.deferredThisSession
+        val svc = AapService.instance
+        if (svc != null &&
+            com.andrerinas.openheadunit.connection.carplaynative.CarPlayTilesChoicePolicy.shouldRaiseCarPlayOnMainResume(
+                executiveEnabled = execEnabled,
+                wirelessLive = svc.isWirelessCarPlayLive(),
+                tilesChosen = svc.isCarPlayTilesChosen(),
+                setupWizardOpen = wizardOpen,
+            )
+        ) {
+            svc.raiseCarPlayNative(automatic = true)
         }
 
         // Every coroutine bound dies with the activity that owned it, and a resume is the one

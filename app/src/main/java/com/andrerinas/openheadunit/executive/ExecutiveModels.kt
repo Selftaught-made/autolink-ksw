@@ -79,8 +79,34 @@ enum class TileStatus {
 
 enum class FooterTone {
     NORMAL,
+    CONNECTED,
     BUSY,
     ERROR,
+}
+
+/**
+ * CR7-10: Typed in-memory hold reason while preserving legacy text wire format for older APK compatibility.
+ * Unknown persisted strings map cleanly to [UNKNOWN] (neutral [FooterTone.NORMAL]).
+ */
+enum class HoldReason(val legacyText: String, val footerTone: FooterTone) {
+    DISCONNECTED_BY_USER("Disconnected by user", FooterTone.NORMAL),
+    PAUSED_BY_USER("Paused by user", FooterTone.NORMAL),
+    SESSION_ENDED("Session ended", FooterTone.NORMAL),
+    RECONNECT_FAILED("Reconnect failed", FooterTone.ERROR),
+    MANUAL_CONNECTION_FAILED("Manual connection failed", FooterTone.ERROR),
+    CONNECTION_LOST("Connection lost", FooterTone.ERROR),
+    CALL_STATUS_UNAVAILABLE("Call status unavailable", FooterTone.BUSY),
+    RECONNECT_PAUSED_FOR_ACTIVE_CALL("Reconnect paused for active call", FooterTone.BUSY),
+    PHONE_CALL_ACTIVE("Phone call active on head unit", FooterTone.BUSY),
+    UNKNOWN("", FooterTone.NORMAL),
+    ;
+
+    companion object {
+        fun fromLegacyText(text: String?): HoldReason? {
+            if (text.isNullOrBlank()) return null
+            return entries.firstOrNull { it != UNKNOWN && it.legacyText == text } ?: UNKNOWN
+        }
+    }
 }
 
 /**
@@ -101,6 +127,8 @@ data class DriverProfile(
     val enrollmentState: EnrollmentState = EnrollmentState.ENROLLED,
     /** App-private relative filename under `filesDir/executive_photos/`, or null for initials avatar. */
     val photoFileName: String? = null,
+    /** CR7-13: optional app-private original image (max 1024 px) for re-cropping without raising schemaVersion. */
+    val originalPhotoFileName: String? = null,
     /** Wall-clock timestamp (`System.currentTimeMillis()`) for display metadata only; never used to guess Last. */
     val lastConnectedWallMs: Long = 0L,
     val sortOrder: Int = 0,
@@ -162,6 +190,9 @@ data class ActiveAttempt(
     val trigger: AttemptTrigger,
     val startedAtMs: Long,
     val stageLabel: String,
+    val tileLabel: String? = null,
+    val silentWait: Boolean = false,
+    val silentWaitExpiresAtMs: Long? = null,
 )
 
 /** Unique admission slot acquired atomically before media/projection commit (E07 / R8 / N7). */

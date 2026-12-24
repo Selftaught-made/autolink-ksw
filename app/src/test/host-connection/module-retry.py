@@ -68,10 +68,10 @@ object ZbtDiscovery {
  object Measurement {enum class Completion {SETTLED,CARRIER_BUSY,CANCELLED}}
 }
 class ZbtAaCarrier(
- val serve:suspend (Any)->Unit, val isRunning:()->Boolean, val isFinishedForSession:()->Boolean,
+ val serve:suspend (Any)->Unit, val isRunning:()->Boolean,
  val isSessionConnected:()->Boolean, val isSettling:()->Boolean, val isHandshakeInFlight:()->Boolean,
  val mayServeHandshake:()->Boolean, val onPhoneEvidence:()->Unit, val onModuleAddress:(String)->Unit,
- val retryDelayMs:()->Long
+ val retryDelayMs:()->Long, val mayServePeer:(String?)->Boolean={true}
 ) {
  var wakes=0;var explicitWakes=0;val sendsWake=true
  fun requestWake(userAsked:Boolean=false){wakes++;if(userAsked)explicitWakes++}
@@ -91,6 +91,8 @@ class Manager {
  val commManager=Comm()
  class Comm {var isConnected=false}
  fun isMeasuringDaemon()=measuringDaemon
+ fun isCarrierServiceAlive()=true
+ fun mayServeZbtPeer(peerMac:String?)=true
  // Replace only route selection/measurement; all downstream production methods are below.
  fun start(){starts++;if(measurementRequired)measuringDaemon=true else startOverExternalModule()}
  private fun start(resumingMeasurement:Boolean){start()}

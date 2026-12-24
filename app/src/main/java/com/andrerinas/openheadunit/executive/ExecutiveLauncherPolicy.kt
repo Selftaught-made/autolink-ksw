@@ -28,6 +28,8 @@ class ExecutiveLauncherPolicy(
 ) {
     sealed class Effect {
         data class StartConnect(val attempt: ActiveAttempt, val profile: DriverProfile) : Effect()
+        /** CR7-09: manual tap on the already-connected tile raises live projection (automatic=false, no dial). */
+        data class RaiseLiveProjection(val protocol: ProjectionProtocol) : Effect()
         data class ScheduleRecovery(
             val generation: Long,
             val profileId: String,
@@ -35,6 +37,11 @@ class ExecutiveLauncherPolicy(
             val delayMs: Long,
             val attemptNumber: Int,
             val maxAttempts: Int,
+        ) : Effect()
+        data class RetireAttemptCall(
+            val attemptId: Long,
+            val protocol: ProjectionProtocol,
+            val targetAddress: String? = null,
         ) : Effect()
         data class TearDownAttempt(
             val operationId: Long,
@@ -100,7 +107,28 @@ class ExecutiveLauncherPolicy(
     // R10 / C4: On same-boot process recreation, restore stored wakeGeneration, manualHold, and finite budgets!
     private var epoch: LifecycleEpoch
     private var manualHold: Boolean
-    private var holdReason: String?
+    /** CR7-10: typed hold reason in memory; unknown legacy strings map to [HoldReason.UNKNOWN] (neutral). */
+    private var holdReasonType: HoldReason? = null
+    private var holdReasonRawText: String? = null
+
+    private val holdReason: String?
+        get() = holdReasonRawText ?: holdReasonType?.legacyText?.takeIf { it.isNotEmpty() }
+
+    private fun setHoldReason(reason: HoldReason) {
+        holdReasonType = reason
+        holdReasonRawText = reason.legacyText.takeIf { it.isNotEmpty() }
+    }
+
+    private fun setHoldReasonFromLegacy(raw: String?) {
+        val clean = raw?.takeIf { it.isNotBlank() }
+        holdReasonType = HoldReason.fromLegacyText(clean)
+        holdReasonRawText = clean
+    }
+
+    private fun clearHoldReason() {
+        holdReasonType = null
+        holdReasonRawText = null
+    }
     private var autoEvaluatedForEpoch: LifecycleEpoch?
     private var fallbackUsedInEpoch: Boolean
     private var fallbackExhaustedInEpoch: Boolean
@@ -108,6 +136,10 @@ class ExecutiveLauncherPolicy(
     private var activeCallDeferralsUsed: Int = 0
     private var pendingRecoveryProfileId: String? = null
     private var pendingRecoveryGeneration: Long = 0L
+    private var pendingRecoveryDueAtMs: Long = 0L
+    /** CR7-03: elapsedRealtime start of the current unplanned-drop recovery episode (0 when inactive). */
+    @Volatile internal var recoveryEpisodeStartedAtMs: Long = 0L
+        private set
     private var bluetoothReadyAndroidMac: String? = null
     private var bluetoothReadyIphoneMac: String? = null
 
@@ -133,7 +165,12 @@ class ExecutiveLauncherPolicy(
             initialEpoch
         }
         manualHold = persisted.manualHold && sameBootNotNewerWake
-        holdReason = if (manualHold) persisted.holdReason else null
+        if (manualHold) {
+            setHoldReasonFromLegacy(persisted.holdReason)
+        } else {
+            holdReasonType = null
+            holdReasonRawText = null
+        }
         autoEvaluatedForEpoch = if (persisted.autoEvaluatedBootCount == epoch.bootCount &&
             persisted.autoEvaluatedWakeGeneration == epoch.wakeGeneration
         ) {
@@ -191,7 +228,8 @@ class ExecutiveLauncherPolicy(
     internal data class RollbackCheckpoint(
         val config: ExecutiveConfig,
         val manualHold: Boolean,
-        val holdReason: String?,
+        val holdReasonType: HoldReason?,
+        val holdReasonRawText: String?,
         val autoEvaluatedForEpoch: LifecycleEpoch?,
         val fallbackUsedInEpoch: Boolean,
         val fallbackExhaustedInEpoch: Boolean,
@@ -209,7 +247,8 @@ class ExecutiveLauncherPolicy(
     internal fun captureCheckpoint(): RollbackCheckpoint = RollbackCheckpoint(
         config = config,
         manualHold = manualHold,
-        holdReason = holdReason,
+        holdReasonType = holdReasonType,
+        holdReasonRawText = holdReasonRawText,
         autoEvaluatedForEpoch = autoEvaluatedForEpoch,
         fallbackUsedInEpoch = fallbackUsedInEpoch,
         fallbackExhaustedInEpoch = fallbackExhaustedInEpoch,
@@ -227,7 +266,8 @@ class ExecutiveLauncherPolicy(
     internal fun restoreCheckpoint(checkpoint: RollbackCheckpoint, errorMessage: String? = null): PolicyOutput {
         config = sanitizeConfigReferences(checkpoint.config)
         manualHold = checkpoint.manualHold
-        holdReason = checkpoint.holdReason
+        holdReasonType = checkpoint.holdReasonType
+        holdReasonRawText = checkpoint.holdReasonRawText
         autoEvaluatedForEpoch = checkpoint.autoEvaluatedForEpoch
         fallbackUsedInEpoch = checkpoint.fallbackUsedInEpoch
         fallbackExhaustedInEpoch = checkpoint.fallbackExhaustedInEpoch
@@ -488,7 +528,7 @@ class ExecutiveLauncherPolicy(
                 connectedAtMs = nowMs,
                 externalLegacy = true,
             )
-            footerTone = FooterTone.NORMAL
+            footerTone = FooterTone.CONNECTED
             footerMessage = "Active ${existingLiveProtocol.displayName} session in progress"
         } else {
             refreshDefaultFooterIfIdle()
@@ -523,16 +563,48 @@ class ExecutiveLauncherPolicy(
         }
         epoch = newEpoch
         manualHold = false
-        holdReason = null
+        clearHoldReason()
         autoEvaluatedForEpoch = null
         fallbackUsedInEpoch = false
         fallbackExhaustedInEpoch = false
         transientRecoveriesUsed = 0
         clearPendingRecovery()
         errorByProfile.clear()
-        val auto = if (evaluateAuto) evaluateAutoStart(nowMs, activeCallOnUnit) else PolicyOutput(buildSnapshot())
+        val extraEffects = ArrayList<Effect>()
+        val waiting = activeAttempt
+        if (waiting != null && waiting.silentWait) {
+            // CR7-06 (#30): car start ends an active silent wait cleanly before new-epoch auto-start.
+            val res = activeReservation
+            activeAttempt = null
+            activeReservation = null
+            val opId = ++nextOperationId
+            val targetMac = config.profiles.firstOrNull { it.id == waiting.profileId }?.bluetoothAddress
+            retiringOperation = RetiringOperation(
+                operationId = opId,
+                protocol = waiting.protocol,
+                profileId = waiting.profileId,
+                reason = DisconnectReason.POWER_OR_SETTINGS_RESTART,
+                attemptId = waiting.attemptId,
+                reservationId = res?.reservationId,
+                transportToken = res?.transportToken,
+                targetAddress = targetMac,
+            )
+            extraEffects += Effect.TearDownAttempt(
+                opId,
+                waiting.attemptId,
+                waiting.profileId,
+                waiting.protocol,
+                DisconnectReason.POWER_OR_SETTINGS_RESTART,
+                targetMac,
+            )
+        }
+        val auto = if (evaluateAuto && retiringOperation == null) evaluateAutoStart(nowMs, activeCallOnUnit) else PolicyOutput(buildSnapshot())
         val persist = persistHoldEffect()
-        val combinedEffects = if (auto.effects.any { it is Effect.PersistConfig }) auto.effects else listOf(persist) + auto.effects
+        val combinedEffects = buildList {
+            if (auto.effects.none { it is Effect.PersistConfig }) add(persist)
+            addAll(extraEffects)
+            addAll(auto.effects)
+        }
         return PolicyOutput(auto.snapshot, combinedEffects)
     }
 
@@ -565,10 +637,56 @@ class ExecutiveLauncherPolicy(
         else -> null
     }
 
+    private fun isSilentWaitExpiredLocked(attempt: ActiveAttempt?, nowMs: Long): Boolean =
+        attempt != null && attempt.silentWait && attempt.silentWaitExpiresAtMs != null && nowMs >= attempt.silentWaitExpiresAtMs
+
+    /** CR7-06: expires a silent wait whose elapsedRealtime deadline passed (including across deep sleep). */
+    @Synchronized
+    fun expireSilentWaitIfDue(nowMs: Long): PolicyOutput {
+        val current = activeAttempt
+        if (!isSilentWaitExpiredLocked(current, nowMs) || current == null) {
+            return PolicyOutput(buildSnapshot())
+        }
+        val res = activeReservation
+        activeAttempt = null
+        activeReservation = null
+        val profile = config.profiles.firstOrNull { it.id == current.profileId }
+        val opId = ++nextOperationId
+        val targetMac = profile?.bluetoothAddress
+        retiringOperation = RetiringOperation(
+            operationId = opId,
+            protocol = current.protocol,
+            profileId = current.profileId,
+            reason = DisconnectReason.FATAL_ERROR,
+            attemptId = current.attemptId,
+            reservationId = res?.reservationId,
+            transportToken = res?.transportToken,
+            targetAddress = targetMac,
+        )
+        footerTone = FooterTone.ERROR
+        footerMessage = "${profile?.driverName ?: "Device"} unavailable: Timed out"
+        return PolicyOutput(
+            buildSnapshot(),
+            listOf(
+                Effect.TearDownAttempt(
+                    opId,
+                    current.attemptId,
+                    current.profileId,
+                    current.protocol,
+                    DisconnectReason.FATAL_ERROR,
+                    targetMac,
+                )
+            ),
+        )
+    }
+
     /** Evaluates initial automatic connection ONCE per genuine lifecycle epoch when enabled and idle (R10, CR5-02). */
     @Synchronized
     fun evaluateAutoStart(nowMs: Long, activeCallOnUnit: Boolean? = false): PolicyOutput {
         if (!featureEnabledProvider()) return PolicyOutput(buildSnapshot())
+        if (isSilentWaitExpiredLocked(activeAttempt, nowMs)) {
+            return expireSilentWaitIfDue(nowMs)
+        }
         if (autoEvaluatedForEpoch == epoch) return PolicyOutput(buildSnapshot())
         if (manualHold || committedSession != null || activeAttempt != null || retiringOperation != null || activeReservation != null || pendingRecoveryProfileId != null) {
             return PolicyOutput(buildSnapshot())
@@ -615,6 +733,14 @@ class ExecutiveLauncherPolicy(
             footerMessage = "${profile.driverName} needs profile repair before connecting"
             return PolicyOutput(buildSnapshot())
         }
+        // CR7-09: tapping the CONNECTED tile raises the live session BEFORE the phone-call check,
+        // with automatic = false, for both protocols. It never calls Bluetooth or reconnects.
+        val live = committedSession
+        if (live != null && live.profileId == profileId) {
+            footerTone = FooterTone.CONNECTED
+            footerMessage = "Connected to ${profile.driverName}"
+            return PolicyOutput(buildSnapshot(), listOf(Effect.RaiseLiveProjection(live.protocol)))
+        }
         if (activeCallOnUnit != false) {
             footerTone = FooterTone.ERROR
             footerMessage = if (activeCallOnUnit == true) {
@@ -624,18 +750,13 @@ class ExecutiveLauncherPolicy(
             }
             return PolicyOutput(buildSnapshot())
         }
-        val live = committedSession
         if (live != null) {
             footerTone = FooterTone.NORMAL
-            footerMessage = if (live.profileId == profileId) {
-                "Connected to ${profile.driverName}"
-            } else {
-                "End the current session before connecting ${profile.driverName}"
-            }
+            footerMessage = "End the current session before connecting ${profile.driverName}"
             return PolicyOutput(buildSnapshot())
         }
         val current = activeAttempt
-        if (current != null && current.profileId == profileId) {
+        if (current != null && current.profileId == profileId && !current.silentWait) {
             return PolicyOutput(buildSnapshot())
         }
         val existingRetiring = retiringOperation
@@ -714,10 +835,175 @@ class ExecutiveLauncherPolicy(
     }
 
     /** User pressed Cancel during a connection attempt or passive reservation (R7 / R8). */
+    data class IgnitionOffResult(
+        val output: PolicyOutput,
+        val endedDriverProfileId: String?,
+    )
+
+    /** CR7-08: only explicit Stop or Cancel blocks short-stop reconnect (never "Connection lost", "Session ended", or "Manual connection failed"). */
+    @Synchronized
+    fun isUserStoppedOrCancelledHold(): Boolean =
+        manualHold && (holdReasonType == HoldReason.DISCONNECTED_BY_USER || holdReasonType == HoldReason.PAUSED_BY_USER)
+
+    /**
+     * CR7-08: called once ignition has been off for >= 8 s (O3).
+     * Ends any live session, active attempt (including silent wait), active reservation, or pending recovery
+     * with [DisconnectReason.POWER_OR_SETTINGS_RESTART] and returns the ended driver profile ID to remember
+     * for a short-stop return (or null if nothing was active or user had stopped/cancelled).
+     */
+    @Synchronized
+    fun onIgnitionOffConfirmed(nowMs: Long): IgnitionOffResult {
+        val blockedByUserStop = isUserStoppedOrCancelledHold()
+        val live = committedSession
+        val attempt = activeAttempt
+        val res = activeReservation
+        val pendingRecId = pendingRecoveryProfileId
+        val endedProfileId = when {
+            blockedByUserStop -> null
+            live != null -> live.profileId
+            attempt != null -> attempt.profileId
+            res != null -> res.profileId
+            pendingRecId != null -> pendingRecId
+            else -> null
+        }
+        val effects = ArrayList<Effect>()
+        clearPendingRecovery()
+        activeAttempt = null
+        activeReservation = null
+        when {
+            live != null -> {
+                committedSession = null
+                val opId = ++nextOperationId
+                retiringOperation = RetiringOperation(
+                    operationId = opId,
+                    protocol = live.protocol,
+                    profileId = live.profileId,
+                    reason = DisconnectReason.POWER_OR_SETTINGS_RESTART,
+                    sessionToken = live.sessionToken,
+                    transportToken = live.transportToken,
+                )
+                effects += Effect.TearDownSession(
+                    opId,
+                    live.sessionToken,
+                    live.protocol,
+                    DisconnectReason.POWER_OR_SETTINGS_RESTART,
+                    live.transportToken,
+                )
+            }
+            attempt != null -> {
+                val opId = ++nextOperationId
+                val targetMac = config.profiles.firstOrNull { it.id == attempt.profileId }?.bluetoothAddress
+                retiringOperation = RetiringOperation(
+                    operationId = opId,
+                    protocol = attempt.protocol,
+                    profileId = attempt.profileId,
+                    reason = DisconnectReason.POWER_OR_SETTINGS_RESTART,
+                    attemptId = attempt.attemptId,
+                    reservationId = res?.reservationId,
+                    transportToken = res?.transportToken,
+                    targetAddress = targetMac,
+                )
+                effects += Effect.TearDownAttempt(
+                    opId,
+                    attempt.attemptId,
+                    attempt.profileId,
+                    attempt.protocol,
+                    DisconnectReason.POWER_OR_SETTINGS_RESTART,
+                    targetMac,
+                )
+            }
+            res != null -> {
+                val opId = ++nextOperationId
+                retiringOperation = RetiringOperation(
+                    operationId = opId,
+                    protocol = res.protocol,
+                    profileId = res.profileId,
+                    reason = DisconnectReason.POWER_OR_SETTINGS_RESTART,
+                    reservationId = res.reservationId,
+                    transportToken = res.transportToken,
+                )
+                effects += Effect.TearDownReservation(
+                    opId,
+                    res.reservationId,
+                    res.transportToken,
+                    res.protocol,
+                    DisconnectReason.POWER_OR_SETTINGS_RESTART,
+                )
+            }
+            else -> {
+                retiringOperation = retiringOperation?.copy(pendingStartProfileId = null, pendingStartTrigger = null)
+            }
+        }
+        if (endedProfileId != null) {
+            footerTone = FooterTone.NORMAL
+            footerMessage = "Ignition off · Session paused"
+        }
+        return IgnitionOffResult(PolicyOutput(buildSnapshot(), effects), endedProfileId)
+    }
+
+    /**
+     * CR7-08 / O4: called when ignition returns after an 8-60 s short stop.
+     * - Manual mode never connects by itself.
+     * - Every other mode reconnects the remembered driver (even if another driver is preferred),
+     *   ONLY if something was ended at 8 s and user had not pressed Stop or Cancel.
+     */
+    @Synchronized
+    fun onIgnitionShortStopReturn(
+        rememberedProfileId: String?,
+        nowMs: Long,
+        activeCallOnUnit: Boolean? = false,
+    ): PolicyOutput {
+        if (!featureEnabledProvider()) return PolicyOutput(buildSnapshot())
+        if (rememberedProfileId == null || isUserStoppedOrCancelledHold()) {
+            return PolicyOutput(buildSnapshot())
+        }
+        if (config.mode == ConnectionMode.MANUAL) {
+            refreshDefaultFooterIfIdle()
+            return PolicyOutput(buildSnapshot())
+        }
+        if (committedSession != null || activeAttempt != null || activeReservation != null) {
+            return PolicyOutput(buildSnapshot())
+        }
+        val existingRetiring = retiringOperation
+        if (existingRetiring != null && existingRetiring.reason != DisconnectReason.POWER_OR_SETTINGS_RESTART) {
+            return PolicyOutput(buildSnapshot())
+        }
+        val profile = config.profiles.firstOrNull {
+            it.id == rememberedProfileId && it.enrollmentState == EnrollmentState.ENROLLED
+        } ?: return PolicyOutput(buildSnapshot())
+        if (activeCallOnUnit != false) {
+            footerTone = FooterTone.BUSY
+            footerMessage = if (activeCallOnUnit == true) {
+                "Reconnect paused during active call"
+            } else {
+                "Reconnect paused while call status is unavailable"
+            }
+            return PolicyOutput(buildSnapshot())
+        }
+        manualHold = false
+        clearHoldReason()
+        clearPendingRecovery()
+        errorByProfile.remove(profile.id)
+        val persist = persistHoldEffect()
+        if (existingRetiring != null) {
+            // CR7-08 (#32): deep sleep skipped the 8 s timer so async teardown is still in flight;
+            // chain the remembered driver onto retiringOperation so onTeardownCompleted starts it.
+            retiringOperation = existingRetiring.copy(
+                pendingStartProfileId = profile.id,
+                pendingStartTrigger = AttemptTrigger.AUTO_LAST,
+            )
+            footerTone = FooterTone.BUSY
+            footerMessage = "Reconnecting to ${profile.driverName}…"
+            return PolicyOutput(buildSnapshot(), listOf(persist))
+        }
+        val started = beginAttempt(profile, AttemptTrigger.AUTO_LAST, nowMs)
+        return PolicyOutput(started.snapshot, listOf(persist) + started.effects)
+    }
+
     @Synchronized
     fun onUserCancel(nowMs: Long): PolicyOutput {
         manualHold = true
-        holdReason = "Paused by user"
+        setHoldReason(HoldReason.PAUSED_BY_USER)
         transientRecoveriesUsed = 0
         clearPendingRecovery()
         val effects = ArrayList<Effect>()
@@ -799,7 +1085,7 @@ class ExecutiveLauncherPolicy(
     @Synchronized
     fun onUserDisconnect(nowMs: Long, emitTeardown: Boolean = true): PolicyOutput {
         manualHold = true
-        holdReason = "Disconnected by user"
+        setHoldReason(HoldReason.DISCONNECTED_BY_USER)
         transientRecoveriesUsed = 0
         clearPendingRecovery()
         val effects = ArrayList<Effect>()
@@ -869,7 +1155,7 @@ class ExecutiveLauncherPolicy(
     fun onAttemptStageChanged(attemptId: Long, stageLabel: String): PolicyOutput {
         val current = activeAttempt ?: return PolicyOutput(buildSnapshot())
         if (current.attemptId != attemptId) return PolicyOutput(buildSnapshot())
-        activeAttempt = current.copy(stageLabel = stageLabel)
+        activeAttempt = current.copy(stageLabel = stageLabel, tileLabel = stageLabel)
         footerTone = FooterTone.BUSY
         footerMessage = stageLabel
         return PolicyOutput(buildSnapshot())
@@ -919,7 +1205,7 @@ class ExecutiveLauncherPolicy(
                 } else {
                     clearPendingRecovery()
                     manualHold = true
-                    holdReason = reason
+                    setHoldReason(if (isUnknown) HoldReason.CALL_STATUS_UNAVAILABLE else HoldReason.PHONE_CALL_ACTIVE)
                     footerTone = FooterTone.BUSY
                     footerMessage = "$reason · Tap a driver to reconnect"
                     PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
@@ -956,6 +1242,7 @@ class ExecutiveLauncherPolicy(
         reason: String,
         nowMs: Long,
         activeCallOnUnit: Boolean? = false,
+        isTimeout: Boolean = false,
     ): PolicyOutput {
         val current = activeAttempt ?: return PolicyOutput(buildSnapshot())
         if (current.attemptId != attemptId) return PolicyOutput(buildSnapshot())
@@ -976,7 +1263,8 @@ class ExecutiveLauncherPolicy(
                 !manualHold &&
                 profile != null &&
                 profile.enrollmentState == EnrollmentState.ENROLLED &&
-                transientRecoveriesUsed < MAX_TRANSIENT_RECOVERIES
+                transientRecoveriesUsed < MAX_TRANSIENT_RECOVERIES &&
+                (recoveryEpisodeStartedAtMs <= 0L || nowMs - recoveryEpisodeStartedAtMs < RECOVERY_TOTAL_CAP_MS)
             if (canRetry) {
                 activeCallDeferralsUsed = 0
                 retiringOperation = RetiringOperation(
@@ -1002,7 +1290,7 @@ class ExecutiveLauncherPolicy(
             }
             clearPendingRecovery()
             manualHold = true
-            holdReason = "Reconnect failed"
+            setHoldReason(HoldReason.RECONNECT_FAILED)
             effects += persistHoldEffect()
             retiringOperation = RetiringOperation(opId, current.protocol, current.profileId, DisconnectReason.FATAL_ERROR, attemptId = current.attemptId, reservationId = res?.reservationId, transportToken = res?.transportToken, targetAddress = targetMac)
             effects += Effect.TearDownAttempt(opId, current.attemptId, current.profileId, current.protocol, DisconnectReason.FATAL_ERROR, targetMac)
@@ -1014,9 +1302,30 @@ class ExecutiveLauncherPolicy(
         if (current.trigger == AttemptTrigger.MANUAL) {
             clearPendingRecovery()
             manualHold = true
-            holdReason = "Manual connection failed"
+            setHoldReason(HoldReason.MANUAL_CONNECTION_FAILED)
             effects += persistHoldEffect()
             val targetMac = profile?.bluetoothAddress
+            val mayEnterSilentWait = isTimeout &&
+                !current.silentWait &&
+                res == null &&
+                activeCallOnUnit == false &&
+                retiringOperation?.pendingStartTrigger != AttemptTrigger.AUTO_FALLBACK
+            if (mayEnterSilentWait) {
+                val driverName = profile?.driverName ?: "Device"
+                val waitLabel = "Waiting for $driverName's phone"
+                val expiresAt = nowMs + MANUAL_SILENT_WAIT_MS
+                activeAttempt = current.copy(
+                    silentWait = true,
+                    silentWaitExpiresAtMs = expiresAt,
+                    stageLabel = waitLabel,
+                    tileLabel = waitLabel,
+                )
+                errorByProfile.remove(current.profileId)
+                effects += Effect.RetireAttemptCall(current.attemptId, current.protocol, targetMac)
+                footerTone = FooterTone.NORMAL
+                footerMessage = waitLabel
+                return PolicyOutput(buildSnapshot(), effects)
+            }
             retiringOperation = RetiringOperation(opId, current.protocol, current.profileId, DisconnectReason.FATAL_ERROR, attemptId = current.attemptId, reservationId = res?.reservationId, transportToken = res?.transportToken, targetAddress = targetMac)
             effects += Effect.TearDownAttempt(opId, current.attemptId, current.profileId, current.protocol, DisconnectReason.FATAL_ERROR, targetMac)
             footerTone = FooterTone.ERROR
@@ -1116,17 +1425,18 @@ class ExecutiveLauncherPolicy(
                 val recoveryEligible = !manualHold &&
                     nextProfile != null &&
                     nextProfile.enrollmentState == EnrollmentState.ENROLLED &&
-                    transientRecoveriesUsed < MAX_TRANSIENT_RECOVERIES
+                    transientRecoveriesUsed < MAX_TRANSIENT_RECOVERIES &&
+                    (recoveryEpisodeStartedAtMs <= 0L || nowMs - recoveryEpisodeStartedAtMs < RECOVERY_TOTAL_CAP_MS)
                 if (recoveryEligible) {
                     return when (activeCallOnUnit) {
-                        false -> scheduleTransientRecovery(nextProfile!!)
+                        false -> scheduleTransientRecovery(nextProfile!!, nowMs)
                         true -> deferTransientRecoveryForCallGuard(nextProfile!!, unknownCallStatus = false)
                         null -> deferTransientRecoveryForCallGuard(nextProfile!!, unknownCallStatus = true)
                     }
                 }
                 clearPendingRecovery()
                 manualHold = true
-                holdReason = "Reconnect failed"
+                setHoldReason(HoldReason.RECONNECT_FAILED)
                 footerTone = FooterTone.ERROR
                 footerMessage = "Connection lost · Tap a driver to reconnect"
                 return PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
@@ -1158,6 +1468,9 @@ class ExecutiveLauncherPolicy(
             if (eligible) {
                 return beginAttempt(nextProfile!!, nextTrigger, nowMs)
             }
+        }
+        if (retiring.reason == DisconnectReason.POWER_OR_SETTINGS_RESTART && needsAutoEvaluation()) {
+            return evaluateAutoStart(nowMs, activeCallOnUnit)
         }
         refreshDefaultFooterIfIdle()
         return PolicyOutput(buildSnapshot())
@@ -1271,6 +1584,10 @@ class ExecutiveLauncherPolicy(
         }
 
         val attempt = activeAttempt
+        if (attempt != null && isSilentWaitExpiredLocked(attempt, nowMs)) {
+            val expired = expireSilentWaitIfDue(nowMs)
+            return ReservationResult(AdmissionDecision.REJECT_MANUAL_HOLD, null, expired.snapshot, expired.effects)
+        }
         if (attempt != null) {
             if (attempt.protocol != protocol) {
                 return ReservationResult(AdmissionDecision.REJECT_WRONG_TARGET, null, buildSnapshot())
@@ -1314,9 +1631,34 @@ class ExecutiveLauncherPolicy(
             return ReservationResult(AdmissionDecision.ALLOW, res, buildSnapshot())
         }
 
-        // R4-06: enforce pending-recovery admission fence across ALL direct TCP 5288 and AirPlay
-        // final reservation paths. Only the scheduled recovery generation's ActiveAttempt may admit.
+        // R4-06 / CR7-07: enforce pending-recovery admission fence during backoff (>0ms) and call deferrals,
+        // while admitting the exact recovering peer immediately once pendingRecoveryDueAtMs (0ms on try #1) is reached.
         if (pendingRecoveryProfileId != null) {
+            if (!manualHold &&
+                provenance.isAuthoritative &&
+                matchedProfile != null &&
+                matchedProfile.id == pendingRecoveryProfileId &&
+                matchedProfile.protocol == protocol &&
+                nowMs >= pendingRecoveryDueAtMs &&
+                !hasAliasConflict(protocol, canonicalMac, cleanWppId, cleanCpId, matchedProfile.id)
+            ) {
+                pendingRecoveryProfileId = null
+                pendingRecoveryDueAtMs = 0L
+                val res = AdmissionReservation(
+                    reservationId = ++nextReservationId,
+                    transportToken = transportToken,
+                    protocol = protocol,
+                    profileId = matchedProfile.id,
+                    verifiedAddress = canonicalMac,
+                    provenance = provenance,
+                    createdAtMs = nowMs,
+                    isPassive = false,
+                    wppDeviceId = cleanWppId,
+                    carPlayPairingId = cleanCpId,
+                )
+                activeReservation = res
+                return ReservationResult(AdmissionDecision.ALLOW, res, buildSnapshot())
+            }
             return ReservationResult(AdmissionDecision.REJECT_RECOVERY_PENDING, null, buildSnapshot())
         }
         if (manualHold) {
@@ -1498,7 +1840,7 @@ class ExecutiveLauncherPolicy(
         activeReservation = null
         activeAttempt = null
         manualHold = false
-        holdReason = null
+        clearHoldReason()
         if (isManualCommit) {
             transientRecoveriesUsed = 0
         }
@@ -1542,7 +1884,7 @@ class ExecutiveLauncherPolicy(
             wppDeviceId = finalWppId,
             carPlayPairingId = finalCpId,
         )
-        footerTone = FooterTone.NORMAL
+        footerTone = FooterTone.CONNECTED
         footerMessage = "Connected to ${updatedProfile.driverName} (${res.protocol.displayName})"
         // R13: ONE atomic PersistConfig effect containing both profile and lastConnected metadata.
         return PolicyOutput(buildSnapshot(), listOf(Effect.PersistConfig(config)))
@@ -1586,6 +1928,14 @@ class ExecutiveLauncherPolicy(
             clearPendingRecovery()
             return PolicyOutput(buildSnapshot())
         }
+        if (recoveryEpisodeStartedAtMs > 0L && nowMs - recoveryEpisodeStartedAtMs >= RECOVERY_TOTAL_CAP_MS) {
+            clearPendingRecovery()
+            manualHold = true
+            setHoldReason(HoldReason.RECONNECT_FAILED)
+            footerTone = FooterTone.ERROR
+            footerMessage = "Connection lost · Tap a driver to reconnect"
+            return PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
+        }
         val profileId = pendingRecoveryProfileId
         // CR1-07: both active (true) and unknown (null) call states defer within the bounded 3x5s
         // window (never emitting StartConnect while unknown/active), entering durable manualHold only
@@ -1621,7 +1971,7 @@ class ExecutiveLauncherPolicy(
             }
             clearPendingRecovery()
             manualHold = true
-            holdReason = if (isUnknown) "Call status unavailable" else "Reconnect paused for active call"
+            setHoldReason(if (isUnknown) HoldReason.CALL_STATUS_UNAVAILABLE else HoldReason.RECONNECT_PAUSED_FOR_ACTIVE_CALL)
             footerTone = FooterTone.BUSY
             footerMessage = "$holdReason · Tap a driver to reconnect"
             return PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
@@ -1630,7 +1980,7 @@ class ExecutiveLauncherPolicy(
         if (profile == null || profile.enrollmentState != EnrollmentState.ENROLLED) {
             clearPendingRecovery()
             manualHold = true
-            holdReason = "Connection lost"
+            setHoldReason(HoldReason.CONNECTION_LOST)
             footerTone = FooterTone.ERROR
             footerMessage = "Connection lost · Tap a driver to reconnect"
             return PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
@@ -1639,13 +1989,14 @@ class ExecutiveLauncherPolicy(
         return beginAttempt(profile, AttemptTrigger.SAME_PEER_RECOVERY, nowMs)
     }
 
-    private fun scheduleTransientRecovery(profile: DriverProfile): PolicyOutput {
+    private fun scheduleTransientRecovery(profile: DriverProfile, nowMs: Long): PolicyOutput {
         val attemptNumber = transientRecoveriesUsed + 1
         val delayMs = TRANSIENT_RECOVERY_BACKOFF_MS
             .getOrElse(transientRecoveriesUsed) { TRANSIENT_RECOVERY_BACKOFF_MS.last() }
         transientRecoveriesUsed = attemptNumber
         val gen = ++pendingRecoveryGeneration
         pendingRecoveryProfileId = profile.id
+        pendingRecoveryDueAtMs = nowMs + delayMs
         footerTone = FooterTone.BUSY
         footerMessage = "Connection lost · Reconnecting to ${profile.driverName} ($attemptNumber/$MAX_TRANSIENT_RECOVERIES)…"
         val persist = persistHoldEffect()
@@ -1677,6 +2028,7 @@ class ExecutiveLauncherPolicy(
             transientRecoveriesUsed.coerceAtLeast(1)
         }
         pendingRecoveryProfileId = profile.id
+        pendingRecoveryDueAtMs = Long.MAX_VALUE
         if (activeCallDeferralsUsed < MAX_ACTIVE_CALL_DEFERRALS) {
             activeCallDeferralsUsed++
             val gen = ++pendingRecoveryGeneration
@@ -1699,7 +2051,7 @@ class ExecutiveLauncherPolicy(
         }
         clearPendingRecovery()
         manualHold = true
-        holdReason = if (unknownCallStatus) "Call status unavailable" else "Reconnect paused for active call"
+        setHoldReason(if (unknownCallStatus) HoldReason.CALL_STATUS_UNAVAILABLE else HoldReason.RECONNECT_PAUSED_FOR_ACTIVE_CALL)
         footerTone = FooterTone.BUSY
         footerMessage = "$holdReason · Tap a driver to reconnect"
         return PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
@@ -1708,7 +2060,9 @@ class ExecutiveLauncherPolicy(
     private fun clearPendingRecovery() {
         activeCallDeferralsUsed = 0
         pendingRecoveryProfileId = null
+        pendingRecoveryDueAtMs = 0L
         pendingRecoveryGeneration++
+        recoveryEpisodeStartedAtMs = 0L
     }
 
     @Synchronized
@@ -1735,7 +2089,7 @@ class ExecutiveLauncherPolicy(
         return when (reason) {
             DisconnectReason.USER_DISCONNECT, DisconnectReason.USER_CANCEL -> {
                 manualHold = true
-                holdReason = "Disconnected by user"
+                setHoldReason(HoldReason.DISCONNECTED_BY_USER)
                 footerTone = FooterTone.NORMAL
                 footerMessage = "Disconnected · Select a driver to reconnect"
                 PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
@@ -1757,15 +2111,21 @@ class ExecutiveLauncherPolicy(
                     !manualHold &&
                     profile != null &&
                     profile.enrollmentState == EnrollmentState.ENROLLED &&
-                    transientRecoveriesUsed < MAX_TRANSIENT_RECOVERIES
+                    transientRecoveriesUsed < MAX_TRANSIENT_RECOVERIES &&
+                    (recoveryEpisodeStartedAtMs <= 0L || nowMs - recoveryEpisodeStartedAtMs < RECOVERY_TOTAL_CAP_MS)
                 when {
-                    recoveryEligible && activeCallOnUnit == false -> scheduleTransientRecovery(profile!!)
-                    recoveryEligible && activeCallOnUnit != false ->
+                    recoveryEligible && activeCallOnUnit == false -> {
+                        if (recoveryEpisodeStartedAtMs <= 0L) recoveryEpisodeStartedAtMs = nowMs
+                        scheduleTransientRecovery(profile!!, nowMs)
+                    }
+                    recoveryEligible && activeCallOnUnit != false -> {
+                        if (recoveryEpisodeStartedAtMs <= 0L) recoveryEpisodeStartedAtMs = nowMs
                         deferTransientRecoveryForCallGuard(profile!!, unknownCallStatus = activeCallOnUnit == null)
+                    }
                     else -> {
                         clearPendingRecovery()
                         manualHold = true
-                        holdReason = "Connection lost"
+                        setHoldReason(HoldReason.CONNECTION_LOST)
                         footerTone = FooterTone.ERROR
                         footerMessage = "Connection lost · Tap a driver to reconnect"
                         PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
@@ -1774,7 +2134,7 @@ class ExecutiveLauncherPolicy(
             }
             DisconnectReason.REMOTE_END_UNCLASSIFIED, DisconnectReason.FATAL_ERROR -> {
                 manualHold = true
-                holdReason = "Session ended"
+                setHoldReason(HoldReason.SESSION_ENDED)
                 footerTone = FooterTone.NORMAL
                 footerMessage = "Session ended · Select a driver to reconnect"
                 PolicyOutput(buildSnapshot(), listOf(persistHoldEffect()))
@@ -1946,9 +2306,44 @@ class ExecutiveLauncherPolicy(
         return matched
     }
 
+    /** CR7-02: surfaces Bluetooth call enqueue/result status on the active attempt's tile and footer. */
+    @Synchronized
+    fun onAttemptDialResult(
+        attemptId: Long,
+        result: com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack.CallAddressResult,
+    ): PolicyOutput {
+        val current = activeAttempt
+        if (current == null || current.attemptId != attemptId) return PolicyOutput(buildSnapshot())
+        val isCp = current.protocol == ProjectionProtocol.CARPLAY
+        val stage = when (result) {
+            com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack.CallAddressResult.QUEUED ->
+                if (isCp) "Calling iPhone" else "Calling phone"
+            com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack.CallAddressResult.ALREADY_ON_MODULE ->
+                if (isCp) "Starting CarPlay" else "Starting Android Auto"
+            com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack.CallAddressResult.REFUSED ->
+                "Bluetooth call refused"
+            com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack.CallAddressResult.BLUETOOTH_OFF ->
+                "Unit Bluetooth is off"
+        }
+        activeAttempt = current.copy(stageLabel = stage, tileLabel = stage)
+        footerTone = if (result == com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack.CallAddressResult.REFUSED ||
+            result == com.andrerinas.openheadunit.connection.carplaynative.ksw.KswCallBack.CallAddressResult.BLUETOOTH_OFF
+        ) {
+            FooterTone.ERROR
+        } else {
+            FooterTone.BUSY
+        }
+        footerMessage = stage
+        return PolicyOutput(buildSnapshot())
+    }
+
     private fun refreshDefaultFooterIfIdle() {
         if (committedSession != null || activeAttempt != null || retiringOperation != null) return
-        footerTone = FooterTone.NORMAL
+        footerTone = if (manualHold) {
+            holdReasonType?.footerTone ?: FooterTone.NORMAL
+        } else {
+            FooterTone.NORMAL
+        }
         val validPref = config.preferredProfileId?.let { id ->
             config.profiles.firstOrNull { it.id == id && it.enrollmentState == EnrollmentState.ENROLLED }
         }
@@ -1981,7 +2376,11 @@ class ExecutiveLauncherPolicy(
                 live != null && live.profileId == profile.id ->
                     Triple(TileStatus.CONNECTED, "Connected", true)
                 attempt != null && attempt.profileId == profile.id ->
-                    Triple(TileStatus.CONNECTING, "Connecting…", true)
+                    Triple(
+                        if (attempt.silentWait) TileStatus.WAITING else TileStatus.CONNECTING,
+                        attempt.tileLabel ?: "Connecting…",
+                        true,
+                    )
                 retiring != null && retiring.profileId == profile.id ->
                     Triple(TileStatus.WAITING, "Disconnecting…", false)
                 pendingRecoveryProfileId == profile.id && live == null && attempt == null && retiring == null ->
@@ -1993,7 +2392,7 @@ class ExecutiveLauncherPolicy(
                 profile.enrollmentState == EnrollmentState.PENDING_PAIRING ->
                     Triple(TileStatus.WAITING, "Pending pairing", false)
                 btReady ->
-                    Triple(TileStatus.WAITING, BLUETOOTH_READY_LABEL, false)
+                    Triple(TileStatus.WAITING, bluetoothReadyLabelFor(profile.driverName), false)
                 !manualHold && config.mode == ConnectionMode.FIRST_AVAILABLE && live == null && attempt == null ->
                     Triple(TileStatus.WAITING, "Listening", false)
                 else ->
@@ -2035,12 +2434,20 @@ class ExecutiveLauncherPolicy(
 
     companion object {
         const val MAX_TRANSIENT_RECOVERIES = 3
+        /** CR7-03: total elapsed cap across a recovery episode after an unplanned drop (120 s). */
+        const val RECOVERY_TOTAL_CAP_MS = 120_000L
+        /** CR7-06: silent waiting window after a manual 60 s timeout (total 180 s from tap). */
+        const val MANUAL_SILENT_WAIT_MS = 120_000L
         const val RECOVERY_STABILITY_RESET_MS = 60_000L
         const val MAX_ACTIVE_CALL_DEFERRALS = 3
         const val ACTIVE_CALL_DEFER_MS = 5_000L
-        val TRANSIENT_RECOVERY_BACKOFF_MS: LongArray = longArrayOf(2_000L, 8_000L, 15_000L)
+        val TRANSIENT_RECOVERY_BACKOFF_MS: LongArray = longArrayOf(0L, 8_000L, 15_000L)
+        /** CR7-07: wait 5 s before dialing Bluetooth on drop recovery if the phone is still listed on Wi-Fi (or unknown). */
+        const val RECOVERY_WIFI_GRACE_MS = 5_000L
         const val PASSIVE_RESERVATION_TIMEOUT_MS = 20_000L
         const val BLUETOOTH_READY_LABEL = "Bluetooth ready · Tap to launch"
+        /** CR7-08: truthful ready tile text for a phone connected on Bluetooth after Stop. */
+        fun bluetoothReadyLabelFor(driverName: String): String = "$driverName's phone is ready - Tap to connect"
 
         val DEFAULT_KSW_CAPABILITIES: Map<ConnectionMode, CapabilitySupport> = mapOf(
             ConnectionMode.MANUAL to CapabilitySupport.SUPPORTED,

@@ -550,9 +550,9 @@ class ClaudeR1AuditRemediationTest {
             for (trigger in listOf(AttemptTrigger.AUTO_LAST, AttemptTrigger.AUTO_PREFERRED, AttemptTrigger.AUTO_FALLBACK)) {
                 val dialedAddresses = CopyOnWriteArrayList<Pair<String, Boolean>>()
                 val callBack = mock<KswCallBack>()
-                whenever(callBack.callAddress(any(), any(), anyOrNull(), any(), anyOrNull(), any())).thenAnswer { inv ->
+                whenever(callBack.callAddressWithResult(any(), any(), anyOrNull(), any(), anyOrNull(), any(), anyOrNull(), any())).thenAnswer { inv ->
                     dialedAddresses += (inv.getArgument<String>(0) to inv.getArgument<Boolean>(1))
-                    true
+                    KswCallBack.CallAddressResult.QUEUED
                 }
                 val policy = mock<ExecutiveLauncherPolicy>()
                 whenever(policy.currentAttempt()).thenReturn(

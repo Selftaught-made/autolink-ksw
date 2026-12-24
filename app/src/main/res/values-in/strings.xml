@@ -16,7 +16,7 @@
 
     <!-- Connection mode selector -->
     <string name="connection_mode">Mode koneksi</string>
-    <string name="connection_mode_help">Memilih cara unit ini tersambung ke ponsel: USB, Wi-Fi, Mode Mandiri, atau campurannya. Layar utama dan setelan hanya menampilkan opsi untuk cara yang dipilih. Jika Wi-Fi tidak dipilih, aplikasi tidak memulai koneksi nirkabel di latar belakang.</string>
+    <string name="connection_mode_help">Memilih cara unit ini tersambung ke ponsel: USB, Wi-Fi, Mode Mandiri, atau campurannya. Layar utama dan setelan hanya menampilkan opsi untuk cara yang dipilih. Jika Wi-Fi tidak dipilih, aplikasi tidak memulai koneksi nirkabel di latar belakang. Jika USB tidak dipilih, aplikasi tidak menyambungkan ponsel yang dicolokkan secara otomatis. Adaptor nirkabel di port USB memerlukan USB yang dipilih.</string>
     <string name="connection_kind_usb_cable">Kabel USB (langsung)</string>
     <string name="connection_kind_usb_wireless_adapter">Adaptor nirkabel USB</string>
     <string name="connection_kind_wifi">Wi-Fi</string>
@@ -26,7 +26,7 @@
     <string name="onb_next">Berikutnya</string>
     <string name="onb_skip">Lewati</string>
     <string name="onb_ready_finish">Selesai</string>
-    <string name="onb_welcome_title">Selamat datang di Open Headunit</string>
+    <string name="onb_welcome_title">Selamat datang di AutoLink</string>
     <string name="onb_welcome_body">Penyiapan cepat ini memindai perangkat Anda dan memilih setelan video, tampilan, dan mode malam terbaik. Anda dapat mengubah semuanya nanti di Setelan.</string>
     <string name="onb_safety_title">Utamakan keselamatan</string>
     <string name="onb_safety_accept">Saya telah membaca dan menyetujui persyaratan</string>
@@ -121,7 +121,7 @@
     <string name="onb_vehicle_title">Mobil Anda</string>
     <string name="onb_vehicle_input_hint">Merek atau nama</string>
     <string name="onb_vehicle_help_aa">Nama ini dikirim ke Android Auto. Ini akan muncul di riwayat koneksi ponsel Anda dan pada layar sambutan Android Auto.</string>
-    <string name="onb_vehicle_help_sideload">Memilih merek mobil asli juga menampilkan logo merek tersebut pada tombol keluar Android Auto, tetapi Android Auto kemudian berhenti mencantumkan aplikasi yang dipasang di luar Play Store. Pertahankan \"Google\" atau \"Open Headunit\" jika Anda menggunakan aplikasi tersebut.</string>
+    <string name="onb_vehicle_help_sideload">Memilih merek mobil asli juga menampilkan logo merek tersebut pada tombol keluar Android Auto, tetapi Android Auto kemudian berhenti mencantumkan aplikasi yang dipasang di luar Play Store. Pertahankan \"Google\" atau \"AutoLink\" jika Anda menggunakan aplikasi tersebut.</string>
     <string name="onb_vehicle_help_advanced">Anda dapat menyesuaikan detail kendaraan di tab Lanjutan. Kami tidak menggunakan data ini; hanya dikirim ke Android Auto karena memang diwajibkan.</string>
     <string-array name="vehicle_brands">
         <item>Google</item>
@@ -308,6 +308,7 @@
     <string name="night_overlay_speed_value">%1$d km/j</string>
     <string name="night_mode">Mode Gelap (Android Auto)</string>
     <string name="night_mode_carplay">Mode Gelap (CarPlay)</string>
+    <string name="night_mode_both">Dark Mode (Android Auto &amp; CarPlay)</string>
     <string name="night_mode_help">Memilih kapan Android Auto menampilkan tampilan gelap. Aplikasi memberi tahu ponsel siang atau malam, lalu ponsel mengubah layarnya. Auto mengikuti matahari terbit dan terbenam. Car Headlight Signal membaca sinyal ILL+ pada unit yang melaporkannya. Mode lain bekerja seperti pada setelan aplikasi di atas.</string>
     <string name="night_mode_threshold">Ambang Batas Mode Malam</string>
     <string name="enter_threshold_value">Masukkan Nilai Ambang Batas</string>
@@ -466,7 +467,7 @@
     <string name="aux_output_android_display">Layar Android lain (HDMI, USB-C)</string>
     <string name="aux_output_network">Streaming jaringan</string>
     <string name="aux_output_ms912x">Adaptor USB HDMI (MacroSilicon)</string>
-    <string name="aux_output_usb_display">Layar USB Open Headunit</string>
+    <string name="aux_output_usb_display">Layar USB AutoLink</string>
     <string name="aux_output_rtp_push">Kirim RTP ke alamat</string>
     <string name="aux_rtp_destination">Alamat penerima</string>
     <string name="aux_rtp_destination_unset">Belum diatur</string>
@@ -482,9 +483,9 @@
     <string name="aux_ms912x_format">Format piksel adaptor</string>
     <string name="aux_ms912x_format_yuv">YUV 4:2:2 (lebih cepat)</string>
     <string name="aux_ms912x_format_rgb">RGB (lebih tajam; tidak pada 1920x1080)</string>
-    <string name="aux_ms912x_hint_attached">Adaptor MacroSilicon terpasang. Pilih mode yang dipakai layar Anda, karena adaptor tidak mengubah skala gambar. Saat Android bertanya, izinkan Open Headunit membukanya secara default agar izinnya tetap tersimpan.</string>
+    <string name="aux_ms912x_hint_attached">Adaptor MacroSilicon terpasang. Pilih mode yang dipakai layar Anda, karena adaptor tidak mengubah skala gambar. Saat Android bertanya, izinkan AutoLink membukanya secara default agar izinnya tetap tersimpan.</string>
     <string name="aux_ms912x_hint_missing">Adaptor MacroSilicon tidak terpasang. Fitur ini bekerja dengan adaptor USB-HDMI berbasis MS9120, MS912x, atau MS9132 (ID USB 534d:6021, 534d:0821, 345f:9132) dan memerlukan Android 5.0 atau lebih baru.</string>
-    <string name="aux_usb_display_missing">Layar USB Open Headunit tidak terpasang. Perangkat apa pun yang mengikuti protokol dapat dipakai. Perangkat acuannya adalah Raspberry Pi Zero 2 W yang menjalankan penerima di tools/second-screen.</string>
+    <string name="aux_usb_display_missing">Layar USB AutoLink tidak terpasang. Perangkat apa pun yang mengikuti protokol dapat dipakai. Perangkat acuannya adalah Raspberry Pi Zero 2 W yang menjalankan penerima di tools/second-screen.</string>
     <string name="aux_usb_display_unread">Layar USB terpasang, tetapi belum dibaca. Ketuk di bawah untuk mengizinkan akses dan membaca ukurannya.</string>
     <string name="aux_usb_display_ready">Layar USB siap: %1$dx%2$d pada %3$d dpi. Ukuran itu diumumkan pada sambungan berikutnya.</string>
     <string name="aux_usb_display_check">Izinkan akses dan baca layar USB</string>
@@ -599,7 +600,7 @@
     <string name="usb_auto_connect_description">Hubungkan secara otomatis ke perangkat USB yang dikenal saat aplikasi dibuka.</string>
     <string name="auto_start_bt_label">Mulai otomatis saat Bluetooth tersambung</string>
     <string name="auto_start_overlay_missing_hint">Izin tampilkan di atas aplikasi lain belum diberikan, sehingga mulai otomatis akan menampilkan notifikasi alih-alih membuka layar. Ketuk untuk memberikan izin.</string>
-    <string name="auto_start_bt_description">Buka Open Headunit secara otomatis saat perangkat Bluetooth tertentu tersambung.</string>
+    <string name="auto_start_bt_description">Buka AutoLink secara otomatis saat perangkat Bluetooth tertentu tersambung.</string>
     <string name="auto_start_bt_help">Membuka aplikasi saat salah satu perangkat Bluetooth yang dipilih tersambung ke unit ini, misalnya ponsel atau Bluetooth mobil. Tidak terjadi apa-apa jika Android Auto sudah tersambung, atau sebelum unit dibuka kuncinya untuk pertama kali. Tanpa izin Tampilkan di atas apl lain, aplikasi menampilkan notifikasi, bukan layar.</string>
     <!-- Asked once, after the first connection, when this unit is paired to exactly one phone. -->
     <string name="auto_start_offer_title">Mulai secara otomatis?</string>
@@ -609,7 +610,7 @@
     <string name="auto_start_offer_no">Tidak</string>
     <string name="auto_start_offer_countdown">Tidak (%1$ds)</string>
     <string name="listen_for_usb_attach_label">Deteksi ponsel/dongle AA yang dicolokkan</string>
-    <string name="listen_for_usb_attach_description">Android dapat menawarkan Open Headunit untuk ponsel atau dongle Android Auto yang dicolokkan dan mengingat pilihan Anda. Jika nonaktif, Android tidak menawarkannya. Gunakan tombol USB dan jawab dialog setiap kali.</string>
+    <string name="listen_for_usb_attach_description">Android dapat menawarkan AutoLink untuk ponsel atau dongle Android Auto yang dicolokkan dan mengingat pilihan Anda. Jika nonaktif, Android tidak menawarkannya. Gunakan tombol USB dan jawab dialog setiap kali.</string>
     <string name="listen_for_usb_attach_summary">Android dapat menawarkan aplikasi ini saat ponsel atau dongle dicolokkan.</string>
     <string name="auto_request_usb_permission_label">Minta izin USB secara otomatis</string>
     <string name="auto_request_usb_permission_summary">Minta akses USB secara otomatis jika Android tidak membuka aplikasi ini saat tersambung.</string>
@@ -622,12 +623,12 @@
     <string name="auto_start_usb_connect_summary">Memulai Android Auto saat ponsel atau dongle yang terdeteksi dicolokkan.</string>
     <string name="auto_start_usb_connect_needs_detect">Aktifkan \"%1$s\" di pengaturan Umum terlebih dahulu.</string>
     <string name="auto_start_usb_open_label">Buka aplikasi saat dicolokkan</string>
-    <string name="auto_start_usb_open_description">Membuka Open Headunit saat ponsel atau dongle dicolokkan. Juga memulai aplikasi setelah boot atau bangun dari tidur untuk mencari ponsel yang dicolokkan, dan tetap memantau setelah Keluar.</string>
+    <string name="auto_start_usb_open_description">Membuka AutoLink saat ponsel atau dongle dicolokkan. Juga memulai aplikasi setelah boot atau bangun dari tidur untuk mencari ponsel yang dicolokkan, dan tetap memantau setelah Keluar.</string>
     <string name="auto_start_usb_open_summary">Membuka aplikasi saat ponsel atau dongle dicolokkan.</string>
     <string name="auto_start_settings">Pengaturan mulai otomatis</string>
     <string name="auto_start_settings_description">Konfigurasikan kapan aplikasi dimulai secara otomatis.</string>
     <string name="auto_start_oem_warning">Perangkat ini mungkin memerlukan pengaktifan mulai otomatis serta penonaktifan pengoptimalan baterai atau pembatasan latar belakang untuk aplikasi ini.\n\nPada head unit dengan Quick Boot (boot cepat), mulai otomatis mungkin tidak berfungsi. Cari \"DuraSpeed\" di pengaturan sistem Anda dan aktifkan aplikasi ini di sana. Pada beberapa head unit, DuraSpeed tersembunyi dan Anda mungkin memerlukan aplikasi seperti \"Hidden Settings\" untuk menemukannya. Jika Anda tidak memiliki DuraSpeed, coba nonaktifkan Quick Boot.</string>
-    <string name="car_launcher_autostart_info">Open Headunit diatur sebagai peluncur mobil Anda. Aplikasi ini dimulai otomatis saat sistem menyala.</string>
+    <string name="car_launcher_autostart_info">AutoLink diatur sebagai peluncur mobil Anda. Aplikasi ini dimulai otomatis saat sistem menyala.</string>
     <string name="auto_start_on_boot_label">Mulai saat boot</string>
     <string name="auto_start_on_boot_description">Buka aplikasi secara otomatis saat perangkat menyala. Memerlukan izin \'Tampilkan di atas aplikasi lain\' di Android 10+.</string>
     <string name="auto_start_on_boot_background_label">Tunggu di latar belakang</string>
@@ -666,17 +667,17 @@
     <string name="external_power_screen_off_label">Matikan juga layar</string>
     <string name="external_power_screen_off_description">Meredupkan layar saat daya belum kembali, setelah sesi berakhir atau saat tidak ada yang terhubung, dan menyalakannya lagi saat daya kembali.</string>
     <string name="external_power_screen_off_summary">Mematikan layar selama daya tidak ada.</string>
-    <string name="external_power_grant_label">Izinkan Open Headunit mematikan layar</string>
+    <string name="external_power_grant_label">Izinkan AutoLink mematikan layar</string>
     <string name="external_power_grant_allowed">Diizinkan</string>
     <string name="external_power_grant_missing">Tidak diizinkan</string>
     <string name="external_power_grant_uninstall_hint">Android memblokir penghapusan instalasi selama ini diizinkan. Hapus izin di sini sebelum Anda menghapus instalasi aplikasi.</string>
-    <string name="external_power_grant_explanation">Open Headunit hanya memakai izin ini untuk mematikan layar. Aplikasi tidak dapat membuka kunci perangkat atau membaca apa pun.</string>
+    <string name="external_power_grant_explanation">AutoLink hanya memakai izin ini untuk mematikan layar. Aplikasi tidak dapat membuka kunci perangkat atau membaca apa pun.</string>
     <string name="external_power_grant_remove_message">Hapus izin untuk mematikan layar?</string>
     <string name="external_power_grant_remove">Hapus</string>
     <string name="screen_off_admin_label">Matikan layar</string>
-    <string name="screen_off_admin_description">Mengizinkan Open Headunit mematikan layar saat daya eksternal hilang.</string>
+    <string name="screen_off_admin_description">Mengizinkan AutoLink mematikan layar saat daya eksternal hilang.</string>
     <string name="auto_start_wifi_label">Mulai otomatis saat Wi-Fi tersambung</string>
-    <string name="auto_start_wifi_description">Buka Open Headunit secara otomatis saat terhubung ke SSID Wi-Fi tertentu.</string>
+    <string name="auto_start_wifi_description">Buka AutoLink secara otomatis saat terhubung ke SSID Wi-Fi tertentu.</string>
     <string name="auto_start_wifi_help">Membuka aplikasi saat unit ini tersambung ke jaringan Wi-Fi yang tertulis di baris di bawah. Tidak terjadi apa-apa jika Android Auto sudah tersambung. Mulai Android 8, batasan latar belakang bisa menghalangi ini, jadi keluarkan aplikasi dari pengoptimalan baterai.</string>
     <string name="auto_start_wifi_ssid_label">SSID Wi-Fi</string>
     <string name="auto_start_wifi_ssid_description">Mulai hanya jika tersambung ke SSID Wi-Fi ini.</string>
@@ -687,7 +688,7 @@
     <string name="bt_permission_denied_title">Izin Bluetooth Diperlukan</string>
     <string name="bt_permission_denied_message">Izin Bluetooth diperlukan untuk memilih perangkat tersanding. Berikan izin di pengaturan aplikasi.</string>
     <string name="overlay_permission_title">Izin Mulai di Latar Belakang</string>
-    <string name="overlay_permission_description">Agar Open Headunit dapat terbuka secara otomatis saat Bluetooth tersambung, aktifkan izin \"Tampilkan di atas apl lain\" pada layar berikutnya.</string>
+    <string name="overlay_permission_description">Agar AutoLink dapat terbuka secara otomatis saat Bluetooth tersambung, aktifkan izin \"Tampilkan di atas apl lain\" pada layar berikutnya.</string>
     <string name="open_settings">Pengaturan</string>
     <string name="cannot_open_settings">Tidak dapat membuka pengaturan sistem</string>
     <string name="right_hand_drive">Kemudi kanan</string>
@@ -781,14 +782,14 @@
     <string name="device_specific_pause_projection_reverse_help">Saat mobil dalam posisi Reverse, aplikasi melepas fokus video Android Auto agar kamera belakang bisa tampil. Saat Reverse berakhir, proyeksi kembali. Aplikasi membaca posisi gigi dari MCU unit, jadi perbaikan ini hanya bekerja jika aplikasi bisa menjangkau MCU.</string>
     <string name="pref_enable_car_launcher_title">Gunakan sebagai Peluncur Mobil</string>
     <string name="pref_enable_car_launcher_summary">Membuka aplikasi dengan tombol Home.</string>
-    <string name="pref_enable_car_launcher_help">Mendaftarkan Open Headunit sebagai aplikasi layar Beranda, sehingga terbuka saat tombol Home mobil atau head unit ditekan.</string>
+    <string name="pref_enable_car_launcher_help">Mendaftarkan AutoLink sebagai aplikasi layar Beranda, sehingga terbuka saat tombol Home mobil atau head unit ditekan.</string>
     <string name="pref_set_default_launcher_title">Aplikasi Beranda Default</string>
     <string name="pref_set_default_launcher_help">Menampilkan apakah aplikasi ini adalah aplikasi beranda default unit ini. Ketuk untuk meminta sistem menjadikannya default. Tombol Beranda hanya membuka aplikasi ini selama aplikasi ini menjadi default.</string>
     <string name="pref_default_launcher_status_active">Aktif (Ketuk untuk mengelola)</string>
     <string name="pref_default_launcher_status_inactive">Belum diatur (Ketuk untuk mengatur sebagai default)</string>
     <string name="pref_enable_floating_button_title">Tombol Peluncur Melayang</string>
-    <string name="pref_enable_floating_button_summary">Menampilkan tombol untuk kembali ke Open Headunit.</string>
-    <string name="pref_enable_floating_button_help">Menampilkan tombol melayang di atas peluncur OEM dan aplikasi lain untuk kembali ke Open Headunit dengan cepat.</string>
+    <string name="pref_enable_floating_button_summary">Menampilkan tombol untuk kembali ke AutoLink.</string>
+    <string name="pref_enable_floating_button_help">Menampilkan tombol melayang di atas peluncur OEM dan aplikasi lain untuk kembali ke AutoLink dengan cepat.</string>
     <string name="pref_floating_button_connection_status_title">Indikator Status Koneksi</string>
     <string name="pref_floating_button_connection_status_summary">Meredupkan tombol selama ponsel terhubung.</string>
     <string name="pref_floating_button_connection_status_help" formatted="false">Memakai Opasitas Terputus saat tidak ada ponsel yang terhubung, lalu memudar ke Opasitas Tombol Melayang saat ponsel terhubung. Pada 0%, tombol disembunyikan dan meneruskan ketukan.</string>
@@ -942,7 +943,7 @@
     <!-- Info Settings -->
     <string name="category_info">Info</string>
     <string name="about">Tentang &amp; Dukungan</string>
-    <string name="about_description">Dapatkan informasi lebih lanjut tentang Open Headunit.</string>
+    <string name="about_description">Dapatkan informasi lebih lanjut tentang AutoLink.</string>
 
     <!-- Support / report a problem screen -->
     <string name="support">Laporkan masalah</string>
@@ -963,7 +964,7 @@
     <string name="support_rules_connection_title">Sebutkan cara Anda terhubung</string>
     <string name="support_rules_connection_desc">Kabel USB, adaptor nirkabel USB, Wi-Fi Direct, Wi-Fi (headunit server), atau Mode Mandiri. Jika nirkabel, tambahkan model adaptor atau dongle.</string>
     <string name="support_rules_appversion_title">Sertakan versi aplikasi</string>
-    <string name="support_rules_appversion_desc">Versi Open Headunit, ditampilkan di layar Tentang.</string>
+    <string name="support_rules_appversion_desc">Versi AutoLink, ditampilkan di layar Tentang.</string>
     <string name="support_rules_logs_title">Lampirkan log, segera setelah masalah terjadi</string>
     <string name="support_rules_logs_desc">Buka Pengaturan, pilih tab Lanjutan, aktifkan Mode Debug di bagian Debug, ulangi masalahnya, lalu segera ketuk Ekspor Log agar log mencakup saat masalah terjadi, bukan hanya awalnya. Lampirkan file tersebut ke issue Anda.</string>
     <string name="support_rules_search_title">Hindari duplikasi</string>
@@ -976,7 +977,7 @@
     <string name="support_rules_oneissue_desc">Batasi setiap issue untuk satu masalah saja agar dapat dilacak dan diperbaiki. Buka issue terpisah untuk masalah yang tidak berhubungan.</string>
     <string name="version">Versi</string>
     <string name="check_for_updates">Periksa pembaruan</string>
-    <string name="check_for_updates_description">Periksa apakah versi terbaru Open Headunit tersedia.</string>
+    <string name="check_for_updates_description">Periksa apakah versi terbaru AutoLink tersedia.</string>
     <string name="checking_for_updates">Memeriksa pembaruan…</string>
     <string name="update_available_title">Pembaruan Tersedia</string>
     <string name="update_available_playstore_message">Versi yang lebih baru (%1$s) telah tersedia. Silakan kunjungi Google Play Store untuk memperbarui aplikasi Anda.</string>
@@ -987,7 +988,7 @@
     <string name="open_play_store">Buka Play Store</string>
     <string name="open_github_releases">Buka GitHub Releases</string>
     <string name="download_apk">Unduh APK</string>
-    <string name="about_title">Tentang Open Headunit</string>
+    <string name="about_title">Tentang AutoLink</string>
     <string name="copyright">© 2025-%d André Rinas</string>
 
     <!-- Safety Disclaimer -->
@@ -998,7 +999,7 @@
         <b>1. Fokus pada Jalan</b><br/>
         Mengoperasikan perangkat lunak ini saat mengemudi dapat mengalihkan perhatian dan berbahaya. Selalu utamakan mengemudi yang aman dan patuhi semua peraturan lalu lintas setempat. Gunakan aplikasi ini hanya jika aman untuk melakukannya.<br/><br/>
         <b>2. Batasan Tanggung Jawab</b><br/>
-        Open Headunit disediakan "sebagaimana adanya" tanpa jaminan apa pun. Pengembang tidak bertanggung jawab atas kecelakaan, kerusakan pada kendaraan/perangkat Anda, atau konsekuensi hukum yang timbul dari penggunaan perangkat lunak ini.<br/><br/>
+        AutoLink disediakan "sebagaimana adanya" tanpa jaminan apa pun. Pengembang tidak bertanggung jawab atas kecelakaan, kerusakan pada kendaraan/perangkat Anda, atau konsekuensi hukum yang timbul dari penggunaan perangkat lunak ini.<br/><br/>
         <b>3. Tanpa Afiliasi</b><br/>
         Proyek ini adalah inisiatif sumber terbuka independen dan tidak berafiliasi dengan, didukung oleh, atau terhubung dengan Google LLC atau merek Android Auto.
     ]]></string>
@@ -1052,7 +1053,7 @@
     <string name="export_settings_app_folder">Simpan ke folder cadangan aplikasi</string>
     <string name="onb_restore_settings">Pulihkan pengaturan dari cadangan</string>
     <string name="import_settings">Impor setelan</string>
-    <string name="import_settings_description">Pulihkan setelan dari cadangan Open Headunit.</string>
+    <string name="import_settings_description">Pulihkan setelan dari cadangan AutoLink.</string>
     <string name="import_settings_choose_file">Pilih file cadangan</string>
     <string name="import_settings_downloads">Impor dari Unduhan</string>
     <string name="import_settings_app_folder">Impor dari folder cadangan aplikasi</string>
@@ -1070,8 +1071,8 @@
     <string name="no_file_picker_title">Tidak ada pemilih file yang tersedia</string>
     <string name="no_file_picker_message">Perangkat ini tidak memiliki pemilih file yang kompatibel. Anda dapat menggunakan Unduhan atau folder cadangan aplikasi sebagai gantinya.</string>
     <string name="no_settings_backups_title">Tidak ada cadangan</string>
-    <string name="no_settings_backups_message">Tidak ada cadangan Open Headunit yang ditemukan di folder cadangan aplikasi. Ekspor cadangan ke folder aplikasi terlebih dahulu, lalu impor dari sini.</string>
-    <string name="no_settings_backups_downloads_message">Tidak ada cadangan Open Headunit yang ditemukan di Unduhan. Ekspor cadangan ke Unduhan terlebih dahulu, lalu impor dari sini.</string>
+    <string name="no_settings_backups_message">Tidak ada cadangan AutoLink yang ditemukan di folder cadangan aplikasi. Ekspor cadangan ke folder aplikasi terlebih dahulu, lalu impor dari sini.</string>
+    <string name="no_settings_backups_downloads_message">Tidak ada cadangan AutoLink yang ditemukan di Unduhan. Ekspor cadangan ke Unduhan terlebih dahulu, lalu impor dari sini.</string>
     <string name="share_settings_backup">Bagikan cadangan setelan</string>
     <string name="logs_exported">Log Diekspor</string>
     <string name="log_saved_to">Log disimpan di:\n%s</string>
@@ -1121,10 +1122,10 @@
     <string name="usb_disconnect_toast">Android Auto terputus. Koneksi USB ke ponsel gagal. Jika sering terjadi, coba kabel lain, port USB lain, atau hub USB.</string>
     <string name="reset_usb_option">Atur Ulang Koneksi USB</string>
     <string name="reset_usb_timeout">Perangkat USB tidak ditemukan. Periksa koneksi.</string>
-    <string name="notification_service_running">Open Headunit sedang berjalan</string>
+    <string name="notification_service_running">AutoLink sedang berjalan</string>
     <string name="boot_loop_paused_title">Pengaktifan nirkabel dijeda</string>
-    <string name="boot_loop_paused_generic">Perangkat ini dimulai ulang tiga kali berturut-turut sesaat setelah Open Headunit mengaktifkan nirkabel, jadi nirkabel dinonaktifkan kali ini. USB tetap berfungsi. Buka aplikasi untuk mengaktifkannya kembali.</string>
-    <string name="boot_loop_paused_native_wifi_direct">Perangkat ini dimulai ulang tiga kali berturut-turut sesaat setelah Open Headunit mengaktifkan nirkabel, jadi nirkabel dinonaktifkan kali ini. Pada beberapa head unit, chipset Wi-Fi membuat seluruh sistem mati saat ponsel bergabung ke jaringan Wi-Fi Direct. Coba alihkan mode Android Auto ke hotspot head unit. USB tetap berfungsi.</string>
+    <string name="boot_loop_paused_generic">Perangkat ini dimulai ulang tiga kali berturut-turut sesaat setelah AutoLink mengaktifkan nirkabel, jadi nirkabel dinonaktifkan kali ini. USB tetap berfungsi. Buka aplikasi untuk mengaktifkannya kembali.</string>
+    <string name="boot_loop_paused_native_wifi_direct">Perangkat ini dimulai ulang tiga kali berturut-turut sesaat setelah AutoLink mengaktifkan nirkabel, jadi nirkabel dinonaktifkan kali ini. Pada beberapa head unit, chipset Wi-Fi membuat seluruh sistem mati saat ponsel bergabung ke jaringan Wi-Fi Direct. Coba alihkan mode Android Auto ke hotspot head unit. USB tetap berfungsi.</string>
     <string name="notification_projection_active">Proyeksi Android Auto aktif</string>
     <string name="shortcut_connect_title">Hubungkan</string>
     <string name="shortcut_connect_desc">Hubungkan otomatis ke ponsel terakhir</string>
@@ -1260,7 +1261,7 @@
     <string name="reopen_on_reconnection_description">Saat Anda menekan tombol Keluar, aplikasi tetap berjalan di latar belakang dan terus memantau koneksi USB. Jika perangkat tersambung kembali, aplikasi akan terbuka kembali secara otomatis.</string>
     <string name="reopen_on_reconnection_summary">Setelah Keluar, terus memantau USB dan membuka ulang saat perangkat terhubung kembali.</string>
     <string name="overlay_permission_required">Mulai otomatis memerlukan izin \'Tampilkan di atas apl lain\'</string>
-    <string name="usb_access_needed">Open Headunit tidak punya akses ke perangkat USB ini. Tekan USB untuk mengizinkan. Jika aplikasi lain terbuka untuk perangkat ini, hapus pengaturan default USB aplikasi tersebut di pengaturan Android.</string>
+    <string name="usb_access_needed">AutoLink tidak punya akses ke perangkat USB ini. Tekan USB untuk mengizinkan. Jika aplikasi lain terbuka untuk perangkat ini, hapus pengaturan default USB aplikasi tersebut di pengaturan Android.</string>
     <string name="usb_permission_denied">Izin USB ditolak. Izinkan akses USB agar terhubung otomatis.</string>
 
     <!-- Theme -->
@@ -1605,7 +1606,7 @@
     <string name="carplay_native_tunnel_checking">Memeriksa tunnel VPN...</string>
     <string name="carplay_native_status">Penanda tangan Apple</string>
     <string name="carplay_native_checking">Memeriksa unit ini...</string>
-    <string name="carplay_ksw_chip_help">Hanya untuk unit KSW. CarPlay nirkabel tanpa identitas yang diimpor. Setiap kali dimulai ulang, Open Headunit mengambil root selama beberapa detik melalui ADB unit sendiri, membuka chip Apple, dan menutup port ADB di jaringan WiFi Direct.</string>
+    <string name="carplay_ksw_chip_help">Hanya untuk unit KSW. CarPlay nirkabel tanpa identitas yang diimpor. Setiap kali dimulai ulang, AutoLink mengambil root selama beberapa detik melalui ADB unit sendiri, membuka chip Apple, dan menutup port ADB di jaringan WiFi Direct.</string>
     <string name="carplay_native_signer_chip">Penanda tangan: chip MFi</string>
     <string name="carplay_native_signer_file">Penanda tangan: file yang diimpor</string>
     <string name="carplay_native_signer_link">Penanda tangan: LIVI Link</string>
@@ -1619,6 +1620,11 @@
     <string name="carplay_native_import_corrupt">File rusak atau terpotong</string>
     <string name="carplay_native_import_wrong_format">File harus berisi sertifikat PKCS#7 dan kunci PKCS#8 tanpa enkripsi, P-256 atau RSA, dalam format DER atau PEM</string>
     <string name="carplay_native_import_no_picker">Unit ini tidak memiliki pemilih file</string>
+    <string name="carplay_native_import_local_title">Pilih sertifikat dan kunci</string>
+    <string name="carplay_native_import_local_confirm">Impor</string>
+    <string name="carplay_native_import_local_none_selected">Pilih setidaknya satu file</string>
+    <string name="carplay_native_import_other_picker">Aplikasi file lain</string>
+    <string name="carplay_native_import_local_empty">Tidak ditemukan file sertifikat atau kunci (.pem, .crt, .cer, .key, .der, .p7b) di Download, Documents, atau folder aplikasi.\n\nSalin file Anda ke:\n%1$s\n\nlalu coba lagi.</string>
     <string name="use_libusb">Gunakan Driver USB Asli</string>
     <string name="use_libusb_description">Gunakan libusb untuk komunikasi. Nonaktifkan untuk menggunakan API USB standar Android.</string>
     <string name="use_libusb_help">Memakai pustaka USB milik aplikasi, bukan sistem USB Android, untuk koneksi kabel ke ponsel. Biarkan nonaktif. Aktifkan hanya jika ponsel di USB terdeteksi tetapi Android Auto tidak mulai. Tidak mengubah apa pun pada koneksi nirkabel.</string>
@@ -1745,12 +1751,12 @@
     <string name="oem_app_management">Manajemen Konflik Aplikasi OEM (ADB)</string>
     <string name="oem_app_management_help">Mencari aplikasi bawaan pabrik di unit ini yang mengambil alih koneksi USB atau Bluetooth sebelum aplikasi ini. Anda bisa menonaktifkan dan menghentikan masing-masing, atau memulihkannya nanti. Ini perlu root, atau ADB lewat jaringan pada port 5555 unit ini. Satu opsi menonaktifkan aplikasi ini setiap kali aplikasi ini dimulai.</string>
     <string name="oem_app_management_desc">Deteksi dan nonaktifkan aplikasi yang bertentangan (Zlink, AutoKit, dll.).</string>
-    <string name="oem_app_explanation">Aplikasi bawaan pabrik head unit (mis. Zlink, AutoKit, SpeedPlay) sering kali mencegat koneksi USB dan Bluetooth, mencegah Open Headunit terhubung. Anda dapat menonaktifkannya melalui Root atau Self-ADB (port 5555).</string>
+    <string name="oem_app_explanation">Aplikasi bawaan pabrik head unit (mis. Zlink, AutoKit, SpeedPlay) sering kali mencegat koneksi USB dan Bluetooth, mencegah AutoLink terhubung. Anda dapat menonaktifkannya melalui Root atau Self-ADB (port 5555).</string>
     <string name="oem_app_backend_root">Metode eksekusi: Root (su) tersedia</string>
     <string name="oem_app_backend_adb">Metode eksekusi: Self-ADB (127.0.0.1:5555) terhubung</string>
     <string name="oem_app_backend_none">Metode eksekusi: Tidak ada. Aktifkan Debugging Nirkabel atau jalankan \"adb tcpip 5555\"</string>
     <string name="oem_app_autokill_switch">Nonaktifkan otomatis aplikasi OEM yang berkonflik saat mulai</string>
-    <string name="oem_app_autokill_switch_desc">Menonaktifkan aplikasi dan daemon latar belakang yang diketahui bertentangan setiap kali Open Headunit dimulai.</string>
+    <string name="oem_app_autokill_switch_desc">Menonaktifkan aplikasi dan daemon latar belakang yang diketahui bertentangan setiap kali AutoLink dimulai.</string>
     <string name="oem_app_autokill_enabled">Penonaktifan otomatis aktif</string>
     <string name="oem_app_none_detected">Tidak ada aplikasi OEM berkonflik yang terdeteksi.</string>
     <string name="oem_app_btn_commands">Perintah</string>
@@ -1864,9 +1870,9 @@
     <string name="home_shortcut_badge">Pintasan</string>
     <string name="app_drawer_tab_shortcuts">Pintasan</string>
     <string name="home_show_favorite_apps">Aplikasi favorit di layar beranda</string>
-    <string name="home_show_favorite_apps_description">Aplikasi favorit Anda di bawah tombol utama, saat Open Headunit menjadi peluncur Anda</string>
+    <string name="home_show_favorite_apps_description">Aplikasi favorit Anda di bawah tombol utama, saat AutoLink menjadi peluncur Anda</string>
     <string name="home_show_widgets">Widget di layar beranda</string>
-    <string name="home_show_widgets_description">Widget Anda, halamannya, dan kartu Tambah widget, saat Open Headunit menjadi peluncur Anda</string>
+    <string name="home_show_widgets_description">Widget Anda, halamannya, dan kartu Tambah widget, saat AutoLink menjadi peluncur Anda</string>
     <string name="home_surface_opacity">Opasitas panel</string>
     <string name="home_surface_opacity_description">Turunkan agar gambar latar belakang Anda terlihat menembus panel dan tombol layar beranda.</string>
     <string name="home_show_clock">Tanggal dan waktu di layar utama</string>
@@ -1890,12 +1896,12 @@
     <string name="home_widget_fallback_title">Widget</string>
     <!-- Onboarding wizard: car launcher step -->
     <string name="onb_launcher_title">Peluncur Mobil</string>
-    <string name="onb_launcher_help">Open Headunit bisa menjadi layar beranda perangkat, jadi inilah yang muncul saat perangkat menyala dan saat tombol Home ditekan.</string>
+    <string name="onb_launcher_help">AutoLink bisa menjadi layar beranda perangkat, jadi inilah yang muncul saat perangkat menyala dan saat tombol Home ditekan.</string>
     <string name="onb_launcher_warning">Layar beranda Anda saat ini biasanya berisi kontrol iklim, radio, atau kamera mundur. Aktifkan ini hanya jika ada cara lain untuk membukanya.</string>
     <string name="onb_launcher_default_home">Jadikan aplikasi beranda default</string>
-    <string name="onb_launcher_default_home_active">Open Headunit adalah aplikasi beranda default</string>
-    <string name="onb_launcher_reopen_note">Buka kembali saat terhubung ulang tidak berlaku selama Open Headunit menjadi aplikasi beranda, karena unit sudah kembali ke aplikasi ini. Fitur ini berfungsi lagi jika Peluncur Mobil dimatikan.</string>
-    <string name="onb_summary_launcher_home">Peluncur: Open Headunit adalah aplikasi beranda</string>
+    <string name="onb_launcher_default_home_active">AutoLink adalah aplikasi beranda default</string>
+    <string name="onb_launcher_reopen_note">Buka kembali saat terhubung ulang tidak berlaku selama AutoLink menjadi aplikasi beranda, karena unit sudah kembali ke aplikasi ini. Fitur ini berfungsi lagi jika Peluncur Mobil dimatikan.</string>
+    <string name="onb_summary_launcher_home">Peluncur: AutoLink adalah aplikasi beranda</string>
     <string name="onb_summary_launcher_registered">Peluncur: terdaftar sebagai aplikasi beranda</string>
     <string name="dpi_pane_map_and_media">Peta dan media</string>
     <string name="dpi_pane_one_app">Satu aplikasi</string>
@@ -1935,20 +1941,20 @@
     <string name="bt_manufacturer_devices_title">Perangkat yang dipasangkan lewat head unit</string>
     <string name="connection_issue_banner_wifi_direct_stuck">Wi-Fi Direct di unit ini macet dan hanya bisa dibebaskan dengan memulai ulang Wi-Fi. Ketuk untuk memulai ulang Wi-Fi.</string>
     <string name="hct_aa_bluetooth_busy">Bluetooth sedang sibuk. Android Auto tidak akan memulai ulang panggilan atau koneksi yang sedang aktif.</string>
-    <string name="hct_aa_handoff_unavailable">Head unit belum menyediakan koneksi Android Auto. Open Headunit telah menghentikan percobaan ini.</string>
+    <string name="hct_aa_handoff_unavailable">Head unit belum menyediakan koneksi Android Auto. AutoLink telah menghentikan percobaan ini.</string>
     <string name="hct_aa_no_paired_phone">Tidak ada ponsel tersimpan di daftar Bluetooth head unit. Pasangkan ponsel Anda lewat aplikasi Bluetooth head unit, lalu pilih di sini.</string>
     <string name="hct_aa_selection_pending">Koneksi ponsel sebelumnya masih diproses. Pilihan ini belum menggantikannya.</string>
     <string name="hct_aa_waiting_existing_bluetooth">Bluetooth sudah tersambung. Menunggu head unit membuka Android Auto; koneksi yang ada tidak akan dimulai ulang.</string>
-    <string name="hct_aa_wake_unconfirmed">Head unit belum menyelesaikan koneksi Android Auto. Pilih ponsel lagi untuk mencoba kembali, atau sambungkan ulang dari pengaturan Bluetooth ponsel. Open Headunit masih menunggu Android Auto.</string>
+    <string name="hct_aa_wake_unconfirmed">Head unit belum menyelesaikan koneksi Android Auto. Pilih ponsel lagi untuk mencoba kembali, atau sambungkan ulang dari pengaturan Bluetooth ponsel. AutoLink masih menunggu Android Auto.</string>
     <string name="wifi_restart_failed">Tidak dapat memulai ulang Wi-Fi. Matikan lalu nyalakan di sini.</string>
     <string name="wifi_restart_running">Memulai ulang Wi-Fi…</string>
     <string name="hct_aa_wake_not_sent">Status koneksi berubah, sehingga penyambungan ulang ponsel tidak dimulai. Coba lagi setelah aktivitas koneksi saat ini selesai.</string>
-    <string name="wifi_scan_adb_usb">Android 8–10\n1. Ikuti petunjuk memulai lewat komputer/USB di Shizuku.\n2. Kembali ke sini dan izinkan Open Headunit.\n\nPerangkat FYT yang didukung juga dapat memakai Mulai Shizuku di perangkat FYT ini di atas.</string>
-    <string name="wifi_scan_adb_wireless">Android 11 atau lebih baru\n1. Buka Shizuku dan ikuti langkah pemasangan dan pemulaian debugging nirkabel.\n2. Kembali ke sini dan izinkan Open Headunit.\n\nPemasangan mungkin butuh koneksi Wi-Fi; selesaikan penyiapan sebelum menyambungkan Android Auto. Jika debugging nirkabel tidak tersedia, ikuti petunjuk komputer/USB di Shizuku.</string>
-    <string name="wifi_scan_authorize">Izinkan Open Headunit</string>
-    <string name="wifi_scan_common_help">1. Instal Shizuku.\n2. Mulai layanannya dengan metode FYT atau perangkat umum di bawah.\n3. Izinkan Open Headunit di layar ini.</string>
+    <string name="wifi_scan_adb_usb">Android 8–10\n1. Ikuti petunjuk memulai lewat komputer/USB di Shizuku.\n2. Kembali ke sini dan izinkan AutoLink.\n\nPerangkat FYT yang didukung juga dapat memakai Mulai Shizuku di perangkat FYT ini di atas.</string>
+    <string name="wifi_scan_adb_wireless">Android 11 atau lebih baru\n1. Buka Shizuku dan ikuti langkah pemasangan dan pemulaian debugging nirkabel.\n2. Kembali ke sini dan izinkan AutoLink.\n\nPemasangan mungkin butuh koneksi Wi-Fi; selesaikan penyiapan sebelum menyambungkan Android Auto. Jika debugging nirkabel tidak tersedia, ikuti petunjuk komputer/USB di Shizuku.</string>
+    <string name="wifi_scan_authorize">Izinkan AutoLink</string>
+    <string name="wifi_scan_common_help">1. Instal Shizuku.\n2. Mulai layanannya dengan metode FYT atau perangkat umum di bawah.\n3. Izinkan AutoLink di layar ini.</string>
     <string name="wifi_scan_continue">Lanjutkan</string>
-    <string name="wifi_scan_detail_allowed">Akses Open Headunit: diizinkan</string>
+    <string name="wifi_scan_detail_allowed">Akses AutoLink: diizinkan</string>
     <string name="wifi_scan_detail_debugging_off">Debugging USB: nonaktif</string>
     <string name="wifi_scan_detail_debugging_on">Debugging USB: aktif</string>
     <string name="wifi_scan_detail_fyt_available">Pemulaian FYT: tersedia</string>
@@ -1958,20 +1964,20 @@
     <string name="wifi_scan_detail_fyt_running">Pemulaian FYT: tidak perlu, Shizuku sudah berjalan</string>
     <string name="wifi_scan_detail_fyt_unavailable">Pemulaian FYT: tidak tersedia di perangkat atau versi Android ini</string>
     <string name="wifi_scan_detail_installed">Aplikasi Shizuku: terinstal</string>
-    <string name="wifi_scan_detail_not_allowed">Akses Open Headunit: tidak diizinkan</string>
+    <string name="wifi_scan_detail_not_allowed">Akses AutoLink: tidak diizinkan</string>
     <string name="wifi_scan_detail_not_installed">Aplikasi Shizuku: belum terinstal</string>
-    <string name="wifi_scan_detail_permission_unknown">Akses Open Headunit: periksa setelah Shizuku dimulai</string>
+    <string name="wifi_scan_detail_permission_unknown">Akses AutoLink: periksa setelah Shizuku dimulai</string>
     <string name="wifi_scan_detail_running">Layanan Shizuku: berjalan</string>
     <string name="wifi_scan_detail_stopped">Layanan Shizuku: tidak berjalan</string>
     <string name="wifi_scan_developer_settings">Buka pengaturan debugging</string>
     <string name="wifi_scan_done">Selesai</string>
     <string name="wifi_scan_enable">Jeda saat koneksi nirkabel</string>
     <string name="wifi_scan_explanation">Menjeda pencarian Wi-Fi otomatis selama koneksi nirkabel Native. Kontrol dilepas saat koneksi berakhir.\n\nMemerlukan Shizuku. Perubahan pengaturan langsung berlaku.</string>
-    <string name="wifi_scan_fyt_adb_owned">ADB nirkabel: dikelola Open Headunit · tutup dengan tombol di bawah</string>
-    <string name="wifi_scan_fyt_adb_unowned">ADB nirkabel: tidak ada sesi yang dikelola Open Headunit</string>
+    <string name="wifi_scan_fyt_adb_owned">ADB nirkabel: dikelola AutoLink · tutup dengan tombol di bawah</string>
+    <string name="wifi_scan_fyt_adb_unowned">ADB nirkabel: tidak ada sesi yang dikelola AutoLink</string>
     <string name="wifi_scan_fyt_authorize">Memulai… Setujui permintaan otorisasi debugging di perangkat ini jika muncul.</string>
     <string name="wifi_scan_fyt_close_help">Menutup ADB nirkabel\n• Memulihkan pencarian Wi-Fi lebih dulu. Jika gagal, ADB tetap terbuka untuk pemulihan.\n• Dapat menghentikan Shizuku atau memutus debugging USB.\n• Menonaktifkan pemulaian FYT otomatis saat koneksi. Gunakan tombol mulai FYT untuk mengaktifkannya lagi.\n\nTombol dinonaktifkan jika aplikasi ini tidak punya sesi ADB untuk ditutup.</string>
-    <string name="wifi_scan_fyt_confirm">Mulai Shizuku di perangkat FYT ini.\n\n• Membuka ADB nirkabel sampai Anda mengetuk Tutup ADB nirkabel.\n• Setujui permintaan otorisasi debugging jika muncul.\n• Hanya ADB yang dibuka oleh Open Headunit yang ditutup di sini. Pengaturan ADB yang sudah ada tidak diubah. Gunakan jaringan tepercaya.\n\nSetelah penyiapan, jika opsi ini aktif dan Shizuku berhenti, pemulaian dicoba sekali untuk setiap koneksi nirkabel Native. Android mungkin meminta otorisasi debugging lagi.</string>
+    <string name="wifi_scan_fyt_confirm">Mulai Shizuku di perangkat FYT ini.\n\n• Membuka ADB nirkabel sampai Anda mengetuk Tutup ADB nirkabel.\n• Setujui permintaan otorisasi debugging jika muncul.\n• Hanya ADB yang dibuka oleh AutoLink yang ditutup di sini. Pengaturan ADB yang sudah ada tidak diubah. Gunakan jaringan tepercaya.\n\nSetelah penyiapan, jika opsi ini aktif dan Shizuku berhenti, pemulaian dicoba sekali untuk setiap koneksi nirkabel Native. Android mungkin meminta otorisasi debugging lagi.</string>
     <string name="wifi_scan_fyt_failed">Tidak dapat memulai Shizuku. Gunakan petunjuk memulai di Shizuku.</string>
     <string name="wifi_scan_fyt_failed_at">Penyiapan Shizuku gagal pada: %1$s</string>
     <string name="wifi_scan_fyt_finished">Shizuku dimulai. Izinkan akses untuk melanjutkan.</string>
@@ -1979,8 +1985,8 @@
     <string name="wifi_scan_fyt_manual_setup">ADB sementara atau pemulaian Shizuku tidak selesai di firmware ini. Aktifkan debugging USB di pengaturan pengembang lalu coba lagi. Setujui permintaan otorisasi debugging jika muncul. Jika masih gagal, gunakan petunjuk memulai di aplikasi Shizuku.</string>
     <string name="wifi_scan_fyt_recovery">Pembersihan ADB belum selesai. Ketuk Tutup ADB nirkabel untuk mencoba lagi. Jika gagal, matikan debugging di pengaturan sistem atau mulai ulang perangkat.</string>
     <string name="wifi_scan_fyt_restore">Tutup ADB nirkabel</string>
-    <string name="wifi_scan_fyt_restore_scans">Pengaturan pencarian Wi-Fi tidak dapat dipulihkan, jadi ADB nirkabel dibiarkan terbuka. Biarkan Shizuku berjalan dan izinkan Open Headunit, lalu coba lagi. Anda juga dapat memakai tindakan pemulihan Wi-Fi di atas.</string>
-    <string name="wifi_scan_fyt_restored">ADB yang dibuka oleh Open Headunit sudah tidak aktif.</string>
+    <string name="wifi_scan_fyt_restore_scans">Pengaturan pencarian Wi-Fi tidak dapat dipulihkan, jadi ADB nirkabel dibiarkan terbuka. Biarkan Shizuku berjalan dan izinkan AutoLink, lalu coba lagi. Anda juga dapat memakai tindakan pemulihan Wi-Fi di atas.</string>
+    <string name="wifi_scan_fyt_restored">ADB yang dibuka oleh AutoLink sudah tidak aktif.</string>
     <string name="wifi_scan_fyt_stage_connect">Koneksi ADB dan persetujuan debugging</string>
     <string name="wifi_scan_fyt_stage_open">Membuka ADB nirkabel</string>
     <string name="wifi_scan_fyt_stage_prepare">Memeriksa prasyarat pemulaian</string>
@@ -1996,12 +2002,12 @@
     <string name="wifi_scan_off">Nonaktif</string>
     <string name="wifi_scan_open_shizuku">Buka Shizuku</string>
     <string name="wifi_scan_other_help">Jika pemulaian FYT tidak tersedia, gunakan metode di bawah untuk memulai Shizuku.</string>
-    <string name="wifi_scan_permission_explanation">Persetujuan Shizuku memungkinkan pencarian dijeda dan dilepas setelah dipakai. Ini terpisah dari izin lokasi dan perangkat di sekitar Android.\n\nKetuk Izinkan Open Headunit dan setujui di Shizuku.\nJika penolakan sebelumnya mencegah permintaan muncul, izinkan akses di aplikasi Shizuku.</string>
+    <string name="wifi_scan_permission_explanation">Persetujuan Shizuku memungkinkan pencarian dijeda dan dilepas setelah dipakai. Ini terpisah dari izin lokasi dan perangkat di sekitar Android.\n\nKetuk Izinkan AutoLink dan setujui di Shizuku.\nJika penolakan sebelumnya mencegah permintaan muncul, izinkan akses di aplikasi Shizuku.</string>
     <string name="wifi_scan_step">%1$d. %2$s</string>
     <string name="wifi_scan_step_done">%1$d. %2$s · Selesai</string>
     <string name="wifi_scan_step_install">Instal Shizuku</string>
     <string name="wifi_scan_step_start">Mulai layanan Shizuku</string>
-    <string name="wifi_scan_step_allow">Izinkan Open Headunit di Shizuku</string>
+    <string name="wifi_scan_step_allow">Izinkan AutoLink di Shizuku</string>
     <string name="wifi_scan_prepare">Siapkan Shizuku</string>
     <string name="wifi_scan_recovery_notice">Pulihkan pengaturan Wi-Fi yang diubah untuk koneksi terakhir Anda.</string>
     <string name="wifi_scan_restore_short">Pulihkan</string>
@@ -2018,7 +2024,7 @@
     <string name="wifi_scan_summary_failed">Tidak dapat mengubah pengaturan pemindaian Wi-Fi</string>
     <string name="wifi_scan_summary_install">Shizuku belum terinstal</string>
     <string name="wifi_scan_summary_native">Perlu mode koneksi Native</string>
-    <string name="wifi_scan_summary_permission">Izinkan Open Headunit di Shizuku</string>
+    <string name="wifi_scan_summary_permission">Izinkan AutoLink di Shizuku</string>
     <string name="wifi_scan_summary_recovery">Pengaturan Wi-Fi sebelumnya perlu dipulihkan</string>
     <string name="wifi_scan_summary_start">Layanan Shizuku tidak berjalan</string>
     <string name="wifi_scan_summary_unsupported">Tidak didukung di versi Android ini dengan metode koneksi ini</string>
@@ -2071,7 +2077,7 @@
     <string name="esp32_relay_phase_failed">Gagal: %1$s</string>
     <string name="usb_wireless_dongle_label">Dongle USB nirkabel</string>
     <string name="usb_wireless_dongle_summary">Tampilkan teks nirkabel alih-alih kabel di layar utama untuk koneksi USB.</string>
-    <string name="usb_wireless_dongle_help">Aktifkan ini jika Anda terhubung melalui adaptor USB nirkabel seperti AAWireless atau Carlinkit. Open Headunit tidak dapat membedakan dongle dari kabel, jadi opsi ini mengubah label layar utama dari kabel menjadi nirkabel.</string>
+    <string name="usb_wireless_dongle_help">Aktifkan ini jika Anda terhubung melalui adaptor USB nirkabel seperti AAWireless atau Carlinkit. AutoLink tidak dapat membedakan dongle dari kabel, jadi opsi ini mengubah label layar utama dari kabel menjadi nirkabel.</string>
     <string name="home_subtitle_usb_dongle">Secara nirkabel</string>
     <string name="home_action_connect_wireless_dongle">Hubungkan secara nirkabel</string>
     <string name="home_wifi_not_connected">WiFi tidak terhubung</string>
@@ -2101,7 +2107,7 @@
     <string name="device_specific_lynk_co_wifi_help">Hanya diuji pada Lynk &amp; Co 09.</string>
     <string name="device_specific_tengshi_sound">Perbaiki suara Android Auto yang hilang</string>
     <string name="device_specific_tengshi_sound_summary">Mengalihkan suara unit dari radio ke Android Auto.</string>
-    <string name="device_specific_tengshi_sound_help">Aktifkan jika Android Auto terhubung tetapi tidak ada suara, atau jika radio tetap menyala. Setiap kali Android Auto dibuka, Open Headunit mengalihkan suara unit ke Android. Biarkan nonaktif jika Anda mendengarkan lewat Bluetooth bawaan mobil.</string>
+    <string name="device_specific_tengshi_sound_help">Aktifkan jika Android Auto terhubung tetapi tidak ada suara, atau jika radio tetap menyala. Setiap kali Android Auto dibuka, AutoLink mengalihkan suara unit ke Android. Biarkan nonaktif jika Anda mendengarkan lewat Bluetooth bawaan mobil.</string>
     <string name="carplay_native_wireless_listening">Nirkabel: menunggu</string>
     <string name="carplay_native_wireless_connected">Nirkabel: terhubung</string>
     <string name="carplay_native_wireless_bt_mac_hint">Nirkabel: MAC Bluetooth disembunyikan Android — atur Alamat Bluetooth di Pengaturan</string>
@@ -2126,4 +2132,7 @@
     <string name="home_action_connect_carplay_usb">Periksa koneksi USB</string>
     <string name="carplay_connecting">Menghubungkan ke Apple CarPlay…</string>
     <string name="exit_dialog_title_carplay">Keluar dari Apple CarPlay?</string>
+    <string name="carplay_keep_group_seconds_help">How long to keep the WiFi Direct network up after you press Stop in CarPlay, so tapping again reconnects faster. Android Auto always removes the network at once on Stop.</string>
+    <string name="carplay_fps_mode_help">Frame rate offered to CarPlay only (does not affect Android Auto). Automatic caps to 30 fps when the hardware decoder cannot sustain 60 fps. 60 fps is optional when supported and falls back to 30 fps on the next session if frames drop.</string>
+    <string name="carplay_touch_primary_input_help">Test setting (off by default). Reports touch as CarPlay\'s primary input while keeping the rotary knob declared, so CarPlay starts without an idle knob highlight.</string>
 </resources>

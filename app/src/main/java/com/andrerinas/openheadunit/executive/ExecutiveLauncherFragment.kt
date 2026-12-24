@@ -117,6 +117,18 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
     private var editorProtocol: ProjectionProtocol = ProjectionProtocol.ANDROID_AUTO
     private var editorPhotoFileName: String? = null
     private var editorInitialPhotoFileName: String? = null
+    private var editorOriginalPhotoFileName: String? = null
+    private var editorInitialOriginalPhotoFileName: String? = null
+    private var avatarCropDialog: androidx.appcompat.app.AlertDialog? = null
+
+    // CR7-15: drawing-only focus highlight idle hide (8 s) without clearFocus()
+    internal var focusHighlightHidden: Boolean = false
+        private set
+    private var wakeConsumedKeyCode: Int? = null
+    internal var accessibilityEnabledProvider: (() -> Boolean)? = null
+    private val focusHideHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val focusHideRunnable = Runnable { hideFocusHighlightIfAllowed() }
+    private var globalFocusListener: android.view.ViewTreeObserver.OnGlobalFocusChangeListener? = null
     private val unsavedDraftPhotos = ArrayList<String>()
     private var editorPhotoRequestGen: Long = 0L
     private var pendingPickerLaunchGen: Long = 0L
@@ -201,34 +213,86 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
 
     private fun importSelectedPhotoUri(uri: Uri, launchedGen: Long) {
         if (!isAdded || launchedGen != editorPhotoRequestGen || activePanel != Panel.EDITOR) return
-        // R13 / N12: validate against exact launch generation and clean up newly imported file even on cancellation!
+        // R13 / N12 / CR7-13: import bounded 1024 px original + face-centered 512 px square avatar, then offer drag/zoom crop.
         val profileKey = editingProfileId ?: "new"
         val appCtx = requireContext().applicationContext
         val storeRef = controller.store
         viewLifecycleOwner.lifecycleScope.launch {
-            var imported: String? = null
+            var imported: ExecutivePhotoProcessor.ImportedPhoto? = null
             var adopted = false
             try {
                 withContext(Dispatchers.IO) {
-                    imported = ExecutivePhotoProcessor.importLocalPhoto(appCtx, uri, profileKey)
+                    imported = ExecutivePhotoProcessor.importOriginalAndAutoCrop(appCtx, uri, profileKey)
                 }
                 if (!isAdded || activePanel != Panel.EDITOR || launchedGen != editorPhotoRequestGen) {
                     return@launch
                 }
-                val importedFile = imported
-                if (importedFile != null) {
-                    unsavedDraftPhotos.add(importedFile)
-                    editorPhotoFileName = importedFile
+                val result = imported
+                if (result != null) {
+                    unsavedDraftPhotos.add(result.originalFileName)
+                    unsavedDraftPhotos.add(result.croppedFileName)
+                    editorOriginalPhotoFileName = result.originalFileName
+                    editorPhotoFileName = result.croppedFileName
                     adopted = true
                     renderEditorAvatar()
+                    openCropDialogForCurrentOriginal(result.originalFileName, result.proposedCrop, launchedGen)
                 } else {
-                    ToastUtils.showToast(requireContext(), "Could not load selected image", android.widget.Toast.LENGTH_SHORT, force = true)
+                    ToastUtils.showToast(requireContext(), getString(R.string.exec_photo_load_failed), android.widget.Toast.LENGTH_SHORT, force = true)
                 }
             } finally {
                 if (!adopted && imported != null) {
+                    val toDrop = imported!!
                     withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                        storeRef.deletePhotoIfUnreferenced(imported)
+                        storeRef.deletePhotoIfUnreferenced(toDrop.croppedFileName)
+                        storeRef.deletePhotoIfUnreferenced(toDrop.originalFileName)
                     }
+                }
+            }
+        }
+    }
+
+    private fun openCropDialogForCurrentOriginal(
+        originalFileName: String,
+        initialCrop: ExecutivePhotoProcessor.CropRect?,
+        launchedGen: Long,
+    ) {
+        val ctx = context ?: return
+        val appCtx = ctx.applicationContext
+        val profileKey = editingProfileId ?: "new"
+        val storeRef = controller.store
+        viewLifecycleOwner.lifecycleScope.launch {
+            val origBmp = withContext(Dispatchers.IO) {
+                storeRef.photoFileFor(originalFileName)?.let { ExecutivePhotoProcessor.decodeBoundedFile(it) }
+            } ?: return@launch
+            if (!isAdded || activePanel != Panel.EDITOR || launchedGen != editorPhotoRequestGen) {
+                origBmp.recycle()
+                return@launch
+            }
+            val seedCrop = initialCrop ?: ExecutivePhotoProcessor.proposeFaceOrCenterCrop(origBmp)
+            avatarCropDialog?.dismiss()
+            avatarCropDialog = ExecutiveAvatarCropDialog.show(requireContext(), origBmp, seedCrop) { chosenCrop ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val rendered = withContext(Dispatchers.IO) {
+                        ExecutivePhotoProcessor.renderCroppedAvatar(appCtx, originalFileName, chosenCrop, profileKey)
+                    }
+                    if (!isAdded || activePanel != Panel.EDITOR || launchedGen != editorPhotoRequestGen) {
+                        if (rendered != null) {
+                            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                                storeRef.deletePhotoIfUnreferenced(rendered)
+                            }
+                        }
+                        return@launch
+                    }
+                    if (rendered != null) {
+                        unsavedDraftPhotos.add(rendered)
+                        editorPhotoFileName = rendered
+                        renderEditorAvatar()
+                    }
+                }
+            }.also { dlg ->
+                dlg.setOnDismissListener {
+                    if (avatarCropDialog === dlg) avatarCropDialog = null
+                    runCatching { if (!origBmp.isRecycled) origBmp.recycle() }
                 }
             }
         }
@@ -249,6 +313,8 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
             editorProtocol = ProjectionProtocol.fromWire(savedInstanceState.getString(STATE_EDITOR_PROTOCOL))
             editorPhotoFileName = savedInstanceState.getString(STATE_EDITOR_PHOTO_FILE)
             editorInitialPhotoFileName = savedInstanceState.getString(STATE_EDITOR_INITIAL_PHOTO_FILE)
+            editorOriginalPhotoFileName = savedInstanceState.getString(STATE_EDITOR_ORIGINAL_PHOTO_FILE)
+            editorInitialOriginalPhotoFileName = savedInstanceState.getString(STATE_EDITOR_INITIAL_ORIGINAL_PHOTO_FILE)
             unsavedDraftPhotos.clear()
             savedInstanceState.getStringArrayList(STATE_UNSAVED_DRAFT_PHOTOS)?.let(unsavedDraftPhotos::addAll)
             editorPhotoRequestGen = savedInstanceState.getLong(STATE_EDITOR_PHOTO_REQUEST_GEN, 0L)
@@ -285,6 +351,8 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
             outState.putString(STATE_EDITOR_ANCHOR_MAC, currentAnchorMac)
             outState.putString(STATE_EDITOR_PHOTO_FILE, editorPhotoFileName)
             outState.putString(STATE_EDITOR_INITIAL_PHOTO_FILE, editorInitialPhotoFileName)
+            outState.putString(STATE_EDITOR_ORIGINAL_PHOTO_FILE, editorOriginalPhotoFileName)
+            outState.putString(STATE_EDITOR_INITIAL_ORIGINAL_PHOTO_FILE, editorInitialOriginalPhotoFileName)
             outState.putStringArrayList(STATE_UNSAVED_DRAFT_PHOTOS, ArrayList(unsavedDraftPhotos))
             outState.putLong(STATE_EDITOR_PHOTO_REQUEST_GEN, editorPhotoRequestGen)
             outState.putLong(STATE_PENDING_PICKER_LAUNCH_GEN, pendingPickerLaunchGen)
@@ -301,6 +369,14 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, panelBackCallback)
+        installFocusMasks(view)
+        val focusListener = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { oldFocus, newFocus ->
+            if (newFocus != null && newFocus !== oldFocus) {
+                showFocusHighlightAndRestartTimer()
+            }
+        }
+        globalFocusListener = focusListener
+        view.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
         val shouldRestoreEditor = restoreEditorOnViewCreated ||
             (activePanel == Panel.EDITOR && (pickerInFlight || pendingStoragePermGen != 0L))
         restoreEditorOnViewCreated = false
@@ -342,7 +418,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
                 findNavController().navigate(R.id.settingsFragment)
             } catch (e: Exception) {
                 AppLog.e("ExecutiveLauncher: failed to open OpenHU Settings", e)
-                ToastUtils.showToast(requireContext(), "Unable to open OpenHU Settings", android.widget.Toast.LENGTH_SHORT, force = true)
+                ToastUtils.showToast(requireContext(), "Unable to open AutoLink Settings", android.widget.Toast.LENGTH_SHORT, force = true)
             }
         }
         view.findViewById<View>(R.id.exec_settings_cancel).setOnClickListener {
@@ -374,11 +450,18 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
                 showLocalPhotoFallbackDialog(gen)
             }
         }
+        view.findViewById<View?>(R.id.exec_editor_avatar_img)?.setOnClickListener {
+            val orig = editorOriginalPhotoFileName
+            if (!orig.isNullOrBlank() && activePanel == Panel.EDITOR) {
+                openCropDialogForCurrentOriginal(orig, null, editorPhotoRequestGen)
+            }
+        }
         view.findViewById<View>(R.id.exec_editor_remove_photo).setOnClickListener {
             editorPhotoRequestGen++ // Invalidates any slower in-flight import!
             pendingStoragePermGen = 0L
             pendingStoragePermName = null
             editorPhotoFileName = null
+            editorOriginalPhotoFileName = null
             renderEditorAvatar()
         }
         view.findViewById<View>(R.id.exec_editor_proto_aa).setOnClickListener {
@@ -458,6 +541,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
     }
 
     override fun onStop() {
+        cancelFocusHideTimer()
         settleColdFadeIn(view)
         mainViewModel.homeShowsBringUp.value = false
         super.onStop()
@@ -466,14 +550,24 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
     override fun onResume() {
         super.onResume()
         (activity as? MainActivity)?.keyListener = this
+        if (!focusHighlightHidden) restartFocusHideTimer()
     }
 
     override fun onPause() {
+        cancelFocusHideTimer()
+        wakeConsumedKeyCode = null
         (activity as? MainActivity)?.let { if (it.keyListener === this) it.keyListener = null }
         super.onPause()
     }
 
     override fun onDestroyView() {
+        cancelFocusHideTimer()
+        wakeConsumedKeyCode = null
+        focusHighlightHidden = false
+        globalFocusListener?.let { listener ->
+            view?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnGlobalFocusChangeListener(listener)
+        }
+        globalFocusListener = null
         settleColdFadeIn(view)
         enrollmentDialog?.dismiss()
         enrollmentDialog = null
@@ -481,6 +575,8 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
         removeProfileDialog = null
         localPhotoDialog?.dismiss()
         localPhotoDialog = null
+        avatarCropDialog?.dismiss()
+        avatarCropDialog = null
         panelBackCallback.isEnabled = false
         val preserveEditor = activePanel == Panel.EDITOR &&
             (pickerInFlight || pendingStoragePermGen != 0L || activity?.isChangingConfigurations == true)
@@ -549,6 +645,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
     private fun showPanel(panel: Panel, focusTarget: View? = null) {
         activePanel = panel
         panelBackCallback.isEnabled = (panel != Panel.LAUNCHER)
+        showFocusHighlightAndRestartTimer()
         val root = view ?: return
         root.findViewById<View>(R.id.exec_panel_launcher).visibility = if (panel == Panel.LAUNCHER) View.VISIBLE else View.GONE
         root.findViewById<View>(R.id.exec_panel_settings).visibility = if (panel == Panel.SETTINGS) View.VISIBLE else View.GONE
@@ -645,30 +742,26 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
                     card.layoutParams = lp
                     card.tag = tileState.profile.id
                     card.setOnFocusChangeListener { v, hasFocus ->
-                        v.animate().cancel()
-                        v.animate()
-                            .scaleX(if (hasFocus) 1.015f else 1f)
-                            .scaleY(if (hasFocus) 1.015f else 1f)
-                            .setDuration(80L)
-                            .start()
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                            v.elevation = if (hasFocus) focusElevPx else 0f
-                        }
+                        applyTileFocusVisual(v, hasFocus && !focusHighlightHidden, focusElevPx)
                     }
                     // Responsive height-budget guard: if font scaling or system insets squeeze a tile
                     // below its natural content height on 480dp displays, compact the avatar ring and
                     // vertical spacing so neither the avatar nor the bottom status line clips.
                     card.addOnLayoutChangeListener { tileView, _, _, _, _, _, _, _, _ ->
-                        if (compactTileIfOverflowing(tileView)) {
+                        val resized = sizeAvatarForTile(tileView)
+                        val compacted = compactTileIfOverflowing(tileView)
+                        if (resized || compacted) {
                             tileView.post { tileView.requestLayout() }
                         }
                     }
                     bindTile(card, tileState, previous = null)
+                    installFocusMasks(card)
                     tilesRow.addView(card)
                 }
                 renderedPageProfileIds = pageIds
                 renderedPageTiles = pageTiles
                 lastRenderedPage = currentPage
+                showFocusHighlightAndRestartTimer()
                 if (!root.isInTouchMode && activePanel == Panel.LAUNCHER) {
                     val restoreIdx = focusedProfileId?.let { id -> pageIds.indexOf(id) }?.takeIf { it >= 0 }
                         ?: ExecutiveRotaryFocusPolicy.defaultTileIndex(
@@ -721,6 +814,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
         val footerDot = root.findViewById<View>(R.id.exec_footer_dot)
         val dotColor = when (snap.footerTone) {
             FooterTone.NORMAL -> R.color.exec_dot_normal
+            FooterTone.CONNECTED -> R.color.exec_dot_connected
             FooterTone.BUSY -> R.color.exec_dot_busy
             FooterTone.ERROR -> R.color.exec_dot_error
         }
@@ -732,7 +826,8 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
         val ctx = requireContext()
         val profile = tile.profile
         if (previous == null || previous.isActiveTarget != tile.isActiveTarget) {
-            card.setBackgroundResource(
+            setMaskedBackgroundResource(
+                card,
                 if (tile.isActiveTarget) R.drawable.bg_executive_card_active else R.drawable.bg_executive_card_idle
             )
         }
@@ -920,7 +1015,10 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
             val mode = modes[i]
             val row = container.getChildAt(i) as? LinearLayout ?: continue
             val checked = mode == draftMode
-            row.setBackgroundResource(if (checked) R.drawable.bg_executive_radio_row_checked else R.drawable.bg_executive_radio_row)
+            setMaskedBackgroundResource(
+                row,
+                if (checked) R.drawable.bg_executive_radio_row_checked else R.drawable.bg_executive_radio_row,
+            )
             (row.getChildAt(0) as? RadioButton)?.isChecked = checked
             val cap = snap.capabilityNotes[mode] ?: CapabilitySupport.SUPPORTED
             (row.getChildAt(2) as? TextView)?.text = if (cap == CapabilitySupport.HARDWARE_LIMITED) "KSW passive" else ""
@@ -962,21 +1060,142 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
             ConnectionMode.PREFERRED_WITH_FALLBACK ->
                 "Tries the preferred driver first; after full retirement, allows one bounded fallback to another enrolled profile.\n$bootHint"
             else ->
-                "Saving connection settings preserves any active projection session. Use OpenHU Settings for audio, display, wireless, and system preferences.\n$bootHint"
+                "Saving connection settings preserves any active projection session. Use AutoLink Settings for audio, display, wireless, and system preferences.\n$bootHint"
         }
     }
 
     // ---- BMW iDrive rotary wheel, tilt, and D-pad navigation ----
 
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        accessibilityEnabledProvider?.let { return it() }
+        val mgr = runCatching {
+            context?.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+        }.getOrNull()
+        return mgr?.isEnabled == true
+    }
+
+    private fun setMaskedBackgroundResource(target: View, resId: Int) {
+        target.setBackgroundResource(resId)
+        wrapViewFocusMask(target)
+    }
+
+    private fun wrapViewFocusMask(target: View) {
+        val bg = target.background ?: return
+        if (bg is FocusMaskDrawable) return
+        target.background = FocusMaskDrawable(bg) { focusHighlightHidden }
+        target.refreshDrawableState()
+    }
+
+    private fun installFocusMasks(root: View) {
+        if (root.isFocusable) wrapViewFocusMask(root)
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                installFocusMasks(root.getChildAt(i))
+            }
+        }
+    }
+
+    private fun refreshFocusMasks(root: View) {
+        if (root.background is FocusMaskDrawable) {
+            root.refreshDrawableState()
+            root.invalidate()
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                refreshFocusMasks(root.getChildAt(i))
+            }
+        }
+    }
+
+    private fun applyTileFocusVisual(card: View, showFocused: Boolean, focusElevPx: Float) {
+        card.animate().cancel()
+        card.scaleX = if (showFocused) 1.015f else 1f
+        card.scaleY = if (showFocused) 1.015f else 1f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            card.elevation = if (showFocused) focusElevPx else 0f
+        }
+    }
+
+    private fun syncTileFocusVisuals(root: View) {
+        val tilesRow = root.findViewById<LinearLayout?>(R.id.exec_tiles_row) ?: return
+        val focusElevPx = 8f * resources.displayMetrics.density
+        for (i in 0 until tilesRow.childCount) {
+            val card = tilesRow.getChildAt(i)
+            applyTileFocusVisual(card, card.isFocused && !focusHighlightHidden, focusElevPx)
+        }
+    }
+
+    internal fun hideFocusHighlightIfAllowed() {
+        val root = view ?: return
+        if (isAccessibilityServiceEnabled()) return
+        if (focusHighlightHidden) return
+        focusHighlightHidden = true
+        syncTileFocusVisuals(root)
+        refreshFocusMasks(root)
+    }
+
+    internal fun showFocusHighlightAndRestartTimer() {
+        val root = view
+        val wasHidden = focusHighlightHidden
+        focusHighlightHidden = false
+        if (root != null && wasHidden) {
+            syncTileFocusVisuals(root)
+            refreshFocusMasks(root)
+        }
+        restartFocusHideTimer()
+    }
+
+    private fun restartFocusHideTimer() {
+        focusHideHandler.removeCallbacks(focusHideRunnable)
+        if (!isAccessibilityServiceEnabled()) {
+            focusHideHandler.postDelayed(focusHideRunnable, FOCUS_HIDE_TIMEOUT_MS)
+        }
+    }
+
+    private fun cancelFocusHideTimer() {
+        focusHideHandler.removeCallbacks(focusHideRunnable)
+    }
+
     override fun onKeyEvent(event: KeyEvent?): Boolean {
         if (event == null || !isResumed || !isVisible || view == null ||
             enrollmentDialog?.isShowing == true ||
             removeProfileDialog?.isShowing == true ||
-            localPhotoDialog?.isShowing == true
+            localPhotoDialog?.isShowing == true ||
+            avatarCropDialog?.isShowing == true
         ) {
             return false
         }
-        val action = ExecutiveRotaryFocusPolicy.resolveAction(event.keyCode, isKswKnob)
+        val keyCode = event.keyCode
+        val action = ExecutiveRotaryFocusPolicy.resolveAction(keyCode, isKswKnob)
+        val isPress = ExecutiveRotaryFocusPolicy.isKnobPressKey(keyCode)
+        val isKnobInput = action != ExecutiveRotaryFocusPolicy.Action.NONE || isPress
+
+        // CR7-15: consume repeats and UP of the wake key that restored a hidden focus highlight.
+        if (wakeConsumedKeyCode == keyCode) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                wakeConsumedKeyCode = null
+            }
+            return true
+        }
+
+        // CR7-15: check hidden highlight BEFORE resolveAction so first turn OR press ONLY restores
+        // the highlight at the exact same view (never moves focus, never connects).
+        if (focusHighlightHidden && isKnobInput) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0) {
+                    showFocusHighlightAndRestartTimer()
+                    wakeConsumedKeyCode = keyCode
+                }
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_UP) return true
+            return false
+        }
+
+        if (isKnobInput && event.action == KeyEvent.ACTION_DOWN) {
+            restartFocusHideTimer()
+        }
+
         if (action == ExecutiveRotaryFocusPolicy.Action.NONE) return false
 
         val focused = view?.findFocus()
@@ -998,6 +1217,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
 
     private fun focusForRotary(target: View): Boolean {
         if (!target.isShown || !target.isEnabled || !target.isFocusable) return false
+        showFocusHighlightAndRestartTimer()
         return if (target.isInTouchMode) target.requestFocusFromTouch() else target.requestFocus()
     }
 
@@ -1396,6 +1616,8 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
         editorProtocol = existing?.protocol ?: ProjectionProtocol.ANDROID_AUTO
         editorPhotoFileName = existing?.photoFileName
         editorInitialPhotoFileName = existing?.photoFileName
+        editorOriginalPhotoFileName = existing?.originalPhotoFileName
+        editorInitialOriginalPhotoFileName = existing?.originalPhotoFileName
 
         root.findViewById<TextView>(R.id.exec_editor_title).setText(
             if (existing == null) R.string.executive_profile_add_title else R.string.executive_profile_edit_title
@@ -1415,11 +1637,13 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
         val aaBtn = root.findViewById<View>(R.id.exec_editor_proto_aa)
         val cpBtn = root.findViewById<View>(R.id.exec_editor_proto_cp)
         val locked = editingProfileId != null
-        aaBtn.setBackgroundResource(
+        setMaskedBackgroundResource(
+            aaBtn,
             if (editorProtocol == ProjectionProtocol.ANDROID_AUTO) R.drawable.bg_executive_radio_row_checked
             else R.drawable.bg_executive_radio_row
         )
-        cpBtn.setBackgroundResource(
+        setMaskedBackgroundResource(
+            cpBtn,
             if (editorProtocol == ProjectionProtocol.CARPLAY) R.drawable.bg_executive_radio_row_checked
             else R.drawable.bg_executive_radio_row
         )
@@ -1590,6 +1814,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
             carPlayPairingId = if (anchorChanged) null else existing?.carPlayPairingId,
             enrollmentState = nextEnrollment,
             photoFileName = editorPhotoFileName,
+            originalPhotoFileName = editorOriginalPhotoFileName,
             lastConnectedWallMs = if (anchorChanged) 0L else (existing?.lastConnectedWallMs ?: 0L),
             sortOrder = existing?.sortOrder ?: -1,
         )
@@ -1600,6 +1825,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
         saveBtn?.isEnabled = false
         removeBtn?.isEnabled = false
         val savedPhotoFileName = editorPhotoFileName
+        val savedOriginalPhotoFileName = editorOriginalPhotoFileName
         controller.upsertProfileDurable(profile) { result ->
             val finishUi = {
                 editorPersistInFlight = false
@@ -1613,7 +1839,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
                         pendingStoragePermGen = 0L
                         pendingStoragePermName = null
                         clearPendingEditorDraft()
-                        discardUnsavedDraftPhotos(keepFileName = savedPhotoFileName)
+                        discardUnsavedDraftPhotos(keepFileName = savedPhotoFileName, keepOriginalFileName = savedOriginalPhotoFileName)
                         showPanel(Panel.LAUNCHER)
                     }.onFailure { err ->
                         // Keep draft state and editor open so driver can retry or cancel cleanly.
@@ -1642,7 +1868,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
         removeProfileDialog?.dismiss()
         removeProfileDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle("Remove ${profile.driverName}'s tile?")
-            .setMessage("This removes the driver profile (${profile.deviceLabel}) from OpenHU. Your phone stays paired.")
+            .setMessage("This removes the driver profile (${profile.deviceLabel}) from AutoLink. Your phone stays paired.")
             .setNegativeButton(R.string.executive_cancel, null)
             .setPositiveButton(R.string.executive_remove_profile) { _, _ ->
                 if (editorPersistInFlight) return@setPositiveButton
@@ -1677,8 +1903,13 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
             .show()
     }
 
-    private fun discardUnsavedDraftPhotos(keepFileName: String?) {
-        val toDelete = unsavedDraftPhotos.filter { it != keepFileName && it != editorInitialPhotoFileName }
+    private fun discardUnsavedDraftPhotos(keepFileName: String?, keepOriginalFileName: String? = null) {
+        val toDelete = unsavedDraftPhotos.filter {
+            it != keepFileName &&
+                it != keepOriginalFileName &&
+                it != editorInitialPhotoFileName &&
+                it != editorInitialOriginalPhotoFileName
+        }
         unsavedDraftPhotos.clear()
         if (toDelete.isEmpty()) return
         toDelete.forEach { fileName ->
@@ -1688,6 +1919,65 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
     }
 
     companion object {
+        internal const val MIN_DYNAMIC_AVATAR_DP = 78
+        internal const val MAX_DYNAMIC_AVATAR_DP = 130
+
+        /**
+         * CR7-13: computes one dynamic avatar diameter (78..130 dp) from the tile's actual height
+         * and typography scale, leaving comfortable headroom for name, optional device label,
+         * protocol row, and status row BEFORE [compactTileIfOverflowing] runs.
+         */
+        @JvmStatic
+        internal fun computeDynamicAvatarDp(
+            tileHeightPx: Int,
+            density: Float,
+            fontScale: Float,
+            deviceLabelVisible: Boolean,
+        ): Int {
+            if (tileHeightPx <= 0 || density <= 0f) return MIN_DYNAMIC_AVATAR_DP
+            val tileHeightDp = tileHeightPx / density
+            // Non-avatar vertical budget (tile padding + margins + name + optional device + protocol + status)
+            val baseTextBudgetDp = if (deviceLabelVisible) 142f else 120f
+            val scaledTextBudgetDp = baseTextBudgetDp * fontScale.coerceAtLeast(1f)
+            val tilePaddingDp = 42f
+            val availableForAvatarDp = (tileHeightDp - tilePaddingDp - scaledTextBudgetDp).toInt()
+            return availableForAvatarDp.coerceIn(MIN_DYNAMIC_AVATAR_DP, MAX_DYNAMIC_AVATAR_DP)
+        }
+
+        /**
+         * CR7-13: applies [computeDynamicAvatarDp] ONCE per tile geometry `(height, fontScale, deviceVisible)`
+         * before [compactTileIfOverflowing] so the avatar grows on tall tiles without ever oscillating
+         * against overflow compaction. Preserves `contentCol.getChildAt(0)` as the avatar ring.
+         */
+        internal fun sizeAvatarForTile(tileView: View): Boolean {
+            val contentCol = (tileView as? ViewGroup)?.getChildAt(0) as? LinearLayout ?: return false
+            if (tileView.height <= 0 || contentCol.childCount < 5) return false
+            val deviceLabelVisible = tileView.findViewById<View?>(R.id.exec_tile_device_label)?.visibility == View.VISIBLE
+            val metrics = tileView.resources.displayMetrics
+            val fontScale = tileView.resources.configuration.fontScale
+            val geometryKey = "${tileView.height}:${"%.2f".format(fontScale)}:$deviceLabelVisible"
+            if (contentCol.tag == geometryKey) return false
+            contentCol.tag = geometryKey
+
+            val avatarRing = contentCol.getChildAt(0)
+            val targetDp = computeDynamicAvatarDp(tileView.height, metrics.density, fontScale, deviceLabelVisible)
+            val targetPx = (targetDp * metrics.density).toInt()
+            val lp = avatarRing.layoutParams
+            var changed = false
+            if (lp.width != targetPx || lp.height != targetPx) {
+                lp.width = targetPx
+                lp.height = targetPx
+                avatarRing.layoutParams = lp
+                changed = true
+            }
+            val initials = tileView.findViewById<TextView?>(R.id.exec_tile_avatar_initials)
+            if (initials != null) {
+                val targetSp = (22f + (targetDp - MIN_DYNAMIC_AVATAR_DP) * (10f / (MAX_DYNAMIC_AVATAR_DP - MIN_DYNAMIC_AVATAR_DP)))
+                    .coerceIn(22f, 32f)
+                initials.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, targetSp)
+            }
+            return changed
+        }
         /**
          * Compacts a rendered profile tile ONLY when measured children overflow its visible height
          * (for example under 1.3x font scaling + system insets + paging bar on a 480dp display).
@@ -1790,6 +2080,7 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
             coldFadeInPlayed.set(false)
         }
 
+        internal const val FOCUS_HIDE_TIMEOUT_MS = 8_000L
         private const val COLD_FADE_IN_MS = 350L
         private const val TILES_PER_PAGE = 2
         private const val KSW_LAUNCHER_PACKAGE = "com.wits.ksw"
@@ -1803,6 +2094,8 @@ class ExecutiveLauncherFragment : Fragment(), MainActivity.KeyListener {
         private const val STATE_EDITOR_ANCHOR_SAVED = "exec_editor_anchor_saved"
         private const val STATE_EDITOR_PHOTO_FILE = "exec_editor_photo_file"
         private const val STATE_EDITOR_INITIAL_PHOTO_FILE = "exec_editor_initial_photo_file"
+        private const val STATE_EDITOR_ORIGINAL_PHOTO_FILE = "exec_editor_original_photo_file"
+        private const val STATE_EDITOR_INITIAL_ORIGINAL_PHOTO_FILE = "exec_editor_initial_original_photo_file"
         private const val STATE_UNSAVED_DRAFT_PHOTOS = "exec_unsaved_draft_photos"
         private const val STATE_EDITOR_PHOTO_REQUEST_GEN = "exec_editor_photo_request_gen"
         private const val STATE_PENDING_PICKER_LAUNCH_GEN = "exec_pending_picker_launch_gen"

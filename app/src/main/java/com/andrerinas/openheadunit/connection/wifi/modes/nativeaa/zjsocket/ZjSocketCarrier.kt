@@ -1,10 +1,11 @@
 package com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.zjsocket
 
-import android.net.LocalSocket
 import android.os.SystemClock
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.IphoneFirst
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.KswModule
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjLeaseHandshakeLink
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjSharedStream
+import com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjSocketKeeper
 import com.andrerinas.openheadunit.connection.carplaynative.ksw.ZjSocketOwner
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.ExternalModuleCarrier
 import com.andrerinas.openheadunit.connection.wifi.modes.nativeaa.HandshakeLink
@@ -17,6 +18,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.io.File
+import java.io.IOException
 
 /**
  * Dials the ZJ daemon's socket and serves each link until the session ends; it sends no wake.
@@ -41,6 +43,14 @@ class ZjSocketCarrier(
     private val mayAdmitForRoute: ((observedModuleMac: String?, hasSharedControlLine: Boolean) -> Boolean)? = null,
 ) : ExternalModuleCarrier {
 
+    internal data class DirectDialResult(
+        val stream: ZjSharedStream?,
+        val outcome: ZjSocketPolicy.Outcome,
+        val detail: String?,
+    )
+
+    @Volatile internal var directDialForTest: ((String) -> DirectDialResult)? = null
+
     companion object {
         const val POLL_INTERVAL_MS = 2_000L
         private const val WAKE_CHECK_MS = 250L
@@ -48,7 +58,7 @@ class ZjSocketCarrier(
 
     private val stateLock = Any()
     @Volatile private var stopped = false
-    @Volatile private var activeSocket: LocalSocket? = null
+    @Volatile private var activeStream: ZjSharedStream? = null
     @Volatile private var activeLink: HandshakeLink? = null
     @Volatile private var carrierJob: Job? = null
     @Volatile private var dialNow = false
@@ -56,7 +66,7 @@ class ZjSocketCarrier(
 
     /** One object, so that only the carrier that set it clears it. */
     private val holdsModule: () -> Boolean =
-        { ZjSocketOwner.heldBy(this) || activeSocket != null || isSessionConnected() || isHandshakeInFlight() || isSettling() }
+        { ZjSocketOwner.heldBy(this) || activeStream != null || isSessionConnected() || isHandshakeInFlight() || isSettling() }
 
     private var attempts = 0
     private var refusedConnects = 0
@@ -159,24 +169,30 @@ class ZjSocketCarrier(
             socketMissingLogged = false
 
             // The socket's one owner: while a module, also one that still lets go of it, or the probe holds it, nothing is dialled.
+            var unpublished = false
             val attempt = if (!ZjSocketOwner.take(this)) null else try {
                 // Asked again now that the module holds off, so that the two never both open the socket.
-                if (KswModule.shared() != null) null else ZjSocketConnector.connect(socketPath).also { result ->
-                    val sock = result.socket
-                    if (sock != null) {
+                if (KswModule.shared() != null) null else dialDirectStream(socketPath).also { result ->
+                    val stream = result.stream
+                    if (stream != null) {
+                        ZjSocketKeeper.newerOpened()
                         val published = synchronized(stateLock) {
                             if (stopped || !running()) false else {
-                                activeSocket = sock
+                                activeStream = stream
                                 true
                             }
                         }
-                        if (!published) HctLocalSocket.close(sock)
+                        if (!published) {
+                            unpublished = true
+                            ZjSocketKeeper.keep(stream, false)
+                        }
                     }
                 }
-            } finally { if (activeSocket == null) ZjSocketOwner.give(this) }
+            } finally { if (activeStream == null) ZjSocketOwner.give(this) }
+            if (unpublished) break
             if (attempt == null) { delay(WAKE_CHECK_MS); continue }
-            val socket = attempt.socket
-            if (socket == null) {
+            val stream = attempt.stream
+            if (stream == null) {
                 refusedConnects++
                 val gap = ZjSocketPolicy.retryDelayMs(afterServed = false, count = refusedConnects)
                 val line = "NativeAA: [ZJ] connect to $socketPath failed (${attempt.outcome}: ${attempt.detail}); next try in ${gap}ms"
@@ -184,16 +200,22 @@ class ZjSocketCarrier(
                 pause(gap)
                 continue
             }
-            val directLink = ZjSocketHandshakeLink(socket)
+            val lease = stream.tryLease(fresh = false, waitMs = Long.MAX_VALUE)
+            if (lease == null) {
+                detachActiveStream(stream)?.let { ZjSocketKeeper.keep(it, false) }
+                ZjSocketOwner.give(this)
+                continue
+            }
+            val directLink = ZjLeaseHandshakeLink(lease)
             val published = synchronized(stateLock) {
-                if (stopped || !running() || activeSocket !== socket) false else {
+                if (stopped || !running() || activeStream !== stream) false else {
                     activeLink = directLink
                     true
                 }
             }
             if (!published) {
                 runCatching { directLink.close() }
-                synchronized(stateLock) { if (activeSocket === socket) activeSocket = null }
+                detachActiveStream(stream)?.let { ZjSocketKeeper.keep(it, false) }
                 ZjSocketOwner.give(this)
                 break
             }
@@ -203,11 +225,33 @@ class ZjSocketCarrier(
             try {
                 serveLink(directLink)
             } finally {
-                synchronized(stateLock) { if (activeSocket === socket) activeSocket = null }
+                detachActiveStream(stream)?.let { ZjSocketKeeper.keep(it, false) }
                 ZjSocketOwner.give(this)
             }
         }
     }
+
+    private fun dialDirectStream(path: String): DirectDialResult {
+        directDialForTest?.let { return it(path) }
+        val result = ZjSocketConnector.connect(path)
+        val sock = result.socket ?: return DirectDialResult(null, result.outcome, result.detail)
+        val stream = try {
+            ZjSharedStream(sock.inputStream, sock.outputStream, drains = false) { HctLocalSocket.close(sock) }
+        } catch (e: IOException) {
+            HctLocalSocket.close(sock)
+            return DirectDialResult(null, ZjSocketPolicy.Outcome.TIMED_OUT, "stream setup failed: ${e.message}")
+        }
+        return DirectDialResult(stream, result.outcome, result.detail)
+    }
+
+    private fun detachActiveStream(expected: ZjSharedStream? = null): ZjSharedStream? =
+        synchronized(stateLock) {
+            val s = activeStream
+            if (s != null && (expected == null || s === expected)) {
+                activeStream = null
+                s
+            } else null
+        }
 
     private suspend fun serveLink(link: HandshakeLink, exchange: suspend (HandshakeLink) -> Unit = serve) {
         try {
@@ -229,25 +273,25 @@ class ZjSocketCarrier(
                 if (activeLink === link) activeLink = null
             }
         }
-        // Cleared and given back before the pause, so that a module or the probe is not held off through it. A no-op on
-        // the shared lease, which the module owns.
-        synchronized(stateLock) { activeSocket = null }
+        // Cleared, handed to the keeper, and given back before the pause, so that a module or the probe is not held off
+        // through it and the open socket is never closed directly. A no-op on the shared lease, which the module owns.
+        detachActiveStream()?.let { ZjSocketKeeper.keep(it, false) }
         ZjSocketOwner.give(this)
         val gap = if (dialNow) 0L else ZjSocketPolicy.retryDelayMs(afterServed = true, count = servedRefusals())
         if (gap > 0L) pause(gap)
     }
 
     override fun close() {
-        val (sock, link) = synchronized(stateLock) {
+        val (stream, link) = synchronized(stateLock) {
             stopped = true
-            val s = activeSocket
+            val s = activeStream
             val l = activeLink
-            activeSocket = null
+            activeStream = null
             activeLink = null
             s to l
         }
-        sock?.let { HctLocalSocket.close(it) }
         link?.close()
+        stream?.let { ZjSocketKeeper.keep(it, false) }
     }
 
     private fun running(): Boolean = !stopped && isRunning() && carrierJob?.isActive != false

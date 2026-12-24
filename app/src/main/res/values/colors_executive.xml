@@ -34,7 +34,7 @@
     <color name="exec_status_idle">#99A4B4</color>
     <color name="exec_status_connected">#88E8B7</color>
     <color name="exec_dot_connected">#47D188</color>
-    <color name="exec_dot_normal">#47D188</color>
+    <color name="exec_dot_normal">#99A4B4</color>
     <color name="exec_dot_busy">#E3CAA0</color>
     <color name="exec_dot_error">#F4A491</color>
 

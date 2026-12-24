@@ -67,6 +67,9 @@ class SettingsPendingCopy {
     var carPlayBoxEnabled: Boolean? = null
     var carPlayNativeEnabled: Boolean? = null
     var carPlayWirelessLink: CarPlayWirelessLink? = null
+    var carPlayKeepGroupSeconds: Int? = null
+    var carPlayFpsMode: Settings.CarPlayFpsMode? = null
+    var carPlayTouchPrimaryInput: Boolean? = null
     var carPlayNetworkSsid: String? = null
     var carPlayNetworkPassword: String? = null
     var wifiConnectionMode: WifiLauncherMode? = null
@@ -181,6 +184,9 @@ class SettingsPendingCopy {
         carPlayBoxEnabled = settings.carPlayBoxEnabled
         carPlayNativeEnabled = settings.carPlayNativeEnabled
         carPlayWirelessLink = settings.carPlayWirelessLink
+        carPlayKeepGroupSeconds = settings.carPlayKeepGroupSeconds
+        carPlayFpsMode = settings.carPlayFpsMode
+        carPlayTouchPrimaryInput = settings.carPlayTouchPrimaryInput
         carPlayNetworkSsid = settings.carPlayNetworkSsid
         carPlayNetworkPassword = settings.carPlayNetworkPassword
         wifiConnectionMode = settings.wifiConnectionMode
@@ -254,6 +260,9 @@ class SettingsPendingCopy {
         carPlayNativeEnabled?.let { if (it != settings.carPlayNativeEnabled) settings.carPlayNativeEnabled = it }
         var linkChanged = false
         carPlayWirelessLink?.let { if (it != settings.carPlayWirelessLink) { settings.carPlayWirelessLink = it; linkChanged = true } }
+        carPlayKeepGroupSeconds?.let { if (it != settings.carPlayKeepGroupSeconds) settings.carPlayKeepGroupSeconds = it }
+        carPlayFpsMode?.let { if (it != settings.carPlayFpsMode) settings.carPlayFpsMode = it }
+        carPlayTouchPrimaryInput?.let { if (it != settings.carPlayTouchPrimaryInput) settings.carPlayTouchPrimaryInput = it }
         carPlayNetworkSsid?.let { if (it != settings.carPlayNetworkSsid) { settings.carPlayNetworkSsid = it; linkChanged = true } }
         carPlayNetworkPassword?.let { if (it != settings.carPlayNetworkPassword) { settings.carPlayNetworkPassword = it; linkChanged = true } }
         return linkChanged
@@ -309,6 +318,9 @@ class SettingsPendingCopy {
         carPlayBoxEnabled != settings.carPlayBoxEnabled ||
         carPlayNativeEnabled != settings.carPlayNativeEnabled ||
         carPlayWirelessLink != settings.carPlayWirelessLink ||
+        carPlayKeepGroupSeconds != settings.carPlayKeepGroupSeconds ||
+        carPlayFpsMode != settings.carPlayFpsMode ||
+        carPlayTouchPrimaryInput != settings.carPlayTouchPrimaryInput ||
         carPlayNetworkSsid != settings.carPlayNetworkSsid ||
         carPlayNetworkPassword != settings.carPlayNetworkPassword ||
         wifiConnectionMode != settings.wifiConnectionMode ||

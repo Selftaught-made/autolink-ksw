@@ -1,5 +1,12 @@
 # Changelog
 ### 4.2.2 (unreleased)
+- Native CarPlay test stability: wait for the event channel to open before sending touch events in `CarPlayNativeManagerTest` (#1495), thanks to Oscar Cardenas
+- Android Auto video focus: release video focus when intentionally exiting projection to the OEM launcher, App Home, or driver tiles while keeping reverse camera, call screen, and phone keyboard covers intact (#1490), thanks to savaha
+- Audio focus: notify Android Auto with an unsolicited `STATE_LOSS` and re-acquire focus on the next Media Start after a permanent external focus takeover (e.g. car FM radio) when Audio Sink is enabled (#1488), thanks to savaha
+- USB selection gate: keep Wi-Fi-only mode from starting a USB session on a charging phone while still allowing empty connection-type selections and explicit user USB requests, synced to locked-boot storage across settings restores (#1503), thanks to Oscar Cardenas
+- Apple CarPlay Box: accept bare `1314:1521` Magic Communication Tec. / Auto Box dongles reporting interface subclass `0xF0` (#1469), thanks to Ian Gabriel Sanchez
+- Native AA (ZBT): keep watching the external ZBT Bluetooth module after a session so reconnecting the phone restarts Android Auto while respecting AutoLink Stop, Manual, profile, active-session, and ignition rules (#1465), thanks to Pyroka
+- Apple CarPlay identity import: add a local folder picker fallback when `ACTION_OPEN_DOCUMENT` is missing on the head unit (#1472), thanks to Andre Rinas, and list `.pk8` / `.p8` key files in the local picker (#1473), thanks to mohammed-just
 - Apple CarPlay: add a dedicated CarPlay DPI setting (`carplay-dpi`, independent from Android Auto DPI) for Native CarPlay and USB CarPlay boxes, with quick Small / Medium / Large / Auto presets and collapsible slider/input in both Settings → Graphic → DPI and the Setup Wizard across all 26 locales (#1464), thanks to @o-jcardenass for testing and edge-case fixes
 - Apple CarPlay: support Native CarPlay down to Android 4.2 (API 17, via libusb) and add Wireless CarPlay over the head unit's own hotspot as a second wireless transport alongside Wi-Fi Direct (#1446), thanks to @o-jcardenass
 - Dark mode: support the "System theme signal" (e.g. BAIC BJ30 / BJ30E `key_c52x_skin` or custom key) for Android Auto and Native CarPlay night mode as well (#1462), thanks to @V-Ad

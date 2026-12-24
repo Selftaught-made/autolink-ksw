@@ -116,6 +116,7 @@ class CarPlayNativeManagerTest {
         assertEquals(200, phone.authSetup().status)
         val ports = phone.setupSession(null)
         phone.connectEvents(ports.event)
+        assertTrue(awaitTrue { log.count("event channel open") == 1 })
         val streams = phone.setupStreams(phone.stream(110, 9))
         val screen = phone.connectScreen(streams.single()["dataPort"]!!.asLong!!.toInt())
         phone.sendScreenConfig(screen, H264Fixtures.avcc(H264Fixtures.sps(320, 240)))

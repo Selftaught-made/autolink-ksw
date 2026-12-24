@@ -208,8 +208,13 @@ class ExecutiveProfileStore internal constructor(
         config: ExecutiveConfig,
         publishImmediately: Boolean = true,
         cleanupPhotoOnSuccess: String? = null,
+        cleanupPhotosOnSuccess: List<String> = emptyList(),
         onResult: ((Result<ExecutiveConfig>) -> Unit)? = null,
     ): PersistTicket {
+        val cleanupList = buildList {
+            if (!cleanupPhotoOnSuccess.isNullOrBlank()) add(cleanupPhotoOnSuccess)
+            cleanupPhotosOnSuccess.filterTo(this) { it.isNotBlank() }
+        }.distinct()
         val normalized: ExecutiveConfig
         val encoded: String
         val seq: Long
@@ -227,7 +232,7 @@ class ExecutiveProfileStore internal constructor(
         val resultRef = AtomicReference<Result<ExecutiveConfig>?>(null)
         val ticket = PersistTicket(seq, normalized, latch, resultRef)
         persistExecutor.execute {
-            val res = executeDurableWrite(seq, normalized, encoded, cleanupPhotoOnSuccess)
+            val res = executeDurableWrite(seq, normalized, encoded, cleanupList)
             resultRef.set(res)
             latch.countDown()
             if (onResult != null) {
@@ -253,7 +258,7 @@ class ExecutiveProfileStore internal constructor(
         seq: Long,
         normalized: ExecutiveConfig,
         encoded: String,
-        cleanupPhotoOnSuccess: String?,
+        cleanupPhotosOnSuccess: List<String>,
     ): Result<ExecutiveConfig> {
         val alreadyPersisted = synchronized(stateLock) { encoded == lastPersistedEncoded }
         if (alreadyPersisted) {
@@ -265,9 +270,7 @@ class ExecutiveProfileStore internal constructor(
                     if (seq == writeSeq) cached = normalized
                 }
             }
-            if (!cleanupPhotoOnSuccess.isNullOrBlank()) {
-                deletePhotoIfUnreferenced(cleanupPhotoOnSuccess)
-            }
+            cleanupPhotosOnSuccess.forEach { deletePhotoIfUnreferenced(it) }
             return Result.success(normalized)
         }
         val ok = try {
@@ -286,9 +289,7 @@ class ExecutiveProfileStore internal constructor(
                     if (seq == writeSeq) cached = normalized
                 }
             }
-            if (!cleanupPhotoOnSuccess.isNullOrBlank()) {
-                deletePhotoIfUnreferenced(cleanupPhotoOnSuccess)
-            }
+            cleanupPhotosOnSuccess.forEach { deletePhotoIfUnreferenced(it) }
             Result.success(normalized)
         } else {
             val err = IOException("Failed to durably commit Executive launcher configuration")
@@ -310,7 +311,7 @@ class ExecutiveProfileStore internal constructor(
     fun save(config: ExecutiveConfig): ExecutiveConfig =
         enqueueSave(config, publishImmediately = false).await().getOrThrow()
 
-    private fun prepareUpsertLocked(profile: DriverProfile): Pair<ExecutiveConfig, String?> {
+    private fun prepareUpsertLocked(profile: DriverProfile): Pair<ExecutiveConfig, List<String>> {
         val current = load()
         val existingIdx = current.profiles.indexOfFirst { it.id == profile.id }
         if (existingIdx < 0 && current.profiles.size >= MAX_PROFILES) {
@@ -356,6 +357,7 @@ class ExecutiveProfileStore internal constructor(
 
         val updated = current.profiles.toMutableList()
         val oldPhoto = existing?.photoFileName
+        val oldOriginalPhoto = existing?.originalPhotoFileName
         if (existingIdx >= 0) {
             updated[existingIdx] = cleaned
         } else {
@@ -372,10 +374,15 @@ class ExecutiveProfileStore internal constructor(
             lastConnectedAnchorAddress = nextLastAnchor,
             preferredProfileId = nextPreferred,
         )
-        val supersededPhoto = if (oldPhoto != null && oldPhoto != cleaned.photoFileName &&
-            updated.none { it.photoFileName == oldPhoto }
-        ) oldPhoto else null
-        return nextConfig to supersededPhoto
+        val supersededPhotos = buildList {
+            if (oldPhoto != null && oldPhoto != cleaned.photoFileName &&
+                updated.none { it.photoFileName == oldPhoto || it.originalPhotoFileName == oldPhoto }
+            ) add(oldPhoto)
+            if (oldOriginalPhoto != null && oldOriginalPhoto != cleaned.originalPhotoFileName &&
+                updated.none { it.photoFileName == oldOriginalPhoto || it.originalPhotoFileName == oldOriginalPhoto }
+            ) add(oldOriginalPhoto)
+        }
+        return nextConfig to supersededPhotos
     }
 
     /**
@@ -386,13 +393,13 @@ class ExecutiveProfileStore internal constructor(
         profile: DriverProfile,
         onResult: ((Result<ExecutiveConfig>) -> Unit)? = null,
     ): PersistTicket {
-        val (nextConfig, supersededPhoto) = synchronized(stateLock) {
+        val (nextConfig, supersededPhotos) = synchronized(stateLock) {
             prepareUpsertLocked(profile)
         }
         return enqueueSave(
             config = nextConfig,
             publishImmediately = true,
-            cleanupPhotoOnSuccess = supersededPhoto,
+            cleanupPhotosOnSuccess = supersededPhotos,
             onResult = onResult,
         )
     }
@@ -404,19 +411,19 @@ class ExecutiveProfileStore internal constructor(
      * phone cannot inherit the old phone's Last Connected or Preferred authority (R9 / C6).
      */
     fun upsertProfile(profile: DriverProfile): ExecutiveConfig {
-        val (nextConfig, supersededPhoto) = synchronized(stateLock) {
+        val (nextConfig, supersededPhotos) = synchronized(stateLock) {
             prepareUpsertLocked(profile)
         }
-        // R13: delete superseded photo ONLY after durable save succeeds AND ONLY if unreferenced.
+        // R13: delete superseded photos ONLY after durable save succeeds AND ONLY if unreferenced.
         return enqueueSave(
             config = nextConfig,
             publishImmediately = false,
-            cleanupPhotoOnSuccess = supersededPhoto,
+            cleanupPhotosOnSuccess = supersededPhotos,
         ).await().getOrThrow()
     }
 
     fun removeProfile(profileId: String): ExecutiveConfig {
-        val (nextConfig, oldPhoto) = synchronized(stateLock) {
+        val (nextConfig, oldPhotos) = synchronized(stateLock) {
             val current = load()
             val removed = current.profiles.firstOrNull { it.id == profileId }
                 ?: return@removeProfile current
@@ -429,13 +436,15 @@ class ExecutiveProfileStore internal constructor(
                 lastConnectedProfileId = nextLastId,
                 lastConnectedAnchorAddress = if (nextLastId == null) null else current.lastConnectedAnchorAddress,
             )
-            val photo = removed.photoFileName?.takeIf { name -> remaining.none { it.photoFileName == name } }
-            next to photo
+            val photos = listOfNotNull(removed.photoFileName, removed.originalPhotoFileName)
+                .distinct()
+                .filter { name -> remaining.none { it.photoFileName == name || it.originalPhotoFileName == name } }
+            next to photos
         }
         return enqueueSave(
             config = nextConfig,
             publishImmediately = false,
-            cleanupPhotoOnSuccess = oldPhoto,
+            cleanupPhotosOnSuccess = oldPhotos,
         ).await().getOrThrow()
     }
 
@@ -471,9 +480,15 @@ class ExecutiveProfileStore internal constructor(
         if (fileName.isNullOrBlank()) return
         val shouldDelete = synchronized(stateLock) {
             val current = cached ?: load()
-            val inCurrent = current.profiles.any { it.photoFileName == fileName }
-            val inDurable = lastPersistedConfig?.profiles?.any { it.photoFileName == fileName } == true
-            val inQueued = pendingWriteConfigs.values.any { cfg -> cfg.profiles.any { it.photoFileName == fileName } }
+            val inCurrent = current.profiles.any {
+                it.photoFileName == fileName || it.originalPhotoFileName == fileName
+            }
+            val inDurable = lastPersistedConfig?.profiles?.any {
+                it.photoFileName == fileName || it.originalPhotoFileName == fileName
+            } == true
+            val inQueued = pendingWriteConfigs.values.any { cfg ->
+                cfg.profiles.any { it.photoFileName == fileName || it.originalPhotoFileName == fileName }
+            }
             !inCurrent && !inDurable && !inQueued
         }
         if (shouldDelete) {
@@ -563,6 +578,8 @@ class ExecutiveProfileStore internal constructor(
         val cleanMac = profile.bluetoothAddress?.let { MacAddressPolicy.parse(it, allowBare = true) }
         val cleanPhoto = profile.photoFileName?.trim()
             ?.takeIf { it.isNotEmpty() && !it.contains('/') && !it.contains('\\') && !it.contains("..") }
+        val cleanOriginalPhoto = profile.originalPhotoFileName?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.contains('/') && !it.contains('\\') && !it.contains("..") }
         val cleanWpp = profile.wppDeviceId?.trim()?.takeIf { it.isNotEmpty() }
         val cleanCp = profile.carPlayPairingId?.trim()?.takeIf { it.isNotEmpty() }
         val enrollment = if (profile.enrollmentState == EnrollmentState.ENROLLED &&
@@ -581,6 +598,7 @@ class ExecutiveProfileStore internal constructor(
             carPlayPairingId = cleanCp,
             enrollmentState = enrollment,
             photoFileName = cleanPhoto,
+            originalPhotoFileName = cleanOriginalPhoto,
             sortOrder = if (profile.sortOrder >= 0) profile.sortOrder else fallbackOrder,
         )
     }
@@ -622,6 +640,7 @@ class ExecutiveProfileStore internal constructor(
             if (p.carPlayPairingId != null) obj.put("carPlayPairingId", p.carPlayPairingId)
             obj.put("enrollmentState", p.enrollmentState.wireValue)
             if (p.photoFileName != null) obj.put("photoFileName", p.photoFileName)
+            if (p.originalPhotoFileName != null) obj.put("originalPhotoFileName", p.originalPhotoFileName)
             obj.put("lastConnectedWallMs", p.lastConnectedWallMs)
             obj.put("sortOrder", p.sortOrder)
             arr.put(obj)
@@ -673,6 +692,7 @@ class ExecutiveProfileStore internal constructor(
                     carPlayPairingId = obj.optString("carPlayPairingId", "").takeIf { it.isNotEmpty() },
                     enrollmentState = EnrollmentState.fromWire(obj.optString("enrollmentState", null)),
                     photoFileName = obj.optString("photoFileName", "").takeIf { it.isNotEmpty() },
+                    originalPhotoFileName = obj.optString("originalPhotoFileName", "").takeIf { it.isNotEmpty() },
                     lastConnectedWallMs = obj.optLong("lastConnectedWallMs", obj.optLong("lastConnectedEpochMs", 0L)),
                     sortOrder = obj.optInt("sortOrder", i),
                 )
@@ -712,8 +732,246 @@ class ExecutiveProfileStore internal constructor(
  */
 object ExecutivePhotoProcessor {
     const val MAX_AVATAR_PX = 512
+    /** CR7-13: maximum edge of saved app-private original image for re-cropping. */
+    const val MAX_ORIGINAL_PX = 1024
     const val MAX_DECODE_PIXELS = 4_000_000L
     private const val JPEG_QUALITY = 85
+
+    /** Square crop window in pixel coordinates of the saved original bitmap. */
+    data class CropRect(val left: Float, val top: Float, val size: Float) {
+        fun clampedTo(width: Int, height: Int): CropRect {
+            val maxSide = minOf(width, height).coerceAtLeast(1).toFloat()
+            val minSide = (maxSide * 0.2f).coerceAtLeast(1f)
+            val s = size.coerceIn(minSide, maxSide)
+            val l = left.coerceIn(0f, (width - s).coerceAtLeast(0f))
+            val t = top.coerceIn(0f, (height - s).coerceAtLeast(0f))
+            return CropRect(l, t, s)
+        }
+    }
+
+    /** Result of CR7-13 import: app-private original (<= 1024 px) + auto-cropped 512 px avatar + proposed crop. */
+    data class ImportedPhoto(
+        val originalFileName: String,
+        val croppedFileName: String,
+        val proposedCrop: CropRect,
+    )
+
+    /**
+     * CR7-13 / O9: runs `android.media.FaceDetector` on an `RGB_565` copy with **even width**
+     * to propose a square crop centered on the primary face. On any failure, odd/tiny dimensions,
+     * unavailable FaceDetector, or zero faces, falls back cleanly to a centered square crop.
+     */
+    fun proposeFaceOrCenterCrop(
+        bitmap: Bitmap,
+        faceCenterDetector: ((Bitmap) -> Pair<Float, Float>?)? = null,
+    ): CropRect {
+        val w = bitmap.width
+        val h = bitmap.height
+        val side = minOf(w, h).coerceAtLeast(1)
+        val centerFallback = CropRect(
+            left = (w - side) / 2f,
+            top = (h - side) / 2f,
+            size = side.toFloat(),
+        )
+        if (w < 2 || h < 2) return centerFallback
+
+        val detectedCenter: Pair<Float, Float>? = if (faceCenterDetector != null) {
+            runCatching { faceCenterDetector(bitmap) }.getOrNull()
+        } else {
+            detectFaceMidpointSafe(bitmap)
+        }
+        val (cx, cy) = detectedCenter ?: return centerFallback
+        if (!cx.isFinite() || !cy.isFinite()) return centerFallback
+
+        return CropRect(
+            left = cx - side / 2f,
+            top = cy - side / 2f,
+            size = side.toFloat(),
+        ).clampedTo(w, h)
+    }
+
+    private fun detectFaceMidpointSafe(bitmap: Bitmap): Pair<Float, Float>? {
+        val evenW = bitmap.width and 1.inv()
+        val h = bitmap.height
+        if (evenW < 2 || h < 2) return null
+        var rgb565: Bitmap? = null
+        return try {
+            val copy = Bitmap.createBitmap(evenW, h, Bitmap.Config.RGB_565)
+            rgb565 = copy
+            val canvas = android.graphics.Canvas(copy)
+            canvas.drawBitmap(bitmap, 0f, 0f, null)
+            val detector = android.media.FaceDetector(evenW, h, 1)
+            val faces = arrayOfNulls<android.media.FaceDetector.Face>(1)
+            val found = detector.findFaces(copy, faces)
+            if (found > 0 && faces[0] != null) {
+                val mid = android.graphics.PointF()
+                faces[0]!!.getMidPoint(mid)
+                mid.x to mid.y
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { rgb565?.recycle() }
+        }
+    }
+
+    private fun writeJpegAtomic(dir: File, fileName: String, bitmap: Bitmap): Boolean {
+        val tmp = File(dir, "$fileName.tmp")
+        val finalFile = File(dir, fileName)
+        return try {
+            FileOutputStream(tmp).use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                    tmp.delete()
+                    return false
+                }
+                out.fd.sync()
+            }
+            if (!tmp.renameTo(finalFile)) {
+                tmp.delete()
+                return false
+            }
+            true
+        } catch (_: Exception) {
+            runCatching { tmp.delete() }
+            false
+        }
+    }
+
+    private fun decodeOrientedOriginal(context: Context, uri: Uri): Bitmap? {
+        val resolver = context.applicationContext.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val boundsStream = resolver.openInputStream(uri) ?: return null
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val orientation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            runCatching {
+                resolver.openInputStream(uri)?.use { ExifOrientationApi24.read(it) }
+            }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+        } else {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+
+        // Keep enough resolution for up to MAX_ORIGINAL_PX (1024 px) while staying bounded under MAX_DECODE_PIXELS.
+        var sample = 1
+        while (true) {
+            val next = sample * 2
+            val nextW = (bounds.outWidth / next).coerceAtLeast(1)
+            val nextH = (bounds.outHeight / next).coerceAtLeast(1)
+            val tooLargePixels = (bounds.outWidth.toLong() / sample) * (bounds.outHeight.toLong() / sample) > MAX_DECODE_PIXELS
+            val maxEdgeStillBig = maxOf(nextW, nextH) >= MAX_ORIGINAL_PX
+            if (tooLargePixels || maxEdgeStillBig) sample = next else break
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decodeStream = resolver.openInputStream(uri) ?: return null
+        val decoded = decodeStream.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
+        val oriented = applyExifOrientation(decoded, orientation)
+        if (oriented !== decoded) decoded.recycle()
+
+        val maxEdge = maxOf(oriented.width, oriented.height)
+        if (maxEdge <= MAX_ORIGINAL_PX) return oriented
+        val scale = MAX_ORIGINAL_PX.toFloat() / maxEdge.toFloat()
+        val targetW = (oriented.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (oriented.height * scale).toInt().coerceAtLeast(1)
+        val resized = Bitmap.createScaledBitmap(oriented, targetW, targetH, true)
+        if (resized !== oriented) oriented.recycle()
+        return resized
+    }
+
+    private fun cropAndScaleSquare(source: Bitmap, crop: CropRect): Bitmap? {
+        val clamped = crop.clampedTo(source.width, source.height)
+        val x = clamped.left.toInt().coerceIn(0, (source.width - 1).coerceAtLeast(0))
+        val y = clamped.top.toInt().coerceIn(0, (source.height - 1).coerceAtLeast(0))
+        val side = clamped.size.toInt().coerceAtLeast(1)
+            .coerceAtMost(minOf(source.width - x, source.height - y))
+        if (side <= 0) return null
+        val cropped = Bitmap.createBitmap(source, x, y, side, side)
+        return if (side > MAX_AVATAR_PX) {
+            val scaled = Bitmap.createScaledBitmap(cropped, MAX_AVATAR_PX, MAX_AVATAR_PX, true)
+            if (scaled !== cropped) cropped.recycle()
+            scaled
+        } else {
+            cropped
+        }
+    }
+
+    /**
+     * CR7-13: saves the EXIF-oriented original (<= 1024 px) in app-private `filesDir/executive_photos`
+     * AND generates the initial face-cropped (or centered fallback) 512 px square avatar.
+     */
+    fun importOriginalAndAutoCrop(
+        context: Context,
+        uri: Uri,
+        profileId: String,
+        faceCenterDetector: ((Bitmap) -> Pair<Float, Float>?)? = null,
+    ): ImportedPhoto? {
+        return try {
+            val dir = File(context.applicationContext.filesDir, ExecutiveProfileStore.PHOTO_DIR_NAME)
+            if (!dir.exists() && !dir.mkdirs()) return null
+            val original = decodeOrientedOriginal(context, uri) ?: return null
+            var avatar: Bitmap? = null
+            try {
+                val safeId = profileId.replace(Regex("[^a-zA-Z0-9_-]"), "").take(24).ifEmpty { "profile" }
+                val ts = System.currentTimeMillis()
+                val rand = UUID.randomUUID().toString().take(6)
+                val origName = "orig_${safeId}_${ts}_${rand}.jpg"
+                if (!writeJpegAtomic(dir, origName, original)) return null
+
+                val proposed = proposeFaceOrCenterCrop(original, faceCenterDetector)
+                avatar = cropAndScaleSquare(original, proposed) ?: run {
+                    runCatching { File(dir, origName).delete() }
+                    return null
+                }
+                val avatarName = "avatar_${safeId}_${ts}_${rand}.jpg"
+                if (!writeJpegAtomic(dir, avatarName, avatar)) {
+                    runCatching { File(dir, origName).delete() }
+                    return null
+                }
+                ImportedPhoto(origName, avatarName, proposed)
+            } finally {
+                if (avatar != null && avatar !== original) avatar.recycle()
+                original.recycle()
+            }
+        } catch (e: Exception) {
+            AppLog.w("ExecutivePhotoProcessor: failed to import photo: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /** CR7-13: renders a new 512 px square avatar from an already-saved app-private original and user crop. */
+    fun renderCroppedAvatar(
+        context: Context,
+        originalFileName: String,
+        crop: CropRect,
+        profileId: String,
+    ): String? {
+        if (originalFileName.contains('/') || originalFileName.contains('\\') || originalFileName.contains("..")) return null
+        return try {
+            val dir = File(context.applicationContext.filesDir, ExecutiveProfileStore.PHOTO_DIR_NAME)
+            val origFile = File(dir, originalFileName)
+            if (!origFile.exists()) return null
+            val original = BitmapFactory.decodeFile(origFile.absolutePath) ?: return null
+            var avatar: Bitmap? = null
+            try {
+                avatar = cropAndScaleSquare(original, crop) ?: return null
+                val safeId = profileId.replace(Regex("[^a-zA-Z0-9_-]"), "").take(24).ifEmpty { "profile" }
+                val avatarName = "avatar_${safeId}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.jpg"
+                if (!writeJpegAtomic(dir, avatarName, avatar)) return null
+                avatarName
+            } finally {
+                if (avatar != null && avatar !== original) avatar.recycle()
+                original.recycle()
+            }
+        } catch (e: Exception) {
+            AppLog.w("ExecutivePhotoProcessor: failed to render cropped avatar: ${e.javaClass.simpleName}")
+            null
+        }
+    }
 
     internal fun computeSampleSize(width: Int, height: Int): Int {
         if (width <= 0 || height <= 0) return 1

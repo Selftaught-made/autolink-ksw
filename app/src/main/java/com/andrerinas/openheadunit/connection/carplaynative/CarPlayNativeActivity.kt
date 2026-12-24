@@ -204,6 +204,7 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
             }
             com.andrerinas.openheadunit.utils.Settings.ExitAction.APP_HOME -> {
                 AppLog.i("CarPlayNativeActivity: OEM return -> Open Headunit home (keeping CarPlay alive)")
+                AapService.instance?.markCarPlayTilesChosen()
                 startActivity(
                     Intent(this, com.andrerinas.openheadunit.main.MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -211,6 +212,7 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
             }
             com.andrerinas.openheadunit.utils.Settings.ExitAction.DISCONNECT -> {
                 AppLog.i("CarPlayNativeActivity: OEM return -> disconnecting CarPlay session")
+                AapService.instance?.markCarPlayTilesChosen()
                 stopSessionAsync(CarPlayNativeManager.USER_EXIT)
                 finishSafely()
             }
@@ -260,6 +262,7 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
             .setAdapter(adapter) { _, which ->
                 when (options[which].titleResId) {
                     R.string.exit_dialog_stop -> {
+                        AapService.instance?.markCarPlayTilesChosen()
                         stopSessionAsync(CarPlayNativeManager.USER_EXIT)
                         if (ExitActionPolicy.dialogStop(settings.exitStopsEverything) == ExitActionPolicy.Action.STOP_SERVICE) {
                             ContextCompat.startForegroundService(this, Intent(this, AapService::class.java).apply {
@@ -269,6 +272,7 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
                         finishSafely()
                     }
                     R.string.switch_driver -> {
+                        AapService.instance?.markCarPlayTilesChosen()
                         val switchIntent = Intent(this, AapService::class.java).apply {
                             action = AapService.ACTION_NATIVE_AA_SWITCH_DEVICE
                         }
@@ -277,6 +281,7 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
                     }
                     R.string.exit_dialog_background -> {
                         // Leave the session running and return to the app home screen.
+                        AapService.instance?.markCarPlayTilesChosen()
                         finishSafely()
                     }
                 }
@@ -387,6 +392,8 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
 
     override fun onResume() {
         super.onResume()
+        isInFrontForHomeKey = true
+        AapService.instance?.clearCarPlayTilesChosen()
         callCover?.onUncovered()
         leavingOnPurpose = false
         idriveReturn?.onResumed()
@@ -419,7 +426,13 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
         }
     }
 
+    override fun onStop() {
+        isInFrontForHomeKey = false
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        isInFrontForHomeKey = false
         callCover?.stop()
         idriveReturn?.stop()
         ownedSurface?.let { videoDecoder.detachSurfaceIfCurrent(it, DecoderStopPolicy.REASON_SURFACE_DESTROYED) }
@@ -430,6 +443,14 @@ class CarPlayNativeActivity : SurfaceActivity(), IProjectionView.Callbacks {
 
     companion object {
         private const val KSW_LAUNCHER_PACKAGE = "com.wits.ksw"
+
+        /**
+         * CR7-09: true while CarPlayNativeActivity is in the foreground up until [onStop],
+         * allowing [com.andrerinas.openheadunit.main.MainActivity.onNewIntent] to recognize
+         * an explicit HOME key press away from CarPlay and keep the driver tiles visible.
+         */
+        @Volatile
+        internal var isInFrontForHomeKey: Boolean = false
 
         fun intent(context: Context): Intent =
             Intent(context, CarPlayNativeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

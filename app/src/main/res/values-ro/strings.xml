@@ -92,6 +92,7 @@
     <string name="night_overlay_speed_value">%1$d km/h</string>
     <string name="night_mode">Mod întunecat (Android Auto)</string>
     <string name="night_mode_carplay">Mod întunecat (CarPlay)</string>
+    <string name="night_mode_both">Dark Mode (Android Auto &amp; CarPlay)</string>
     <string name="night_mode_help">Alege când arată Android Auto aspectul întunecat. Aplicația spune telefonului zi sau noapte, iar telefonul își schimbă ecranele. Auto urmează răsăritul și apusul. Semnal faruri auto citește semnalul ILL+ pe unitățile care îl raportează. Celelalte moduri funcționează ca în setarea aplicației de mai sus.</string>
     <string name="night_mode_threshold">Prag mod de noapte</string>
     <string name="enter_threshold_value">Introdu valoarea pragului</string>
@@ -214,7 +215,7 @@
     <string name="aux_output_android_display">Alt afișaj Android (HDMI, USB-C)</string>
     <string name="aux_output_network">Flux în rețea</string>
     <string name="aux_output_ms912x">Adaptor USB HDMI (MacroSilicon)</string>
-    <string name="aux_output_usb_display">Afișaj USB Open Headunit</string>
+    <string name="aux_output_usb_display">Afișaj USB AutoLink</string>
     <string name="aux_output_rtp_push">Trimitere RTP la o adresă</string>
     <string name="aux_rtp_destination">Adresa receptorului</string>
     <string name="aux_rtp_destination_unset">Nesetat</string>
@@ -230,9 +231,9 @@
     <string name="aux_ms912x_format">Formatul pixelilor adaptorului</string>
     <string name="aux_ms912x_format_yuv">YUV 4:2:2 (mai rapid)</string>
     <string name="aux_ms912x_format_rgb">RGB (mai clar; nu la 1920x1080)</string>
-    <string name="aux_ms912x_hint_attached">Un adaptor MacroSilicon este conectat. Alege modul în care funcționează ecranul tău, deoarece adaptorul nu scalează imaginea. Când Android întreabă, lasă Open Headunit să îl deschidă implicit, ca permisiunea să rămână activă.</string>
+    <string name="aux_ms912x_hint_attached">Un adaptor MacroSilicon este conectat. Alege modul în care funcționează ecranul tău, deoarece adaptorul nu scalează imaginea. Când Android întreabă, lasă AutoLink să îl deschidă implicit, ca permisiunea să rămână activă.</string>
     <string name="aux_ms912x_hint_missing">Niciun adaptor MacroSilicon nu este conectat. Funcționează cu adaptoare USB-HDMI bazate pe MS9120, MS912x sau MS9132 (ID-uri USB 534d:6021, 534d:0821, 345f:9132) și necesită Android 5.0 sau mai nou.</string>
-    <string name="aux_usb_display_missing">Niciun afișaj USB Open Headunit nu este conectat. Orice dispozitiv care respectă protocolul funcționează. Cel de referință este un Raspberry Pi Zero 2 W cu receptorul din tools/second-screen.</string>
+    <string name="aux_usb_display_missing">Niciun afișaj USB AutoLink nu este conectat. Orice dispozitiv care respectă protocolul funcționează. Cel de referință este un Raspberry Pi Zero 2 W cu receptorul din tools/second-screen.</string>
     <string name="aux_usb_display_unread">Un afișaj USB este conectat, dar nu a fost citit încă. Atinge mai jos pentru a permite accesul și a citi dimensiunea lui.</string>
     <string name="aux_usb_display_ready">Afișaj USB pregătit: %1$dx%2$d la %3$d dpi. Această dimensiune este comunicată la următoarea conectare.</string>
     <string name="aux_usb_display_check">Permite accesul și citește afișajul USB</string>
@@ -347,7 +348,7 @@
     <string name="usb_auto_connect_description">Conectează automat un dispozitiv USB cunoscut când deschizi aplicația.</string>
     <string name="auto_start_bt_label">Pornire automată prin Bluetooth</string>
     <string name="auto_start_overlay_missing_hint">Afișarea peste alte aplicații nu este permisă, așa că pornirea automată va afișa o notificare în loc să deschidă ecranul. Atinge pentru a permite.</string>
-    <string name="auto_start_bt_description">Deschide automat Open Headunit când se conectează un anumit dispozitiv Bluetooth.</string>
+    <string name="auto_start_bt_description">Deschide automat AutoLink când se conectează un anumit dispozitiv Bluetooth.</string>
     <string name="auto_start_bt_help">Deschide aplicația când se conectează la această unitate unul dintre dispozitivele Bluetooth alese, de exemplu telefonul sau Bluetooth-ul mașinii. Nu se întâmplă nimic cât timp Android Auto este deja conectat sau înainte ca unitatea să fie deblocată prima dată. Fără Afișare peste alte aplicații, aplicația arată o notificare în loc de ecran.</string>
     <string name="auto_start_offer_title">Pornire automată?</string>
     <string name="auto_start_offer_message">Vrei ca aplicația să pornească automat cu acest dispozitiv, %1$s?</string>
@@ -355,7 +356,7 @@
     <string name="auto_start_offer_no">Nu</string>
     <string name="auto_start_offer_countdown">Nu în %1$d s</string>
     <string name="auto_start_wifi_label">Pornire automată prin Wi-Fi</string>
-    <string name="auto_start_wifi_description">Deschide automat Open Headunit când te conectezi la un anumit SSID Wi-Fi.</string>
+    <string name="auto_start_wifi_description">Deschide automat AutoLink când te conectezi la un anumit SSID Wi-Fi.</string>
     <string name="auto_start_wifi_help">Deschide aplicația când această unitate se conectează la rețeaua Wi-Fi din rândul de mai jos. Nu se întâmplă nimic cât timp Android Auto este deja conectat. De la Android 8, restricțiile din fundal pot opri funcția, așa că scoate aplicația din optimizarea bateriei.</string>
     <string name="auto_start_wifi_ssid_label">SSID Wi-Fi</string>
     <string name="auto_start_wifi_ssid_description">Pornește doar când ești conectat la acest SSID Wi-Fi.</string>
@@ -365,7 +366,7 @@
     <string name="wifi_ssid_not_set">Nesetat</string>
 
     <string name="listen_for_usb_attach_label">Detectează telefoanele/dongle-urile AA conectate</string>
-    <string name="listen_for_usb_attach_description">Android poate oferi Open Headunit pentru un telefon sau un dongle Android Auto conectat și reține alegerea ta. Când este dezactivată, Android nu îl oferă. Folosește butonul USB și răspunde de fiecare dată la o casetă de dialog.</string>
+    <string name="listen_for_usb_attach_description">Android poate oferi AutoLink pentru un telefon sau un dongle Android Auto conectat și reține alegerea ta. Când este dezactivată, Android nu îl oferă. Folosește butonul USB și răspunde de fiecare dată la o casetă de dialog.</string>
     <string name="listen_for_usb_attach_summary">Android poate oferi aplicația când este branșat un telefon sau un dongle.</string>
     <string name="auto_request_usb_permission_label">Solicită automat permisiunea USB</string>
     <string name="auto_request_usb_permission_summary">Solicită automat acces USB dacă Android nu deschide această aplicație la conectare.</string>
@@ -378,12 +379,12 @@
     <string name="auto_start_usb_connect_summary">Pornește Android Auto când este branșat un telefon sau un dongle detectat.</string>
     <string name="auto_start_usb_connect_needs_detect">Activează mai întâi \"%1$s\" în setările generale.</string>
     <string name="auto_start_usb_open_label">Deschide aplicația la branșare</string>
-    <string name="auto_start_usb_open_description">Deschide Open Headunit când este branșat un telefon sau un dongle. Pornește aplicația și după boot sau reactivare pentru a căuta un telefon branșat și continuă să urmărească după Ieșire.</string>
+    <string name="auto_start_usb_open_description">Deschide AutoLink când este branșat un telefon sau un dongle. Pornește aplicația și după boot sau reactivare pentru a căuta un telefon branșat și continuă să urmărească după Ieșire.</string>
     <string name="auto_start_usb_open_summary">Deschide aplicația când este branșat un telefon sau un dongle.</string>
     <string name="auto_start_settings">Setări pornire automată</string>
     <string name="auto_start_settings_description">Configurează când aplicația pornește automat.</string>
     <string name="auto_start_oem_warning">Acest dispozitiv ar putea necesita activarea pornirii automate și eliminarea optimizării bateriei sau a restricțiilor de fundal pentru această aplicație.\n\nPe unitățile cu Quick Boot (pornire rapidă), pornirea automată ar putea să nu funcționeze. Caută \"DuraSpeed\" în setările sistemului și activează aplicația acolo. Pe unele unități, DuraSpeed este ascuns și poate fi nevoie de o aplicație precum \"Hidden Settings\" pentru a-l găsi. Dacă nu ai DuraSpeed, încearcă să dezactivezi Quick Boot.</string>
-    <string name="car_launcher_autostart_info">Open Headunit este configurat ca lansator auto. Pornește automat la pornirea sistemului.</string>
+    <string name="car_launcher_autostart_info">AutoLink este configurat ca lansator auto. Pornește automat la pornirea sistemului.</string>
     <string name="auto_start_on_boot_label">Pornire la boot</string>
     <string name="auto_start_on_boot_description">Deschide aplicația automat când dispozitivul pornește. Necesită permisiunea \'Afișare peste alte aplicații\' pe Android 10+.</string>
     <string name="auto_start_on_boot_background_label">Așteaptă în fundal</string>
@@ -398,7 +399,7 @@
     <string name="bt_permission_denied_title">Permisiune Bluetooth necesară</string>
     <string name="bt_permission_denied_message">Este nevoie de permisiunea Bluetooth pentru a selecta dispozitivele asociate. Acord-o din setările aplicației.</string>
     <string name="overlay_permission_title">Permisiune pornire în fundal</string>
-    <string name="overlay_permission_description">Pentru ca Open Headunit să se deschidă automat la conectarea prin Bluetooth, activează permisiunea \"Afișare peste alte aplicații\" în ecranul următor.</string>
+    <string name="overlay_permission_description">Pentru ca AutoLink să se deschidă automat la conectarea prin Bluetooth, activează permisiunea \"Afișare peste alte aplicații\" în ecranul următor.</string>
     <string name="open_settings">Setări</string>
     <string name="wireless_connection_settings">Conexiune wireless</string>
     <string name="right_hand_drive">Volan pe dreapta</string>
@@ -500,10 +501,10 @@
     <!-- Info Settings -->
     <string name="category_info">Informații</string>
     <string name="about">Despre și asistență</string>
-    <string name="about_description">Află mai multe despre Open Headunit.</string>
+    <string name="about_description">Află mai multe despre AutoLink.</string>
     <string name="version">Versiune</string>
     <string name="check_for_updates">Căutare actualizări</string>
-    <string name="check_for_updates_description">Verifică dacă este disponibilă o versiune mai nouă a Open Headunit.</string>
+    <string name="check_for_updates_description">Verifică dacă este disponibilă o versiune mai nouă a AutoLink.</string>
     <string name="checking_for_updates">Se caută actualizări…</string>
     <string name="update_available_title">Actualizare disponibilă</string>
     <string name="update_available_playstore_message">Este disponibilă o versiune mai nouă (%1$s). Accesează Google Play Store pentru a actualiza aplicația.</string>
@@ -514,7 +515,7 @@
     <string name="open_play_store">Deschide Play Store</string>
     <string name="open_github_releases">Deschide GitHub Releases</string>
     <string name="download_apk">Descarcă APK</string>
-    <string name="about_title">Despre Open Headunit</string>
+    <string name="about_title">Despre AutoLink</string>
     <string name="copyright">© 2025-%d André Rinas</string>
 
     <!-- Safety Disclaimer -->
@@ -525,7 +526,7 @@
         <b>1. Concentrează-te la drum</b><br/>
         Folosirea acestui software la volan îți poate distrage atenția și e periculoasă. Pune mereu siguranța la volan pe primul loc și respectă regulile de circulație locale. Folosește aplicația doar când poți face asta în siguranță.<br/><br/>
         <b>2. Limitarea răspunderii</b><br/>
-        Open Headunit este oferit "ca atare", fără nicio garanție. Dezvoltatorii nu își asumă răspunderea pentru accidente, daune ale mașinii/telefonului sau consecințe legale apărute din folosirea acestui software.<br/><br/>
+        AutoLink este oferit "ca atare", fără nicio garanție. Dezvoltatorii nu își asumă răspunderea pentru accidente, daune ale mașinii/telefonului sau consecințe legale apărute din folosirea acestui software.<br/><br/>
         <b>3. Fără afiliere</b><br/>
         Acest proiect este o inițiativă open-source independentă și nu este afiliat cu Google LLC sau cu brandul Android Auto, nici susținut sau asociat în vreun fel de acestea.
      ]]></string>
@@ -591,7 +592,7 @@
     <string name="usb_disconnect_toast">Android Auto s-a deconectat: conexiunea USB cu telefonul a eșuat. Dacă se întâmplă des, încearcă alt cablu, alt port USB sau un hub USB.</string>
     <string name="reset_usb_option">Resetează conexiunea USB</string>
     <string name="reset_usb_timeout">Dispozitivul USB nu a fost găsit. Verifică conexiunea.</string>
-    <string name="notification_service_running">Open Headunit rulează</string>
+    <string name="notification_service_running">AutoLink rulează</string>
     <string name="notification_projection_active">Se proiectează Android Auto</string>
     <string name="shortcut_connect_title">Conectare</string>
     <string name="shortcut_connect_desc">Conectare automată la ultimul telefon</string>
@@ -673,7 +674,7 @@
     <string name="overlay_position">Poziția suprapunerii de performanță</string>
     <string name="overlay_position_help">Pune caseta cu valori în colțul din stânga sus sau din dreapta sus al imaginii. Mut-o dacă o bară de pe ecranul unității acoperă acel colț.</string>
     <string name="overlay_permission_required">Pornirea automată necesită permisiunea „Afișare peste alte aplicații”</string>
-    <string name="usb_access_needed">Open Headunit nu are acces la acest dispozitiv USB. Apasă USB pentru a permite accesul. Dacă se deschide altă aplicație pentru el, șterge setarea implicită USB a acelei aplicații din setările Android.</string>
+    <string name="usb_access_needed">AutoLink nu are acces la acest dispozitiv USB. Apasă USB pentru a permite accesul. Dacă se deschide altă aplicație pentru el, șterge setarea implicită USB a acelei aplicații din setările Android.</string>
     <string name="usb_permission_denied">Permisiunea USB a fost refuzată. Permite accesul USB pentru a te conecta automat.</string>
     <string name="use_white_background">Folosește tapet alb pe ecranul principal</string>
     <string name="reopen_on_reconnection_label">Redeschide la reconectare</string>
@@ -902,7 +903,7 @@
     <string name="carplay_native_tunnel_checking">Se verifică tunelul VPN...</string>
     <string name="carplay_native_status">Semnatar Apple</string>
     <string name="carplay_native_checking">Se verifică această unitate...</string>
-    <string name="carplay_ksw_chip_help">Doar pentru unitățile KSW. CarPlay wireless fără identitate importată. După fiecare repornire, Open Headunit obține root pentru câteva secunde prin ADB-ul unității, deschide cipul Apple și închide portul ADB în rețeaua WiFi Direct.</string>
+    <string name="carplay_ksw_chip_help">Doar pentru unitățile KSW. CarPlay wireless fără identitate importată. După fiecare repornire, AutoLink obține root pentru câteva secunde prin ADB-ul unității, deschide cipul Apple și închide portul ADB în rețeaua WiFi Direct.</string>
     <string name="carplay_native_signer_chip">Semnatar: cip MFi</string>
     <string name="carplay_native_signer_file">Semnatar: fișier importat</string>
     <string name="carplay_native_signer_link">Semnatar: LIVI Link</string>
@@ -916,6 +917,11 @@
     <string name="carplay_native_import_corrupt">Fișierul este deteriorat sau trunchiat</string>
     <string name="carplay_native_import_wrong_format">Fișierele necesită un certificat PKCS#7 și o cheie PKCS#8 necriptată, P-256 sau RSA, în format DER sau PEM</string>
     <string name="carplay_native_import_no_picker">Această unitate nu are selector de fișiere</string>
+    <string name="carplay_native_import_local_title">Selectează certificatul și cheia</string>
+    <string name="carplay_native_import_local_confirm">Importă</string>
+    <string name="carplay_native_import_local_none_selected">Selectează cel puțin un fișier</string>
+    <string name="carplay_native_import_other_picker">Altă aplicație de fișiere</string>
+    <string name="carplay_native_import_local_empty">Nu au fost găsite fișiere de certificat sau cheie (.pem, .crt, .cer, .key, .der, .p7b) în Descărcări, Documente sau folderul aplicației.\n\nCopiază fișierele în:\n%1$s\n\nși încearcă din nou.</string>
 
     <!-- Brightness, quick settings, key back, backup, wireless helper QR -->
     <string name="current_brightness_reading">Luminozitate curentă: %d / 255</string>
@@ -935,7 +941,7 @@
     <string name="settings_backup_saved_to">Copia de rezervă a setărilor salvată în:\n%1$s</string>
     <string name="share_settings_backup">Distribuie copia de rezervă a setărilor</string>
     <string name="import_settings">Importă setările</string>
-    <string name="import_settings_description">Restaurează setările dintr-o copie de rezervă Open Headunit.</string>
+    <string name="import_settings_description">Restaurează setările dintr-o copie de rezervă AutoLink.</string>
     <string name="import_settings_app_folder">Importă din folderul de copii al aplicației</string>
     <string name="import_settings_downloads">Importă din Descărcări</string>
     <string name="import_settings_choose_file">Alege fișierul copiei de rezervă</string>
@@ -943,8 +949,8 @@
     <string name="settings_imported">Setări importate: %1$d aplicate, %2$d omise</string>
     <string name="settings_import_failed">Importul setărilor a eșuat: %1$s</string>
     <string name="no_settings_backups_title">Nicio copie găsită</string>
-    <string name="no_settings_backups_message">Nu s-au găsit copii de rezervă Open Headunit în folderul de copii al aplicației. Exportă mai întâi o copie în acel folder, apoi importă-o de aici.</string>
-    <string name="no_settings_backups_downloads_message">Nu s-au găsit copii de rezervă Open Headunit în Descărcări. Exportă mai întâi o copie în Descărcări, apoi importă-o de aici.</string>
+    <string name="no_settings_backups_message">Nu s-au găsit copii de rezervă AutoLink în folderul de copii al aplicației. Exportă mai întâi o copie în acel folder, apoi importă-o de aici.</string>
+    <string name="no_settings_backups_downloads_message">Nu s-au găsit copii de rezervă AutoLink în Descărcări. Exportă mai întâi o copie în Descărcări, apoi importă-o de aici.</string>
     <string name="no_file_picker_title">Niciun selector de fișiere disponibil</string>
     <string name="no_file_picker_message">Acest dispozitiv nu are un selector de fișiere compatibil. Poți folosi Descărcări sau folderul de copii de rezervă al aplicației.</string>
     <string name="storage_permission_denied_backup">Permisiunea de stocare a fost refuzată. Descărcările nu au putut fi utilizate.</string>
@@ -1049,7 +1055,7 @@
     <string name="settings_search_clear">Șterge căutarea</string>
     <string name="settings_search_no_results">Nicio setare nu corespunde cu „%1$s”.</string>
     <string name="connection_mode">Mod de conectare</string>
-    <string name="connection_mode_help">Alege cum se conectează această unitate la telefon: USB, Wi-Fi, Mod autonom sau orice combinație. Ecranul principal și setările arată doar opțiunile pentru modurile alese. Dacă Wi-Fi nu este ales, aplicația nu pornește conexiunea wireless în fundal.</string>
+    <string name="connection_mode_help">Alege cum se conectează această unitate la telefon: USB, Wi-Fi, Mod autonom sau orice combinație. Ecranul principal și setările arată doar opțiunile pentru modurile alese. Dacă Wi-Fi nu este ales, aplicația nu pornește conexiunea wireless în fundal. Dacă USB nu este ales, aplicația nu conectează singură un telefon introdus în port. Un adaptor wireless în portul USB necesită alegerea USB.</string>
     <string name="connection_kind_usb_cable">Cablu USB (direct)</string>
     <string name="connection_kind_usb_wireless_adapter">Adaptor wireless USB</string>
     <string name="connection_kind_wifi">Wi-Fi</string>
@@ -1057,7 +1063,7 @@
     <string name="onb_next">Înainte</string>
     <string name="onb_skip">Omite</string>
     <string name="onb_ready_finish">Finalizează</string>
-    <string name="onb_welcome_title">Bine ai venit în Open Headunit</string>
+    <string name="onb_welcome_title">Bine ai venit în AutoLink</string>
     <string name="onb_welcome_body">Această configurare rapidă scanează dispozitivul și alege cele mai bune setări video, de afișare și mod de noapte pentru tine. Poți schimba oricând totul mai târziu în Setări.</string>
     <string name="onb_safety_title">Siguranța pe primul loc</string>
     <string name="onb_safety_accept">Am citit și accept termenii</string>
@@ -1181,7 +1187,7 @@
     <string name="support_rules_connection_title">Spune cum te conectezi</string>
     <string name="support_rules_connection_desc">Cablu USB, adaptor wireless USB, WiFi Direct, WiFi (headunit server) sau Self Mode. Dacă este wireless, adaugă modelul adaptorului sau dongle-ului.</string>
     <string name="support_rules_appversion_title">Include versiunea aplicației</string>
-    <string name="support_rules_appversion_desc">Versiunea Open Headunit, afișată pe ecranul Despre.</string>
+    <string name="support_rules_appversion_desc">Versiunea AutoLink, afișată pe ecranul Despre.</string>
     <string name="support_rules_logs_title">Atașează logurile, imediat după ce se întâmplă</string>
     <string name="support_rules_logs_desc">Mergi în Setări la fila Avansate, activează Mod depanare (Debug) în secțiunea Depanare, reproduce problema, apoi atinge Exportă logurile imediat după, ca logul să acopere momentul în care s-a produs eroarea, nu doar pornirea. Atașează acel fișier la problema ta.</string>
     <string name="support_rules_search_title">Fără duplicate</string>
@@ -1228,7 +1234,7 @@
     <string name="perm_write_settings_help">Permite aplicației să activeze automat hotspotul pentru conexiunile wireless.</string>
     <string name="perm_storage_title">Stocare</string>
     <string name="perm_storage_help">Necesară pentru copierea de rezervă și restaurarea setărilor și pentru alegerea unei imagini de încărcare personalizate.</string>
-    <string name="onb_vehicle_help_sideload">Dacă alegi o marcă reală de mașină, sigla ei apare și pe butonul de ieșire din Android Auto, dar Android Auto nu mai afișează aplicațiile instalate din afara Magazinului Play. Păstrează „Google” sau „Open Headunit” dacă folosești astfel de aplicații.</string>
+    <string name="onb_vehicle_help_sideload">Dacă alegi o marcă reală de mașină, sigla ei apare și pe butonul de ieșire din Android Auto, dar Android Auto nu mai afișează aplicațiile instalate din afara Magazinului Play. Păstrează „Google” sau „AutoLink” dacă folosești astfel de aplicații.</string>
     <string-array name="vehicle_brands">
         <item>Google</item>
         <item>Android</item>
@@ -1283,8 +1289,8 @@
     <string name="playback_focus_mode_help">Automat: Pune pe pauză alt player de pe unitatea auto (de exemplu radioul) cât timp se aude Android Auto. Dacă se dovedește că oprește în schimb redarea de pe telefon, ceea ce se întâmplă când unitatea este difuzorul Bluetooth al telefonului, nu mai face asta și reține acest lucru. Alege din nou acest mod ca să mai încerce o dată.\n\nÎntotdeauna: Pune întotdeauna pe pauză alt sunet cât timp se aude Android Auto. Dacă muzica se oprește după o secundă sau două de fiecare dată când Bluetooth este activ, revino la Automat.\n\nNiciodată: Nu modifică niciodată focusul audio al sistemului. Alt sunet de pe unitatea auto poate continua să se audă peste Android Auto.</string>
     <string name="playback_focus_mode_static_hint">Cu Focus audio static activat, aceasta se aplică din momentul în care se conectează telefonul și ține toată sesiunea, nu doar cât se redă sunet.</string>
     <string name="boot_loop_paused_title">Pornirea wireless a fost oprită</string>
-    <string name="boot_loop_paused_generic">Dispozitivul a repornit de trei ori la rând, la scurt timp după ce Open Headunit a pornit conexiunea wireless, așa că wireless a fost lăsat dezactivat de data aceasta. USB funcționează în continuare. Deschide aplicația pentru a-l reactiva.</string>
-    <string name="boot_loop_paused_native_wifi_direct">Dispozitivul a repornit de trei ori la rând, la scurt timp după ce Open Headunit a pornit conexiunea wireless, așa că wireless a fost lăsat dezactivat de data aceasta. Pe unele unități auto, cipul Wi-Fi blochează tot sistemul când un telefon se conectează la o rețea Wi-Fi Direct. Încearcă să treci modul Android Auto pe hotspotul unității auto. USB funcționează în continuare.</string>
+    <string name="boot_loop_paused_generic">Dispozitivul a repornit de trei ori la rând, la scurt timp după ce AutoLink a pornit conexiunea wireless, așa că wireless a fost lăsat dezactivat de data aceasta. USB funcționează în continuare. Deschide aplicația pentru a-l reactiva.</string>
+    <string name="boot_loop_paused_native_wifi_direct">Dispozitivul a repornit de trei ori la rând, la scurt timp după ce AutoLink a pornit conexiunea wireless, așa că wireless a fost lăsat dezactivat de data aceasta. Pe unele unități auto, cipul Wi-Fi blochează tot sistemul când un telefon se conectează la o rețea Wi-Fi Direct. Încearcă să treci modul Android Auto pe hotspotul unității auto. USB funcționează în continuare.</string>
     <string name="vehicle_make_hint">O marcă auto reală afișează sigla mărcii pe butonul de ieșire din Android Auto, dar atunci Android Auto nu mai listează aplicațiile instalate din afara Play Store. Setați din nou „Google” pentru ca aceste aplicații să apară din nou în listă.</string>
     <string name="external_bt_nativeaa">Native Wireless nu poate funcționa pe această unitate</string>
     <string name="external_bt_nativeaa_desc">Telefonul dvs. se asociază cu modulul Bluetooth propriu al acestei unități (%1$s), nu cu Bluetooth-ul pe care Android îl pune la dispoziția aplicațiilor, așa că negocierea wireless nu l-ar ajunge niciodată.\n\nAceastă aplicație poate accesa modulul doar printr-un serviciu ZJ/ZLink, care nu rulează pe această unitate. Folosiți în schimb USB sau un mod WiFi.</string>
@@ -1553,15 +1559,15 @@
     <string name="external_power_screen_off_label">Oprește și ecranul</string>
     <string name="external_power_screen_off_description">Întunecă ecranul când nu este curent, după încheierea sesiunii sau când nu este nimic conectat, și îl aprinde din nou când revine curentul.</string>
     <string name="external_power_screen_off_summary">Stinge ecranul cât timp lipsește alimentarea.</string>
-    <string name="external_power_grant_label">Permite aplicației Open Headunit să oprească ecranul</string>
+    <string name="external_power_grant_label">Permite aplicației AutoLink să oprească ecranul</string>
     <string name="external_power_grant_allowed">Permis</string>
     <string name="external_power_grant_missing">Nepermis</string>
     <string name="external_power_grant_uninstall_hint">Android blochează dezinstalarea cât timp această permisiune este activă. Elimin-o aici înainte de a dezinstala aplicația.</string>
-    <string name="external_power_grant_explanation">Open Headunit folosește această permisiune doar pentru a opri ecranul. Nu poate debloca dispozitivul și nu poate citi nimic.</string>
+    <string name="external_power_grant_explanation">AutoLink folosește această permisiune doar pentru a opri ecranul. Nu poate debloca dispozitivul și nu poate citi nimic.</string>
     <string name="external_power_grant_remove_message">Elimini permisiunea de a opri ecranul?</string>
     <string name="external_power_grant_remove">Elimină</string>
     <string name="screen_off_admin_label">Oprește ecranul</string>
-    <string name="screen_off_admin_description">Permite aplicației Open Headunit să oprească ecranul când se pierde alimentarea externă.</string>
+    <string name="screen_off_admin_description">Permite aplicației AutoLink să oprească ecranul când se pierde alimentarea externă.</string>
     <string name="audio_stream_vendor_format">%1$s (%2$d)</string>
     <string name="debug_video_fault_injection">Injectare erori video</string>
     <string name="debug_video_fault_injection_help">Doar pentru teste. Strică intenționat video-ul primit, ca să testezi cum își revine aplicația. Fiecare mod elimină sau ascunde altă parte dintr-un cadru. Jurnalul înregistrează fiecare eroare. Se aplică la următoarea conexiune. Pentru uz normal, lasă Off, deoarece imaginea se degradează.</string>
@@ -1606,8 +1612,8 @@
     <string name="device_specific_pause_projection_reverse_tengshi_help">Android Auto rămâne în spatele camerei video cât timp mașina este în marșarier și revine după aceea. Remedierea necesită serviciul MainUI al unității.</string>
     <string name="device_specific_pause_projection_reverse_help">Cât timp mașina este în marșarier, aplicația eliberează focalizarea video Android Auto, ca să se poată vedea camera de mers înapoi. Când marșarierul se termină, proiecția revine. Aplicația citește treapta de viteză de la MCU-ul unității, deci remedierea funcționează doar unde aplicația poate accesa MCU-ul.</string>
     <string name="pref_enable_floating_button_title">Buton plutitor lansator</string>
-    <string name="pref_enable_floating_button_summary">Afișează un buton pentru revenirea la Open Headunit.</string>
-    <string name="pref_enable_floating_button_help">Afișează un buton plutitor peste lansatorul OEM și alte aplicații pentru a reveni rapid la Open Headunit.</string>
+    <string name="pref_enable_floating_button_summary">Afișează un buton pentru revenirea la AutoLink.</string>
+    <string name="pref_enable_floating_button_help">Afișează un buton plutitor peste lansatorul OEM și alte aplicații pentru a reveni rapid la AutoLink.</string>
     <string name="pref_floating_button_connection_status_title">Indicator stare conexiune</string>
     <string name="pref_floating_button_connection_status_summary">Estompează butonul cât timp un telefon este conectat.</string>
     <string name="pref_floating_button_connection_status_help" formatted="false">Folosește Opacitate deconectat când niciun telefon nu este conectat și se estompează la Opacitate buton plutitor cât timp un telefon este conectat. La 0%, butonul este ascuns și lasă atingerile să treacă.</string>
@@ -1640,12 +1646,12 @@
     <string name="oem_app_management">Gestionarea conflictelor aplicațiilor OEM (ADB)</string>
     <string name="oem_app_management_help">Găsește aplicațiile din fabrică de pe această unitate care preiau conexiunile USB sau Bluetooth înaintea acestei aplicații. Poți dezactiva și opri fiecare aplicație sau o poți restaura mai târziu. Este nevoie de root sau de ADB prin rețea, pe portul 5555 al acestei unități. O opțiune dezactivează aceste aplicații la fiecare pornire a acestei aplicații.</string>
     <string name="oem_app_management_desc">Detectează și dezactivează aplicațiile în conflict (Zlink, AutoKit etc.).</string>
-    <string name="oem_app_explanation">Aplicațiile însoțitoare din fabrică ale unității (de ex. Zlink, AutoKit, SpeedPlay) interceptează adesea conexiunile USB și Bluetooth și împiedică conectarea Open Headunit. Le poți dezactiva prin Root sau Self-ADB (portul 5555).</string>
+    <string name="oem_app_explanation">Aplicațiile însoțitoare din fabrică ale unității (de ex. Zlink, AutoKit, SpeedPlay) interceptează adesea conexiunile USB și Bluetooth și împiedică conectarea AutoLink. Le poți dezactiva prin Root sau Self-ADB (portul 5555).</string>
     <string name="oem_app_backend_root">Metodă de execuție: Root (su) disponibil</string>
     <string name="oem_app_backend_adb">Metodă de execuție: Self-ADB (127.0.0.1:5555) conectat</string>
     <string name="oem_app_backend_none">Metodă de execuție: niciuna. Activează depanarea wireless sau rulează „adb tcpip 5555”</string>
     <string name="oem_app_autokill_switch">Dezactivează automat la pornire aplicațiile OEM în conflict</string>
-    <string name="oem_app_autokill_switch_desc">Oprește aplicațiile și serviciile de fundal în conflict cunoscute de fiecare dată când pornește Open Headunit.</string>
+    <string name="oem_app_autokill_switch_desc">Oprește aplicațiile și serviciile de fundal în conflict cunoscute de fiecare dată când pornește AutoLink.</string>
     <string name="oem_app_autokill_enabled">Dezactivare automată activă</string>
     <string name="oem_app_none_detected">Nu s-au detectat aplicații OEM conflictuale.</string>
     <string name="oem_app_btn_commands">Comenzi</string>
@@ -1724,7 +1730,7 @@
     <string name="native_aa_wake_remeasure_done">Trezirea Bluetooth va fi măsurată din nou la următoarea conexiune.</string>
     <string name="pref_enable_car_launcher_title">Utilizare ca lansator auto</string>
     <string name="pref_enable_car_launcher_summary">Deschide aplicația cu butonul Acasă.</string>
-    <string name="pref_enable_car_launcher_help">Înregistrează Open Headunit ca aplicație pentru ecranul principal, astfel încât să se deschidă când se apasă butonul Home al mașinii sau al unității auto.</string>
+    <string name="pref_enable_car_launcher_help">Înregistrează AutoLink ca aplicație pentru ecranul principal, astfel încât să se deschidă când se apasă butonul Home al mașinii sau al unității auto.</string>
     <string name="pref_set_default_launcher_title">Aplicație principală implicită</string>
     <string name="pref_set_default_launcher_help">Arată dacă această aplicație este aplicația Acasă implicită a unității. Atinge rândul ca să ceri sistemului să o seteze ca implicită. Butonul Acasă deschide această aplicație doar cât timp ea este cea implicită.</string>
     <string name="pref_default_launcher_status_active">Activ (atinge pentru gestionare)</string>
@@ -1813,9 +1819,9 @@
     <string name="home_shortcut_badge">Comandă rapidă</string>
     <string name="app_drawer_tab_shortcuts">Comenzi rapide</string>
     <string name="home_show_favorite_apps">Aplicații favorite pe ecranul principal</string>
-    <string name="home_show_favorite_apps_description">Aplicațiile tale favorite sub butonul principal, când Open Headunit este launcherul tău</string>
+    <string name="home_show_favorite_apps_description">Aplicațiile tale favorite sub butonul principal, când AutoLink este launcherul tău</string>
     <string name="home_show_widgets">Widgeturi pe ecranul principal</string>
-    <string name="home_show_widgets_description">Widgeturile tale, paginile lor și cardul Adaugă un widget, când Open Headunit este launcherul tău</string>
+    <string name="home_show_widgets_description">Widgeturile tale, paginile lor și cardul Adaugă un widget, când AutoLink este launcherul tău</string>
     <string name="home_surface_opacity">Opacitatea panourilor</string>
     <string name="home_surface_opacity_description">Micșorează valoarea ca imaginea de fundal să se vadă prin panourile și butoanele ecranului principal.</string>
     <string name="home_show_clock">Data și ora pe ecranul principal</string>
@@ -1839,12 +1845,12 @@
     <string name="home_widget_fallback_title">Widget</string>
     <!-- Onboarding wizard: car launcher step -->
     <string name="onb_launcher_title">Lansator auto</string>
-    <string name="onb_launcher_help">Open Headunit poate fi ecranul principal al dispozitivului, deci apare la pornire și când se apasă butonul Home.</string>
+    <string name="onb_launcher_help">AutoLink poate fi ecranul principal al dispozitivului, deci apare la pornire și când se apasă butonul Home.</string>
     <string name="onb_launcher_warning">Ecranul principal de acum este de obicei locul unde se află climatizarea, radioul sau camera de marșarier. Activează asta doar dacă le poți deschide și altfel.</string>
     <string name="onb_launcher_default_home">Setează ca aplicație principală implicită</string>
-    <string name="onb_launcher_default_home_active">Open Headunit este aplicația principală implicită</string>
-    <string name="onb_launcher_reopen_note">Redeschide la reconectare nu se aplică cât timp Open Headunit este aplicația principală, deoarece unitatea revine oricum la ea. Funcționează din nou dacă dezactivezi lansatorul auto.</string>
-    <string name="onb_summary_launcher_home">Lansator: Open Headunit este ecranul principal</string>
+    <string name="onb_launcher_default_home_active">AutoLink este aplicația principală implicită</string>
+    <string name="onb_launcher_reopen_note">Redeschide la reconectare nu se aplică cât timp AutoLink este aplicația principală, deoarece unitatea revine oricum la ea. Funcționează din nou dacă dezactivezi lansatorul auto.</string>
+    <string name="onb_summary_launcher_home">Lansator: AutoLink este ecranul principal</string>
     <string name="onb_summary_launcher_registered">Lansator: înregistrat ca ecran principal</string>
     <string name="dpi_pane_map_and_media">Hartă și media</string>
     <string name="dpi_pane_one_app">O aplicație</string>
@@ -1879,11 +1885,11 @@
     <!-- Wi-Fi restart, Shizuku scan control and head unit Bluetooth -->
     <string name="hct_aa_wake_not_sent">Starea conexiunii s-a schimbat, așa că reconectarea telefonului nu a început. Încercați din nou după ce se termină activitatea curentă de conectare.</string>
     <string name="hct_aa_selection_pending">Conexiunea anterioară cu telefonul este încă în curs de procesare. Această selecție nu a înlocuit-o.</string>
-    <string name="hct_aa_wake_unconfirmed">Unitatea auto nu a finalizat conexiunea Android Auto. Selectați din nou telefonul pentru a reîncerca sau reconectați-l din setările Bluetooth. Open Headunit încă așteaptă Android Auto.</string>
+    <string name="hct_aa_wake_unconfirmed">Unitatea auto nu a finalizat conexiunea Android Auto. Selectați din nou telefonul pentru a reîncerca sau reconectați-l din setările Bluetooth. AutoLink încă așteaptă Android Auto.</string>
     <string name="hct_aa_no_paired_phone">Nu s-a găsit niciun telefon salvat în lista Bluetooth a unității auto. Asociați telefonul din aplicația Bluetooth a unității auto, apoi selectați-l aici.</string>
     <string name="hct_aa_waiting_existing_bluetooth">Bluetooth este deja conectat. Se așteaptă ca unitatea auto să deschidă Android Auto; conexiunea existentă nu va fi repornită.</string>
     <string name="hct_aa_bluetooth_busy">Bluetooth este ocupat. Android Auto nu va reporni un apel sau o conexiune activă.</string>
-    <string name="hct_aa_handoff_unavailable">Unitatea auto nu a furnizat o conexiune Android Auto. Open Headunit a oprit această încercare.</string>
+    <string name="hct_aa_handoff_unavailable">Unitatea auto nu a furnizat o conexiune Android Auto. AutoLink a oprit această încercare.</string>
     <string name="bt_manufacturer_devices_title">Dispozitive asociate prin unitatea auto</string>
     <string name="bt_manufacturer_devices_message">Unitatea auto a salvat aceste dispozitive în propria listă Bluetooth:\n\n%1$s\n\nAndroid nu le afișează ca asociate. Aici nu pot fi selectate pentru declanșatoarele Bluetooth Android sau pentru trezirea telefonului. Această listă salvată nu arată dacă dispozitivele sunt conectate sau dacă este disponibilă o conexiune Android Auto.</string>
     <string name="bt_manufacturer_devices_android_unavailable">Unitatea auto a salvat aceste dispozitive în propria listă Bluetooth:\n\n%1$s\n\nLista Bluetooth Android nu este disponibilă momentan. Această listă salvată nu poate fi folosită singură pentru declanșatoarele Bluetooth Android sau pentru trezirea telefonului. Nu arată dacă dispozitivele sunt conectate sau dacă este disponibilă o conexiune Android Auto.</string>
@@ -1900,24 +1906,24 @@
     <string name="wifi_scan_enable">Pauză în timpul conexiunilor wireless</string>
     <string name="wifi_scan_off">Dezactivat</string>
     <string name="wifi_scan_prepare">Configurați Shizuku</string>
-    <string name="wifi_scan_adb_wireless">Android 11 sau mai nou\n1. Deschideți Shizuku și urmați pașii de asociere și pornire pentru depanarea wireless.\n2. Reveniți aici și permiteți Open Headunit.\n\nAsocierea poate necesita o conexiune Wi-Fi; terminați configurarea înainte de a conecta Android Auto. Dacă depanarea wireless nu este disponibilă, urmați instrucțiunile pentru computer/USB din Shizuku.</string>
-    <string name="wifi_scan_adb_usb">Android 8–10\n1. Urmați instrucțiunile de pornire prin computer/USB din Shizuku.\n2. Reveniți aici și permiteți Open Headunit.\n\nDispozitivele FYT compatibile pot folosi și opțiunea Pornește Shizuku pe acest dispozitiv FYT de mai sus.</string>
+    <string name="wifi_scan_adb_wireless">Android 11 sau mai nou\n1. Deschideți Shizuku și urmați pașii de asociere și pornire pentru depanarea wireless.\n2. Reveniți aici și permiteți AutoLink.\n\nAsocierea poate necesita o conexiune Wi-Fi; terminați configurarea înainte de a conecta Android Auto. Dacă depanarea wireless nu este disponibilă, urmați instrucțiunile pentru computer/USB din Shizuku.</string>
+    <string name="wifi_scan_adb_usb">Android 8–10\n1. Urmați instrucțiunile de pornire prin computer/USB din Shizuku.\n2. Reveniți aici și permiteți AutoLink.\n\nDispozitivele FYT compatibile pot folosi și opțiunea Pornește Shizuku pe acest dispozitiv FYT de mai sus.</string>
     <string name="wifi_scan_developer_settings">Deschideți setările de depanare</string>
     <string name="wifi_scan_open_shizuku">Deschideți Shizuku</string>
     <string name="wifi_scan_fyt_start">Pornește Shizuku pe acest dispozitiv FYT</string>
-    <string name="wifi_scan_fyt_confirm">Porniți Shizuku pe acest dispozitiv FYT.\n\n• Deschide ADB wireless până atingeți Închide ADB wireless.\n• Acceptați solicitarea de autorizare a depanării, dacă apare.\n• Aici se închide doar ADB deschis de Open Headunit. Setările ADB existente rămân neschimbate. Folosiți o rețea de încredere.\n\nDupă configurare, dacă această opțiune este activă și Shizuku este oprit, pornirea se încearcă o dată la fiecare conexiune Native Wireless. Android poate cere din nou autorizarea depanării.</string>
+    <string name="wifi_scan_fyt_confirm">Porniți Shizuku pe acest dispozitiv FYT.\n\n• Deschide ADB wireless până atingeți Închide ADB wireless.\n• Acceptați solicitarea de autorizare a depanării, dacă apare.\n• Aici se închide doar ADB deschis de AutoLink. Setările ADB existente rămân neschimbate. Folosiți o rețea de încredere.\n\nDupă configurare, dacă această opțiune este activă și Shizuku este oprit, pornirea se încearcă o dată la fiecare conexiune Native Wireless. Android poate cere din nou autorizarea depanării.</string>
     <string name="wifi_scan_continue">Continuați</string>
     <string name="wifi_scan_fyt_authorize">Se pornește… Acceptați solicitarea de autorizare a depanării de pe acest dispozitiv, dacă apare.</string>
     <string name="wifi_scan_wifi_settings">Deschideți setările Wi-Fi</string>
     <string name="wifi_scan_done">Gata</string>
     <string name="wifi_scan_install">Instalați Shizuku</string>
-    <string name="wifi_scan_authorize">Permiteți Open Headunit</string>
+    <string name="wifi_scan_authorize">Permiteți AutoLink</string>
     <string name="wifi_scan_retry">Reîncercați</string>
     <string name="wifi_scan_fyt_finished">Shizuku a pornit. Permiteți accesul pentru a continua.</string>
     <string name="wifi_scan_fyt_failed">Shizuku nu a putut porni. Folosiți instrucțiunile de pornire din Shizuku.</string>
     <string name="wifi_scan_fyt_recovery">Curățarea ADB nu s-a finalizat. Atingeți Închide ADB wireless pentru a reîncerca. Dacă eșuează, dezactivați depanarea din setările sistemului sau reporniți dispozitivul.</string>
     <string name="wifi_scan_fyt_restore">Închide ADB wireless</string>
-    <string name="wifi_scan_fyt_restored">ADB deschis de Open Headunit nu mai este activ.</string>
+    <string name="wifi_scan_fyt_restored">ADB deschis de AutoLink nu mai este activ.</string>
     <string name="wifi_scan_restore_system">Restabilește scanarea Wi-Fi în Android</string>
     <string name="wifi_scan_help">Ajutor pentru configurarea Shizuku</string>
     <string name="wifi_scan_recovery_notice">Restabiliți setarea Wi-Fi modificată la ultima conexiune.</string>
@@ -1931,24 +1937,24 @@
     <string name="wifi_scan_summary_unsupported">Neacceptat pe această versiune Android cu această metodă de conectare</string>
     <string name="wifi_scan_summary_wifi_off">Wi-Fi obișnuit trebuie să fie oprit când folosiți hotspotul</string>
     <string name="wifi_scan_summary_start">Serviciul Shizuku nu rulează</string>
-    <string name="wifi_scan_summary_permission">Permiteți Open Headunit în Shizuku</string>
+    <string name="wifi_scan_summary_permission">Permiteți AutoLink în Shizuku</string>
     <string name="wifi_scan_summary_update">Actualizați Shizuku pentru a folosi această opțiune</string>
     <string name="wifi_scan_status_working">Se actualizează…</string>
     <string name="wifi_scan_summary_install">Shizuku nu este instalat</string>
     <string name="wifi_scan_status_enabled">Activat</string>
-    <string name="wifi_scan_permission_explanation">Aprobarea Shizuku permite întreruperea și eliberarea căutărilor după utilizare. Este separată de permisiunile Android pentru locație și dispozitive din apropiere.\n\nAtingeți Permiteți Open Headunit și aprobați în Shizuku.\nDacă o refuzare anterioară împiedică apariția solicitării, permiteți accesul în aplicația Shizuku.</string>
+    <string name="wifi_scan_permission_explanation">Aprobarea Shizuku permite întreruperea și eliberarea căutărilor după utilizare. Este separată de permisiunile Android pentru locație și dispozitive din apropiere.\n\nAtingeți Permiteți AutoLink și aprobați în Shizuku.\nDacă o refuzare anterioară împiedică apariția solicitării, permiteți accesul în aplicația Shizuku.</string>
     <string name="wifi_scan_step">%1$d. %2$s</string>
     <string name="wifi_scan_step_done">%1$d. %2$s · Gata</string>
     <string name="wifi_scan_step_install">Instalați Shizuku</string>
     <string name="wifi_scan_step_start">Porniți serviciul Shizuku</string>
-    <string name="wifi_scan_step_allow">Permiteți Open Headunit în Shizuku</string>
+    <string name="wifi_scan_step_allow">Permiteți AutoLink în Shizuku</string>
     <string name="wifi_scan_detail_installed">Aplicația Shizuku: instalată</string>
     <string name="wifi_scan_detail_not_installed">Aplicația Shizuku: neinstalată</string>
     <string name="wifi_scan_detail_running">Serviciul Shizuku: pornit</string>
     <string name="wifi_scan_detail_stopped">Serviciul Shizuku: oprit</string>
-    <string name="wifi_scan_detail_permission_unknown">Acces Open Headunit: verificați după pornirea Shizuku</string>
-    <string name="wifi_scan_detail_allowed">Acces Open Headunit: permis</string>
-    <string name="wifi_scan_detail_not_allowed">Acces Open Headunit: nepermis</string>
+    <string name="wifi_scan_detail_permission_unknown">Acces AutoLink: verificați după pornirea Shizuku</string>
+    <string name="wifi_scan_detail_allowed">Acces AutoLink: permis</string>
+    <string name="wifi_scan_detail_not_allowed">Acces AutoLink: nepermis</string>
     <string name="wifi_scan_detail_debugging_on">Depanare USB: activată</string>
     <string name="wifi_scan_detail_debugging_off">Depanare USB: dezactivată</string>
     <string name="wifi_scan_detail_fyt_available">Pornire FYT: disponibilă</string>
@@ -1967,15 +1973,15 @@
     <string name="wifi_scan_fyt_stage_wait">Se așteaptă serviciul Shizuku</string>
     <string name="wifi_scan_fyt_stage_restore">Se închide ADB și se restabilesc setările</string>
     <string name="wifi_scan_fyt_close_help">Închiderea ADB wireless\n• Restabilește mai întâi căutările Wi-Fi. Dacă restabilirea eșuează, ADB rămâne deschis pentru recuperare.\n• Poate opri Shizuku sau deconecta depanarea USB.\n• Dezactivează pornirea automată FYT la conectare. Folosiți butonul de pornire FYT pentru a o reactiva.\n\nButonul este dezactivat când aplicația nu are nicio sesiune ADB de închis.</string>
-    <string name="wifi_scan_fyt_adb_owned">ADB wireless: gestionat de Open Headunit · închideți-l cu butonul de mai jos</string>
-    <string name="wifi_scan_fyt_adb_unowned">ADB wireless: nicio sesiune gestionată de Open Headunit</string>
+    <string name="wifi_scan_fyt_adb_owned">ADB wireless: gestionat de AutoLink · închideți-l cu butonul de mai jos</string>
+    <string name="wifi_scan_fyt_adb_unowned">ADB wireless: nicio sesiune gestionată de AutoLink</string>
     <string name="wifi_scan_section_common">Configurare comună</string>
-    <string name="wifi_scan_common_help">1. Instalați Shizuku.\n2. Porniți serviciul cu metoda FYT sau cu cea generală de mai jos.\n3. Permiteți Open Headunit pe acest ecran.</string>
+    <string name="wifi_scan_common_help">1. Instalați Shizuku.\n2. Porniți serviciul cu metoda FYT sau cu cea generală de mai jos.\n3. Permiteți AutoLink pe acest ecran.</string>
     <string name="wifi_scan_section_fyt">Pe dispozitive FYT</string>
     <string name="wifi_scan_fyt_help">Dispozitivele FYT compatibile pot porni Shizuku direct de aici.\nLăsați ADB wireless deschis cât îl folosiți și închideți-l cu butonul de mai jos când este nevoie.</string>
     <string name="wifi_scan_section_other">Pe alte dispozitive</string>
     <string name="wifi_scan_other_help">Dacă pornirea FYT nu este disponibilă, folosiți metoda de mai jos pentru a porni Shizuku.</string>
-    <string name="wifi_scan_fyt_restore_scans">Setările de căutare Wi-Fi nu au putut fi restabilite, așa că ADB wireless a rămas deschis. Lăsați Shizuku pornit, permiteți Open Headunit și încercați din nou. Puteți folosi și acțiunea de recuperare Wi-Fi de mai sus.</string>
+    <string name="wifi_scan_fyt_restore_scans">Setările de căutare Wi-Fi nu au putut fi restabilite, așa că ADB wireless a rămas deschis. Lăsați Shizuku pornit, permiteți AutoLink și încercați din nou. Puteți folosi și acțiunea de recuperare Wi-Fi de mai sus.</string>
     <string name="wifi_scan_legacy_limit">Reînnoire pe Android 8–10\n• Se cere o pauză la conectare, apoi la fiecare cinci minute cât timp este conectat.\n• Android poate activa căutările între cereri. Intervalul limitează curățarea repetată, dar nu poate ține toate scanările oprite.\n\nDacă activarea căutărilor eșuează, lăsați Shizuku pornit și reîncercați. Repornirea resetează acest control temporar.</string>
 
     <!-- Bluetooth relay (ESP32) -->
@@ -2022,7 +2028,7 @@
     <string name="esp32_relay_phase_failed">Eșuat: %1$s</string>
     <string name="usb_wireless_dongle_label">Dongle USB wireless</string>
     <string name="usb_wireless_dongle_summary">Afișează text wireless în loc de cablu pe ecranul principal pentru USB.</string>
-    <string name="usb_wireless_dongle_help">Activează această opțiune dacă te conectezi printr-un adaptor USB wireless precum AAWireless sau Carlinkit. Open Headunit nu poate deosebi un dongle de un cablu, așa că această opțiune schimbă etichetele de pe ecranul principal din cablu în wireless.</string>
+    <string name="usb_wireless_dongle_help">Activează această opțiune dacă te conectezi printr-un adaptor USB wireless precum AAWireless sau Carlinkit. AutoLink nu poate deosebi un dongle de un cablu, așa că această opțiune schimbă etichetele de pe ecranul principal din cablu în wireless.</string>
     <string name="home_subtitle_usb_dongle">Wireless</string>
     <string name="home_action_connect_wireless_dongle">Conectează wireless</string>
     <string name="home_wifi_not_connected">WiFi neconectat</string>
@@ -2052,7 +2058,7 @@
     <string name="device_specific_lynk_co_wifi_help">Testat doar pe Lynk &amp; Co 09.</string>
     <string name="device_specific_tengshi_sound">Remediază lipsa sunetului Android Auto</string>
     <string name="device_specific_tengshi_sound_summary">Comută sunetul unității de la radio la Android Auto.</string>
-    <string name="device_specific_tengshi_sound_help">Activează opțiunea dacă Android Auto se conectează, dar nu auzi niciun sunet, sau dacă radioul continuă să cânte. La fiecare deschidere a Android Auto, Open Headunit comută sunetul unității pe Android. Las-o dezactivată dacă asculți prin Bluetooth-ul propriu al mașinii.</string>
+    <string name="device_specific_tengshi_sound_help">Activează opțiunea dacă Android Auto se conectează, dar nu auzi niciun sunet, sau dacă radioul continuă să cânte. La fiecare deschidere a Android Auto, AutoLink comută sunetul unității pe Android. Las-o dezactivată dacă asculți prin Bluetooth-ul propriu al mașinii.</string>
     <string name="carplay_native_wireless_listening">Wireless: în așteptare</string>
     <string name="carplay_native_wireless_connected">Wireless: conectat</string>
     <string name="carplay_native_wireless_bt_mac_hint">Wireless: adresa MAC Bluetooth este ascunsă de Android — setează Adresa Bluetooth în Setări</string>
@@ -2077,4 +2083,7 @@
     <string name="home_action_connect_carplay_usb">Verifică conexiunea USB</string>
     <string name="carplay_connecting">Se conectează la Apple CarPlay…</string>
     <string name="exit_dialog_title_carplay">Ieși din Apple CarPlay?</string>
+    <string name="carplay_keep_group_seconds_help">How long to keep the WiFi Direct network up after you press Stop in CarPlay, so tapping again reconnects faster. Android Auto always removes the network at once on Stop.</string>
+    <string name="carplay_fps_mode_help">Frame rate offered to CarPlay only (does not affect Android Auto). Automatic caps to 30 fps when the hardware decoder cannot sustain 60 fps. 60 fps is optional when supported and falls back to 30 fps on the next session if frames drop.</string>
+    <string name="carplay_touch_primary_input_help">Test setting (off by default). Reports touch as CarPlay\'s primary input while keeping the rotary knob declared, so CarPlay starts without an idle knob highlight.</string>
 </resources>

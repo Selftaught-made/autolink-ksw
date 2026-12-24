@@ -133,6 +133,7 @@ class CarPlayNativeManager(
     /** Which hosts may open the AirPlay connection: the iPhone side of the NCM link. The tests open it to the loopback. */
     private val peerGate: (peer: InetAddress, local: InetAddress) -> Boolean = PeerGate::isNcmPeer,
     private val options: () -> CarPlayNativeOptions = { CarPlayNativeOptions() },
+    private val currentNightMode: (() -> Boolean)? = null,
 ) {
     // Guards the reducer state and every per-attempt field below. Never held while a session closes or a step runs.
     private val reducerLock = Any()
@@ -263,6 +264,19 @@ class CarPlayNativeManager(
 
     fun sendHidReport(uid: Long, report: ByteArray): Boolean =
         session?.airplay?.sendHidReport(uid, report) == true
+
+    /** CR7-14: forwards a live night-mode change to the active wired AirPlayServer connection. */
+    fun setNightMode(nightMode: Boolean) {
+        session?.airplay?.setNightMode(nightMode)
+    }
+
+    /** CR7-14: latched after dropped frames in a >30 fps wired session so the NEXT session uses 30 fps. */
+    @Volatile internal var fallbackTo30NextSession: Boolean = false
+        private set
+
+    fun clearDroppedFramesFpsFallback() {
+        fallbackTo30NextSession = false
+    }
 
     /** Puts every field a finished attempt changed back, as a new attempt needs it. The user-exit latch stays. */
     private fun resetLocked() {
@@ -484,28 +498,40 @@ class CarPlayNativeManager(
             val currentOptions = options()
             val (openW, openH) = com.andrerinas.openheadunit.connection.carplaybox.CarPlayBoxMessages.openSize(width, height)
             val reqFps = currentOptions.fps.coerceIn(CarPlayNativeOptions.MIN_FPS, CarPlayNativeOptions.MAX_FPS)
+            val mime = com.andrerinas.openheadunit.decoder.video.VideoDecoder.CodecType.H264.mimeType
             val capReq = runCatching {
-                com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport
-                    .query(com.andrerinas.openheadunit.decoder.video.VideoDecoder.CodecType.H264.mimeType, openW, openH, reqFps)
+                com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport.query(mime, openW, openH, reqFps)
             }.getOrNull()
             val sustainsReq = capReq?.sustains
+            val rateSupported = capReq?.rateSupported
             val cap30 = if (sustainsReq == false && reqFps > CarPlayFpsPolicy.CAP_FPS) {
                 runCatching {
-                    com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport
-                        .query(com.andrerinas.openheadunit.decoder.video.VideoDecoder.CodecType.H264.mimeType, openW, openH, CarPlayFpsPolicy.CAP_FPS)
+                    com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport.query(mime, openW, openH, CarPlayFpsPolicy.CAP_FPS)
                 }.getOrNull()
             } else null
             val sustains30 = cap30?.sustains
-            val fpsDecision = CarPlayFpsPolicy.decide(reqFps, sustainsRequestedFps = sustainsReq, sustainsCapFps = sustains30)
+            val fpsDecision = CarPlayFpsPolicy.decideForMode(
+                mode = currentOptions.fpsMode,
+                requestedFps = reqFps,
+                sustainsRequestedFps = sustainsReq,
+                sustainsCapFps = sustains30,
+                rateSupported = rateSupported,
+                droppedFramesFallback = fallbackTo30NextSession,
+            )
             val airPlayInfo = CarPlayNativeInfo.config(
                 product, macText, width, height, densityDpi(), currentOptions,
                 sustainsRequestedFps = sustainsReq, sustains30Fps = sustains30,
+                rateSupported = rateSupported, droppedFramesFallback = fallbackTo30NextSession,
             )
             val negotiatedFps = airPlayInfo.main.fps?.toInt() ?: reqFps
+            sessionNegotiatedFps = negotiatedFps
+            sessionStartDroppedFrames = runCatching { video.droppedFrames() }.getOrDefault(0L)
+            val perfPoints = CarPlayFpsPolicy.formatPerformancePoints(capReq?.codecName, mime)
             AppLog.i(
-                "CarPlayNative: /info offer ${openW}x${openH}@${negotiatedFps}fps (requested=$reqFps, " +
-                    "reason=${fpsDecision.reason}, codec=${capReq?.codecName ?: "unknown"}, " +
-                    "sustainsReq=$sustainsReq, sustains30=$sustains30, disableAudio=${currentOptions.disableAudioOutput})"
+                "CarPlayNative: /info offer ${openW}x${openH}@${negotiatedFps}fps (mode=${currentOptions.fpsMode}, " +
+                    "requested=$reqFps, reason=${fpsDecision.reason}, codec=${capReq?.codecName ?: "unknown"}, " +
+                    "rateSupported=$rateSupported, sustainsReq=$sustainsReq, sustains30=$sustains30, " +
+                    "perfPoints=[$perfPoints], fallback30=$fallbackTo30NextSession, disableAudio=${currentOptions.disableAudioOutput})"
             )
             if (fpsDecision.reason == CarPlayFpsPolicy.Reason.CAPPED_BEST_EFFORT_UNPROVEN_30) {
                 AppLog.w(
@@ -518,6 +544,7 @@ class CarPlayNativeManager(
                 address, airPlayInfo, identity, storage.pairings(),
                 signer, video, audio, AirPlayEvents(this), clock, { peer -> peerGate(peer, address) },
                 sockets = activeNet.sockets,
+                currentNightMode = currentNightMode,
             )
             adopt(server, { it.close() }) { airplay = it }
             val airplayPort = server.start()
@@ -557,12 +584,21 @@ class CarPlayNativeManager(
             return item
         }
 
-        fun close() {
-            val (endGate, closeSinks) = synchronized(lock) {
-                if (closed) return
-                closed = true
-                gateBegun to sinksOpen
-            }
+            @Volatile var sessionNegotiatedFps: Int = 30
+            @Volatile var sessionStartDroppedFrames: Long = 0L
+
+            fun close() {
+                val (endGate, closeSinks) = synchronized(lock) {
+                    if (closed) return
+                    closed = true
+                    gateBegun to sinksOpen
+                }
+                if (sessionNegotiatedFps > CarPlayFpsPolicy.CAP_FPS &&
+                    runCatching { video.droppedFrames() }.getOrDefault(0L) > sessionStartDroppedFrames
+                ) {
+                    fallbackTo30NextSession = true
+                    AppLog.w("CarPlayNative: dropped frames observed at ${sessionNegotiatedFps}fps; falling back to 30fps on next session")
+                }
             try {
                 step("airplay") { airplay?.close() }
                 step("network") { net?.close() }
